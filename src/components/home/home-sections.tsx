@@ -8,7 +8,7 @@ export function ProductSection({ section, first }: { section: HomeSection; first
   return (
     <section id={section.key} aria-labelledby={`${section.key}-title`} className="scroll-mt-32">
       <div className="mb-2.5 flex items-end justify-between px-4 sm:px-0">
-        <h2 id={`${section.key}-title`} className="font-display text-lg font-bold text-ink">{section.title}</h2>
+        <h2 id={`${section.key}-title`} className="reveal font-display text-lg font-bold text-ink">{section.title}</h2>
         {section.href ? (
           <Link href={section.href} className="tap inline-flex items-center gap-0.5 text-sm font-semibold text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-600">
             See all<ChevronRight className="h-4 w-4" strokeWidth={2} aria-hidden />

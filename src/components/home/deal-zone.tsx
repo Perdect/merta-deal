@@ -26,7 +26,7 @@ export function DealZone({ deals }: { deals: DealGroup[] }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {/* A lone tile on the last row is stretched across it instead of leaving a hole. */}
         {lines.map((d, i) => (
-          <div key={d.key} className={cn("min-w-0", i === lines.length - 1 && lines.length % 2 === 1 && "col-span-2 sm:col-span-1")}><DiscountTile deal={d} index={i} /></div>
+          <div key={d.key} className={cn("reveal min-w-0", i === lines.length - 1 && lines.length % 2 === 1 && "col-span-2 sm:col-span-1")}><DiscountTile deal={d} index={i} /></div>
         ))}
       </div>
     </section>
@@ -66,6 +66,8 @@ function DiscountTile({ deal, index }: { deal: DealGroup; index: number }) {
     <Link href={deal.href} aria-label={`${deal.name}: up to ${deal.pct}% off, ${deal.count} ${deal.count === 1 ? "product" : "products"}`}
       className={tileBase} style={{ backgroundColor: deal.color ?? "#EEF6F0" }}>
       <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_top,black,transparent_85%)]" style={{ backgroundImage: RAYS }} />
+      {/* One light sweep across the tile shortly after it appears, each tile a beat after the one before. Runs once. */}
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/90 to-transparent opacity-0 motion-safe:animate-shine" style={{ animationDelay: `${0.6 + index * 0.18}s` }} />
       <span className="text-[10.5px] font-bold uppercase leading-tight tracking-wide text-ink-2">{deal.name}</span>
       <span className="mt-1 font-display text-[23px] font-extrabold uppercase leading-[0.98] tracking-tight text-ink sm:text-[26px]">
         <span style={{ color: accent }}>Up to</span><br />{deal.pct}% off

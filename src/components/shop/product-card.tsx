@@ -38,7 +38,7 @@ export function ProductCard({ product, signedIn, className, priority }: { produc
   const packLabel = single ? product.pack_label : sizeName(size);
   const pct = !soldOut && mrp > price ? Math.round(Number(size.discount_pct ?? 0)) : 0;
   return (
-    <article className={cn("group relative flex flex-col rounded-[14px] border border-line bg-card p-2 transition-[border-color,box-shadow] duration-200 hover:border-line-2 hover:shadow-card motion-reduce:transition-none", className)}>
+    <article className={cn("reveal group relative flex flex-col rounded-[14px] border border-line bg-card p-2 transition-[border-color,box-shadow,translate] duration-200 hover:border-brand-200 hover:shadow-card md:hover:-translate-y-1 motion-reduce:transition-none motion-reduce:translate-none", className)}>
       <div className="relative">
         <Link href={href} aria-label={product.name} className="block rounded-[10px] focus-visible:outline-2 focus-visible:outline-brand-600">
           <ProductImage image={product.image_url} brand={product.brand_name} productName={product.name} packSize={product.pack_label} fallbackImage={product.images?.[0] ?? null} className={cn("aspect-square w-full", soldOut && "opacity-55 grayscale-[35%]")} rounded="rounded-[10px]" priority={priority} sizes="(max-width: 640px) 45vw, (max-width: 1280px) 22vw, 180px" />

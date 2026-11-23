@@ -36,7 +36,7 @@ export function bandItemClass(on: boolean) {
 /** The line's own picture, or a plain box when Admin → Categories has none for it. */
 export function BandPicture({ image, on }: { image: string | null; on: boolean }) {
   return (
-    <span className={cn("relative flex h-8 w-11 items-center justify-center transition-transform duration-200 motion-reduce:transform-none motion-reduce:transition-none", on && "scale-110")}>
+    <span className={cn("relative flex h-8 w-11 items-center justify-center transition-transform duration-200 motion-reduce:transform-none motion-reduce:transition-none", on && "scale-110 motion-safe:animate-nudge")}>
       {image ? <Image src={image} alt="" fill sizes="56px" className="object-contain drop-shadow-sm" /> : <Package className="h-6 w-6" strokeWidth={1.8} aria-hidden />}
     </span>
   );

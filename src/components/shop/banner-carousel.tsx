@@ -91,7 +91,7 @@ export function BannerCarousel({ banners, art, className }: { banners: Banner[];
               {picture ? (
                 <>
                   <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-[120%] w-[46%] rounded-[45%_55%_50%_50%] sm:w-[38%]" style={{ backgroundColor: `color-mix(in srgb, ${bg} 22%, #fff)` }} />
-                  <span className="pointer-events-none absolute bottom-2 right-2 top-3 w-[42%] sm:right-6 sm:w-[32%]">
+                  <span className="pointer-events-none absolute bottom-2 right-2 top-3 w-[42%] motion-safe:animate-drift sm:right-6 sm:w-[32%]">
                     <Image src={picture} alt="" fill sizes="(max-width: 640px) 45vw, 260px" priority={i === 0} className="object-contain object-bottom drop-shadow-md transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none" />
                   </span>
                 </>

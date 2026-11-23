@@ -81,6 +81,9 @@
   --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-bump: bump 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-tag: tag 0.22s ease-out both;
+  --animate-nudge: nudge 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-shine: shine 0.95s ease-out both;
+  --animate-drift: drift 6s ease-in-out infinite;
   /* Admin: a page settling in after navigation. `backwards`, not `both`: once it has played no transform
      is left on the wrapper, so sticky bars and fixed overlays inside the page keep their own frame. */
   --animate-page-in: page-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
@@ -124,6 +127,9 @@
   @keyframes tick-pop { 0% { opacity: 0; transform: scale(0.4) } 70% { opacity: 1; transform: scale(1.08) } 100% { transform: scale(1) } }
   @keyframes tick-ring { 0% { opacity: 0.35; transform: scale(1) } 100% { opacity: 0; transform: scale(1.7) } }
   @keyframes tick-draw { to { stroke-dashoffset: 0 } }
+  @keyframes nudge { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.14) } }
+  @keyframes shine { 0% { opacity: 0; transform: translateX(0) skewX(-14deg) } 18% { opacity: 1 } 100% { opacity: 0; transform: translateX(420%) skewX(-14deg) } }
+  @keyframes drift { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
   @keyframes tag { 0%, 100% { transform: rotate(0) } 35% { transform: rotate(-14deg) } 70% { transform: rotate(8deg) } }
 }
 
@@ -252,6 +258,25 @@
   position: relative;
   overflow: hidden;
   &::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.6), transparent); background-size: 600px 100%; animation: shimmer 1.4s linear infinite; }
+}
+
+/* Cards rise gently into place as they scroll into view (product grids, deal tiles). Scroll-driven, so there is
+   no JavaScript and nothing loops: each card moves once, tied to its own entry into the screen. Only where the
+   browser supports view timelines and the visitor has not asked for reduced motion; elsewhere cards simply show.
+   The keyframes use `transform`, so hover lifts written with Tailwind's translate utilities (the `translate`
+   property) still work on the same element. No fill mode on purpose: a filled transform animation keeps the card
+   a stacking context (and a containing block for fixed children) for good; outside its entry range the card is
+   simply its normal self. */
+@keyframes reveal-rise { from { opacity: 0; transform: translateY(16px) scale(0.985) } to { opacity: 1; transform: none } }
+@utility reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      animation: reveal-rise linear;
+      /* The end inset is the phone's bottom bar: the rise starts where a card comes out from behind it. */
+      animation-timeline: view(block 0px 56px);
+      animation-range: entry 0% entry 60%;
+    }
+  }
 }
 
 @utility pb-nav { padding-bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 16px); }
