@@ -27,7 +27,27 @@ export type HomeSection = { key: string; title: string; href: string | null; pro
  * deal tile can only ever say what a customer will find when they tap it.
  */
 export type DealGroup = { key: string; name: string; href: string; pct: number; count: number; images: string[]; color: string | null; /** The line's own picture (Admin → Categories), drawn large on its tile. */ picture: string | null };
-export type HomeData = { categories: HomeCategory[]; sections: HomeSection[]; offers: WelcomeOffer[]; deals: DealGroup[] };
+/**
+ * One tile of the home's "Late Night" block: a craving, the photos of products that answer it, and the
+ * search it opens. Built from the live catalogue, so a tile exists only while something in it can be ordered.
+ */
+export type NightTile = { key: string; label: string; href: string; images: string[]; count: number };
+export type HomeData = { categories: HomeCategory[]; sections: HomeSection[]; offers: WelcomeOffer[]; deals: DealGroup[]; night: NightTile[] };
+/**
+ * What the Late Night block offers. The catalogue has no shelves under its four lines, so each tile is a
+ * search: `q` is the word the tile opens (`/search?q=…`, kept inside `line` when that line exists) and
+ * `match` picks the same products out of the home feed for the tile's photos. Wording and order only: a tile
+ * with nothing sellable that has a photo is left out, and the block itself needs at least three tiles.
+ * Search is looser than `match` (it also reads brand and category), so a tile never states a product count.
+ */
+const NIGHT_GROUPS: { key: string; label: string; q: string; line?: string; match: RegExp }[] = [
+  { key: "namkeen", label: "Namkeen", q: "namkeen", line: "snacks", match: /namkeen/i },
+  { key: "chips", label: "Chips", q: "chips", line: "snacks", match: /chips/i },
+  { key: "cold-drinks", label: "Cold Drinks", q: "drink", line: "snacks", match: /drink/i },
+  { key: "chocolates", label: "Chocolates", q: "chocolate", line: "snacks", match: /chocolate/i },
+  { key: "noodles", label: "Instant Noodles", q: "noodles", line: "snacks", match: /noodles/i },
+  { key: "coffee", label: "Coffee", q: "coffee", match: /coffee/i },
+];
 /** A saving smaller than this is not called a deal. */
 const DEAL_MIN_PCT = 5;
 
@@ -106,7 +126,16 @@ const cachedHomeData = unstable_cache(async (essentialSlugs: string[], welcomeCo
   const deals = top.map((c) => dealGroup(c.slug, c.name, `/c/${c.slug}?${dealQuery}`, c.color, c.image_url, onDeal.filter((p) => topSlugOf(p) === c.slug)))
     .filter((d): d is DealGroup => d !== null);
 
-  return { categories, sections, offers, deals };
+  const night: NightTile[] = NIGHT_GROUPS.map((g) => {
+    const line = g.line && top.some((c) => c.slug === g.line) ? g.line : undefined;
+    const list = products.filter((p) => sellable(p) && g.match.test(p.name) && (!line || topSlugOf(p) === line));
+    // One photo per product name: sizes of the same product share a picture.
+    const seen = new Set<string>();
+    const images = list.filter((p) => p.image_url && !seen.has(p.name.trim().toLowerCase()) && seen.add(p.name.trim().toLowerCase())).map((p) => p.image_url as string);
+    return { key: g.key, label: g.label, href: `/search?q=${encodeURIComponent(g.q)}${line ? `&category=${line}` : ""}`, images: [...new Set(images)].slice(0, 2), count: list.length };
+  }).filter((t) => t.images.length > 0);
+
+  return { categories, sections, offers, deals, night };
 }, ["home-data"], { tags: [CATALOGUE_TAG, "coupons"], revalidate: 60 });
 /** Served from the data cache for a minute: the home screen is the same for every visitor. */
 export const getHomeData = cache((essentialSlugs: string[], welcomeCode: string) => cachedHomeData(essentialSlugs, welcomeCode));

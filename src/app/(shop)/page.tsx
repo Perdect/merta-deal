@@ -8,6 +8,7 @@ import { ProductSection, ServiceStrip } from "@/components/home/home-sections";
 import { CakeRequest, LocalIntro } from "@/components/home/local-intro";
 import { HomeBrowse } from "@/components/home/home-browse";
 import { DealZone } from "@/components/home/deal-zone";
+import { LateNight } from "@/components/home/late-night";
 import { BannerCarousel } from "@/components/shop/banner-carousel";
 import { site } from "@/config/site";
 import { paymentPhrase } from "@/lib/seo-copy";
@@ -71,7 +72,7 @@ export default async function HomePage() {
       {home.sections.length ? (
         <HomeBrowse
           tabs={railTabs}
-          lead={<><BannerCarousel key="banner" banners={banners} art={bannerArt} /><DealZone key="deals" deals={home.deals} /></>}
+          lead={<><BannerCarousel key="banner" banners={banners} art={bannerArt} /><DealZone key="deals" deals={home.deals} /><LateNight key="night" tiles={home.night} hours={settings.business_hours as { open?: string; close?: string } | null} /></>}
           items={home.sections.map((s, i) => ({ key: s.key, node: <ProductSection key={s.key} section={s} first={i === 0} /> }))}
         />
       ) : (

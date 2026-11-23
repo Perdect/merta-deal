@@ -65,12 +65,12 @@ await pool(list, async (u) => {
     const res = await get(origin + u);
     await res.arrayBuffer();
     const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !type.startsWith("image/")) { tally.failed++; console.warn(`  ${res.status} ${u.slice(0, 120)}`); }
+    if (!res.ok || !type.startsWith("image/")) { tally.failed++; console.warn(`  ${res.status} ${u.slice(0, 260)}`); }
     else if ((res.headers.get("x-vercel-cache") ?? "") === "HIT") tally.hit++;
     else if (res.headers.get("x-img-source") === "kept") tally.kept++;
     else if (res.headers.get("x-img-source") === "made") tally.made++;
     else tally.other++;
-  } catch (e) { tally.failed++; console.warn(`  failed ${u.slice(0, 120)}: ${e.message}`); }
+  } catch (e) { tally.failed++; console.warn(`  failed ${u.slice(0, 260)}: ${e.message}`); }
   const ms = Date.now() - t;
   if (ms > 3000) slow.push(ms);
   if (++done % 200 === 0) console.log(`  ${done}/${list.length}`);
