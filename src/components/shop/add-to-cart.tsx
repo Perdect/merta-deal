@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { QuantityStepper } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { haptic } from "@/lib/haptics";
 
 type Props = { inventoryId: string | null; maxQty?: number | null; stockQty?: number | null; size?: "sm" | "md"; className?: string; stepperClassName?: string; label?: string; signedIn?: boolean; fullWidth?: boolean };
 
@@ -58,7 +59,7 @@ export function AddToCart({ inventoryId, maxQty, stockQty, size = "md", classNam
       {qty > 0 ? (
         <QuantityStepper value={qty} onChange={(v) => update(v)} min={0} max={limit.max} maxLabel={limit.message} size={size} loading={syncing} className={cn("motion-safe:animate-pop", fullWidth && "w-full justify-between", stepperClassName)} />
       ) : (
-        <button type="button" onClick={() => update(1)} disabled={starting}
+        <button type="button" onClick={() => { haptic("tap"); void update(1); }} disabled={starting}
           className={cn("tap inline-flex items-center justify-center gap-1 rounded-sm border border-brand-600 bg-brand-50 font-bold text-brand-700 transition-[background-color,transform] duration-150 hover:bg-brand-100 active:scale-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-sm", fullWidth && "w-full", className)}>
           {label}<Plus className="h-3.5 w-3.5" />
         </button>

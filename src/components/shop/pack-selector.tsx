@@ -7,6 +7,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { VariantSheet } from "./variant-sheet";
 import { sizeSoldOut } from "@/lib/pack";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 /**
  * The card's button for a product that comes in several sizes: "ADD" over "2 options". It adds nothing
@@ -28,14 +29,14 @@ export function PackSelector({ name, options, signedIn, className }: { name: str
       {count === 0 ? (
         <span className={cn("inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-line-2 bg-surface-2 px-3 text-xs font-semibold text-ink-3", className)}>Out of stock</span>
       ) : total > 0 ? (
-        <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`${total} in cart. Change the sizes of ${name}`}
+        <button type="button" onClick={() => { haptic("tick"); setOpen(true); }} aria-haspopup="dialog" aria-label={`${total} in cart. Change the sizes of ${name}`}
           className={cn(shape, "items-center bg-brand-600 text-white shadow-[0_1px_0_rgb(0_0_0/0.05)] motion-safe:animate-pop", className)}>
           <span className="flex h-full w-8 items-center justify-center"><Minus className="h-4 w-4" aria-hidden /></span>
           <span className="min-w-7 text-center text-sm font-bold tabular">{total}</span>
           <span className="flex h-full w-8 items-center justify-center"><Plus className="h-4 w-4" aria-hidden /></span>
         </button>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`Add ${name}: ${count} ${count === 1 ? "option" : "options"}`}
+        <button type="button" onClick={() => { haptic("tick"); setOpen(true); }} aria-haspopup="dialog" aria-label={`Add ${name}: ${count} ${count === 1 ? "option" : "options"}`}
           className={cn(shape, "min-w-[68px] flex-col items-center justify-center gap-[3px] border border-brand-600 bg-brand-50 px-2.5 leading-none text-brand-700 transition-[background-color,transform] duration-150 hover:bg-brand-100 motion-safe:active:scale-95 motion-reduce:transition-none", className)}>
           <span className="text-xs font-extrabold">ADD</span>
           <span className="whitespace-nowrap text-[11px] font-semibold text-brand-800">{count} {count === 1 ? "option" : "options"}</span>

@@ -8,6 +8,7 @@ import { ProductGrid } from "./product-card";
 import type { CategoryTab } from "@/lib/data/catalog";
 import type { ProductCard as ProductCardType } from "@/types/app";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 import { bandClass, bandItemClass, bandRailClass, bandSlotClass, BandName, BandPicture } from "./category-band";
 
 /**
@@ -86,7 +87,7 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
             const on = t.slug === active;
             return (
               <button key={t.slug} ref={(el) => { refs.current[t.slug] = el; }} type="button" role="tab" id={`tab-${t.slug}`} aria-selected={on} aria-controls={`panel-${t.slug}`} tabIndex={on ? 0 : -1}
-                onClick={() => select(t.slug)} onKeyDown={(e) => onKey(e, i)} className={cn(bandItemClass(on), bandSlotClass)}>
+                onClick={() => { if (!on) haptic("tick"); select(t.slug); }} onKeyDown={(e) => onKey(e, i)} className={cn(bandItemClass(on), bandSlotClass)}>
                 <BandPicture image={t.image} on={on} />
                 <BandName>{t.name}</BandName>
               </button>

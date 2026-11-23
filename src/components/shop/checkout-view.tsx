@@ -14,6 +14,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/overlay";
 import { Alert } from "@/components/ui/states";
 import { toast } from "@/components/ui/toast";
+import { haptic } from "@/lib/haptics";
 import { AddressWizard } from "./address-wizard";
 import { PriceBreakdown, FreeDeliveryBar } from "./price-breakdown";
 import { PlaceOrderSheet } from "./place-order-flow";
@@ -96,12 +97,13 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
     if (!addressId || placing) return; setConfirming(false); setPlacing(true);
     const res = await placeOrderAction({ addressId, paymentMethod: payment, deliveryType, instructions: orderNote(instructions, cakeInCart ? gift : ""), ...scheduledRange() });
     if (!res.ok) {
-      toast.error(res.error); setPlacing(false);
+      haptic("warn"); toast.error(res.error); setPlacing(false);
       // The address list on screen can belong to an earlier (guest) session; reload it so the customer picks a current one.
       if (/delivery address/i.test(res.error)) { setAddressId(null); router.refresh(); }
       return;
     }
     const order = res.data;
+    haptic("success");
     if (!order.payment_required) { router.replace(`/orders/${order.order_id}?placed=1`); return; }
     // Online payment via Razorpay Checkout
     try {

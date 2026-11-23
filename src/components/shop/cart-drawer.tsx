@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { hasCake, lineOptionsText } from "@/lib/cake";
 import { ChevronLeft, X, Lock, Clock, TicketPercent, ReceiptText, Check, Plus, Home, Briefcase, MapPin, Zap, CalendarClock, Smartphone, CreditCard, Landmark, Wallet, Banknote, ShoppingBag, BadgePercent, Truck } from "lucide-react";
 import type { Address, CartLine, PaymentMethod, ProductCard as ProductCardType } from "@/types/app";
+import { haptic } from "@/lib/haptics";
 import { applyCouponAction, getCartSummary, removeCouponAction } from "@/lib/actions/cart";
 import { packLimit, setLineQuantity } from "@/lib/cart-sync";
 import { placeOrderAction } from "@/lib/actions/checkout";
@@ -179,7 +180,7 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
     if (qty === lim.max && qty > (pending[line.inventory_id] ?? line.quantity)) toast.info(lim.message, "That's the most you can add of this item.");
     void setLineQuantity(line.inventory_id, qty);
   };
-  const applyCoupon = async (c = code) => { if (!c.trim()) return; setCouponBusy(true); const r = await applyCouponAction(c); if (r.ok) { toast.success(`Coupon applied — you save ${formatINR(r.data.discount)}`); setCode(""); } else toast.error(r.error); await refresh(); setCouponBusy(false); };
+  const applyCoupon = async (c = code) => { if (!c.trim()) return; setCouponBusy(true); const r = await applyCouponAction(c); if (r.ok) { haptic("success"); toast.success(`Coupon applied — you save ${formatINR(r.data.discount)}`); setCode(""); } else { haptic("warn"); toast.error(r.error); } await refresh(); setCouponBusy(false); };
   const removeCoupon = async () => { setCouponBusy(true); await removeCouponAction(); await refresh(); setCouponBusy(false); };
 
   const empty = !s || s.empty || !items.length;

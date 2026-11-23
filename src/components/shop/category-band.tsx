@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Package } from "lucide-react";
 import type { CategoryTab } from "@/lib/data/catalog";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 /**
  * The shop's lines as a row of chips: a small picture beside the name, the current line tinted brand green
@@ -76,7 +77,7 @@ export function CategoryBand({ lines, active, label = "Shop by category", classN
           const on = l.slug === active;
           return (
             <li key={l.slug} className={bandSlotClass}>
-              <Link href={`/c/${l.slug}`} aria-current={on ? "page" : undefined} className={bandItemClass(on)}>
+              <Link href={`/c/${l.slug}`} aria-current={on ? "page" : undefined} onClick={() => { if (!on) haptic("tick"); }} className={bandItemClass(on)}>
                 <BandPicture image={l.image} on={on} />
                 <BandName>{l.name}</BandName>
               </Link>

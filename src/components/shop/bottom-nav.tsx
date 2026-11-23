@@ -6,6 +6,7 @@ import { customerNav } from "@/config/site";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { useMeStore } from "@/stores/me-store";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 const ICONS: Record<string, LucideIcon> = { home: Home, grid: LayoutGrid, search: Search, user: User };
 
@@ -30,7 +31,7 @@ export function BottomNav() {
           const Icon = ICONS[item.icon];
           return (
             <li key={item.href}>
-              <Link href={item.href} aria-current={active ? "page" : undefined} aria-label={item.icon === "user" && unread > 0 ? `${item.label}, ${unread} unread notifications` : undefined}
+              <Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => { if (!active) haptic("tick"); }} aria-label={item.icon === "user" && unread > 0 ? `${item.label}, ${unread} unread notifications` : undefined}
                 className={cn("relative flex h-full w-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand-600", active ? "text-brand-800" : "text-ink-3")}>
                 <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none", active && "bg-brand-100 text-brand-800")}>
                   <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.2 : 1.9} aria-hidden />

@@ -5,6 +5,7 @@ import type { Address, PaymentMethod } from "@/types/app";
 import { BottomSheet } from "@/components/ui/overlay";
 import { addressLine, addressTitle } from "@/stores/location-store";
 import { cn, formatINR } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 /** How long the sheet waits before placing the order on its own. Tapping the button places it at once. */
 const AUTO_PLACE_MS = 5000;
@@ -58,7 +59,7 @@ function PlaceButton({ onPlace, label, ariaLabel }: { onPlace: () => void; label
     return () => { cancelAnimationFrame(raf); clearTimeout(auto); };
   }, [place]);
   return (
-    <button type="button" onClick={place} aria-label={ariaLabel}
+    <button type="button" onClick={() => { haptic("tap"); place(); }} aria-label={ariaLabel}
       className="tap relative mt-3 flex h-13 w-full items-center justify-center overflow-hidden rounded-xl bg-brand-600 text-base font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
       <span aria-hidden className={cn("absolute inset-y-0 left-0 bg-brand-800 motion-reduce:hidden", armed ? "w-full" : "w-0")} style={{ transition: armed ? `width ${AUTO_PLACE_MS}ms linear` : "none" }} />
       <span className="relative">{label}</span>

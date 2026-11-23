@@ -4,6 +4,7 @@ import { LayoutGrid } from "lucide-react";
 import type { CategoryTab } from "@/lib/data/catalog";
 import { bandClass, bandItemClass, bandRailClass, bandSlotClass, BandName, BandPicture } from "@/components/shop/category-band";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 /**
  * The home's category tabs and everything they switch.
@@ -72,7 +73,7 @@ export function HomeBrowse({ tabs, items, lead }: {
             const selected = o.slug === active;
             return (
               <button key={o.slug} type="button" role="tab" data-slug={o.slug} aria-selected={selected} aria-controls="home-browse-panel" tabIndex={selected ? 0 : -1}
-                onClick={() => select(o.slug)} className={cn(bandItemClass(selected), bandSlotClass)}>
+                onClick={() => { if (!selected) haptic("tick"); select(o.slug); }} className={cn(bandItemClass(selected), bandSlotClass)}>
                 <BandPicture image={o.image} on={selected} icon={o.slug === ALL ? <LayoutGrid className="h-5 w-5" strokeWidth={1.8} aria-hidden /> : undefined} />
                 <BandName>{o.name}</BandName>
               </button>

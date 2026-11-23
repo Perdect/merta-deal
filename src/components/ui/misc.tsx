@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Star, ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { cn, formatINR, initials } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 export function Avatar({ name, src, size = 40, className }: { name?: string | null; src?: string | null; size?: number; className?: string }) {
   return src ? (
@@ -57,9 +58,9 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, size = "md
   const atMax = value >= max;
   return (
     <div className={cn("inline-flex items-center rounded-sm bg-brand-600 text-white shadow-[0_1px_0_rgb(0_0_0/0.05)]", h, disabled && "opacity-60", className)}>
-      <button type="button" aria-label={value <= 1 && min === 0 ? "Remove" : "Decrease"} disabled={disabled || value <= min} onClick={() => onChange(Math.max(min, value - 1))} className={cn("tap flex items-center justify-center rounded-l-[inherit] transition-colors hover:bg-brand-700 disabled:opacity-50", size === "sm" ? "w-8" : "w-9", h)}><Minus className="h-4 w-4" /></button>
+      <button type="button" aria-label={value <= 1 && min === 0 ? "Remove" : "Decrease"} disabled={disabled || value <= min} onClick={() => { haptic("tick"); onChange(Math.max(min, value - 1)); }} className={cn("tap flex items-center justify-center rounded-l-[inherit] transition-colors hover:bg-brand-700 disabled:opacity-50", size === "sm" ? "w-8" : "w-9", h)}><Minus className="h-4 w-4" /></button>
       <span className={cn("min-w-7 text-center text-sm font-bold tabular", loading && "animate-pulse-soft")} aria-live="polite">{value}</span>
-      <button type="button" aria-label={atMax && maxLabel ? `Increase — ${maxLabel}` : "Increase"} title={atMax ? maxLabel : undefined} disabled={disabled || atMax} onClick={() => onChange(Math.min(max, value + 1))} className={cn("tap flex items-center justify-center rounded-r-[inherit] transition-colors hover:bg-brand-700 disabled:opacity-50", size === "sm" ? "w-8" : "w-9", h)}><Plus className="h-4 w-4" /></button>
+      <button type="button" aria-label={atMax && maxLabel ? `Increase — ${maxLabel}` : "Increase"} title={atMax ? maxLabel : undefined} disabled={disabled || atMax} onClick={() => { haptic("tick"); onChange(Math.min(max, value + 1)); }} className={cn("tap flex items-center justify-center rounded-r-[inherit] transition-colors hover:bg-brand-700 disabled:opacity-50", size === "sm" ? "w-8" : "w-9", h)}><Plus className="h-4 w-4" /></button>
     </div>
   );
 }
