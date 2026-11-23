@@ -62,7 +62,10 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
     if (focus) el?.focus({ preventScroll: true });
     // A long catalogue scrolls the band: keep the chosen tab in view without moving the page.
     const rail = el?.closest<HTMLElement>("[role=tablist]");
-    if (el && rail && rail.scrollWidth > rail.clientWidth) rail.scrollTo({ left: el.offsetLeft - (rail.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+    if (el && rail && rail.scrollWidth > rail.clientWidth) {
+      const c = el.getBoundingClientRect(); const r = rail.getBoundingClientRect();
+      rail.scrollTo({ left: rail.scrollLeft + c.left - r.left - (r.width - c.width) / 2, behavior: "smooth" });
+    }
   };
   const onKey = (e: React.KeyboardEvent, i: number) => {
     const n = tabs.length;
@@ -77,7 +80,7 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
     <div onClickCapture={remember}>
       <div ref={top} aria-hidden />
       {/* Edge to edge on a phone, a rounded strip inside the page card from sm up. */}
-      <div className={cn(bandClass, "z-20 -mx-4 max-lg:sticky max-lg:top-[var(--header-h,56px)] sm:mx-0")}>
+      <div className={cn(bandClass, "z-20 -mx-4 bg-card max-lg:sticky max-lg:top-[var(--header-h,56px)] sm:mx-0")}>
         <div role="tablist" aria-label="Categories" className={bandRailClass}>
           {tabs.map((t, i) => {
             const on = t.slug === active;
@@ -85,7 +88,6 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
               <button key={t.slug} ref={(el) => { refs.current[t.slug] = el; }} type="button" role="tab" id={`tab-${t.slug}`} aria-selected={on} aria-controls={`panel-${t.slug}`} tabIndex={on ? 0 : -1}
                 onClick={() => select(t.slug)} onKeyDown={(e) => onKey(e, i)} className={cn(bandItemClass(on), bandSlotClass)}>
                 <BandPicture image={t.image} on={on} />
-                {/* Wraps rather than truncates: "Beauty & Personal Care" has to fit a quarter of a phone. */}
                 <BandName>{t.name}</BandName>
               </button>
             );
