@@ -34,6 +34,10 @@ export type ProductImageProps = {
   rounded?: string;
 };
 
+/** The tile while its photo is on the way: a pale tint with a light band passing over it (still for reduced motion).
+ *  It is a background, so it sits under the photo and is replaced by plain white the moment the photo is in. */
+const LOADING_TILE = "bg-surface-2 bg-[linear-gradient(90deg,transparent,rgb(255_255_255/0.75),transparent)] bg-[length:600px_100%] bg-no-repeat motion-safe:animate-shimmer";
+
 export function productImageAlt(p: { brand?: string | null; productName?: string | null; packSize?: string | null }) {
   const name = p.productName ?? "";
   return [p.brand && !name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : null, name, p.packSize].filter(Boolean).join(" ") || "Product image";
@@ -42,16 +46,18 @@ export function productImageAlt(p: { brand?: string | null; productName?: string
 export function ProductImage({ image, src, imageAlt, alt, brand, productName, packSize, fallbackImage, className, sizes = "(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 220px", priority, fit = "card", rounded = "rounded-md" }: ProductImageProps) {
   const primary = image ?? src ?? null;
   const [failed, setFailed] = React.useState<string | null>(null);
+  // Which picture has arrived. Until it has, the tile shows a soft moving tint instead of a blank white box.
+  const [loaded, setLoaded] = React.useState<string | null>(null);
   const candidate = primary && failed !== primary ? primary : fallbackImage && failed !== fallbackImage ? fallbackImage : null;
   const name = productName ?? (alt && alt.trim() ? alt : undefined);
   const label = imageAlt ?? (alt && alt.trim() ? alt : productImageAlt({ brand, productName: name, packSize }));
 
   if (candidate) {
     return (
-      <div className={cn("relative overflow-hidden bg-white", rounded, className)}>
+      <div className={cn("relative overflow-hidden", loaded === candidate ? "bg-white" : LOADING_TILE, rounded, className)}>
         <Image src={candidate} alt={label} fill sizes={sizes} priority={priority} loading={priority ? undefined : "lazy"}
           className={cn("transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100", fit === "cover" ? "object-cover" : "object-contain p-[3%]")}
-          onError={() => setFailed(candidate)} />
+          onLoad={() => setLoaded(candidate)} onError={() => setFailed(candidate)} />
       </div>
     );
   }
