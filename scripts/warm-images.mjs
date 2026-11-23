@@ -12,7 +12,7 @@
  * It only reads public pages and pictures (GET). Nothing is signed in, added or changed.
  */
 const origin = (process.argv[2] ?? "https://mertadeal.com").replace(/\/$/, "");
-const CONCURRENCY = 8;
+const CONCURRENCY = 16;
 const MAX_PAGES = 400;
 
 const decode = (s) => s.replace(/&amp;/g, "&").replace(/\\u0026/g, "&");
@@ -50,7 +50,10 @@ async function crawl() {
 const started = Date.now();
 console.log(`Reading pages on ${origin} …`);
 await crawl();
-const list = [...pictures].filter((u) => /[?&]w=\d+/.test(u));
+/** The sizes phones ask for go first, so the pictures most customers see are ready within the first minute or two. */
+const PHONE_FIRST = [640, 414, 360, 256, 768, 180, 128, 96];
+const rank = (u) => { const i = PHONE_FIRST.indexOf(Number(/[?&]w=(\d+)/.exec(u)?.[1])); return i < 0 ? PHONE_FIRST.length : i; };
+const list = [...pictures].filter((u) => /[?&]w=\d+/.test(u)).sort((a, b) => rank(a) - rank(b));
 console.log(`${seen.size} pages, ${list.length} picture addresses. Asking for each …`);
 
 const tally = { hit: 0, kept: 0, made: 0, other: 0, failed: 0 };
