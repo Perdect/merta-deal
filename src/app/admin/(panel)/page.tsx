@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AlertTriangle, BellRing, Bike, CircleAlert, Clock, IndianRupee, Inbox, LifeBuoy, PackageCheck, PackageMinus, PackageSearch, PackageX, RotateCcw, ShoppingBag, Smartphone, Star, Timer, TimerOff, Truck, UserX, CheckCircle2, type LucideIcon } from "lucide-react";
 import { getAttentionItems, spGet, type SP } from "@/lib/data/admin";
 import { getToday, getLateOrders, getUnconfirmed, getOrderExceptions, getUpiWaiting, getDispatchAlerts, getStockAlerts, getPeriod, getRecentOrders, getLiveCounts, loaded, pctChange, ACTIVE_STATUSES, RANGE_OPTIONS, type RangeKey, type LiveCounts, type OrderException } from "@/lib/data/admin-dashboard";
-import { AdminPageHeader, Panel, MetricCard, ActionRow, DataTable, CellStack, RowLink, EmptyBlock, TrendChart, BreakdownBar, RangePicker, OrderStatusPill, PaymentStatusPill, paymentMethodLabel, ORDER_STATUS_COLOR, rupees } from "@/components/admin/kit";
+import { AdminPageHeader, LiveList, Panel, MetricCard, ActionRow, DataTable, CellStack, RowLink, EmptyBlock, TrendChart, BreakdownBar, RangePicker, OrderStatusPill, PaymentStatusPill, paymentMethodLabel, ORDER_STATUS_COLOR, rupees } from "@/components/admin/kit";
 import { dayLabel } from "@/components/admin/bar-chart";
 import { minutesLabel } from "@/components/admin/order-summary";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/order-status";
@@ -140,7 +140,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
 
   return (
     <>
-      <AdminPageHeader title="Dashboard" description={`Today's operations and how the business is trending. Times are IST.`} actions={<Link href="/admin/orders?status=active" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700"><ShoppingBag className="h-4 w-4" aria-hidden />Active orders</Link>} />
+      {/* The dashboard reads a lot, so its fallback poll and safety reconcile are slower than a list's. */}
+      <AdminPageHeader title="Dashboard" description={`Today's operations and how the business is trending. Times are IST.`} actions={<><LiveList topic="admin-dashboard" tables={[{ table: "orders" }, { table: "delivery_assignments" }]} pollMs={60_000} reconcileMs={180_000} /><Link href="/admin/orders?status=active" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700"><ShoppingBag className="h-4 w-4" aria-hidden />Active orders</Link></>} />
 
       {/* 1. What needs a hand right now; 2. the live order pipeline; 3. today's figures; 4. trends and lists. */}
       {attentionCount ? (

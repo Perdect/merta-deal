@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BellRing, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, MapPin, VolumeX, Volume2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { realtimeTopic } from "@/lib/realtime-topic";
+import { nudgeLiveRefresh } from "@/components/admin/kit/live-list";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/components/rider/use-now";
@@ -56,12 +57,17 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
       failures.current = 0;
       setLoadError(null);
       setOffset(new Date(r.data.now).getTime() - Date.now());
+      const firstRead = feedRef.current === null;
       feedRef.current = r.data;
       setFeed(r.data);
       // Orders that arrived since the last read re-open the popup even if it was collapsed.
       const fresh = r.data.orders.filter((o) => !seenRef.current.has(o.id));
       fresh.forEach((o) => seenRef.current.add(o.id));
       if (fresh.length) setCollapsed(false);
+      // This read also runs on a timer, so it notices a new order even when Realtime delivered nothing:
+      // have the page behind the popup (lists, counts, badges) catch up too. Not on the first read, which
+      // the server has only just drawn.
+      if (fresh.length && !firstRead) nudgeLiveRefresh();
     } catch {
       failures.current += 1;
       const online = typeof navigator === "undefined" || navigator.onLine;

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Notification } from "@/types/app";
 import { toast } from "@/components/ui/toast";
 import { realtimeTopic } from "@/lib/realtime-topic";
+import { isUuid } from "@/lib/realtime/live";
 import { savePushSubscriptionAction, removePushSubscriptionAction } from "@/lib/actions/account";
 
 /** Live in-app notifications for the signed-in user (Supabase Realtime on `notifications`). */
@@ -12,7 +13,8 @@ export function useNotifications(userId: string | null, initial: Notification[] 
   const [seen, setSeen] = React.useState(initial);
   if (seen !== initial) { setSeen(initial); setItems(initial); }
   React.useEffect(() => {
-    if (!userId) return;
+    // A made-up id (the development previews) would be refused by the server and retried for ever.
+    if (!userId || !isUuid(userId)) return;
     const supabase = createClient();
     const ch = supabase.channel(realtimeTopic(`notifications:${userId}`))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, (payload) => {
@@ -25,7 +27,7 @@ export function useNotifications(userId: string | null, initial: Notification[] 
         const n = payload.new as Notification; setItems((cur) => cur.map((x) => (x.id === n.id ? n : x)));
       })
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => { void supabase.removeChannel(ch); };
   }, [userId, opts.toastNew]);
   const unread = items.filter((i) => !i.is_read).length;
   return { items, unread, setItems };
