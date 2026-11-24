@@ -24,3 +24,20 @@ export function shouldRing(o: Pick<AlertOrder, "created_at">, feed: Pick<AlertFe
   if (feed.reminder_seconds <= 0) return false;
   return ((age - feed.ring_seconds) % feed.reminder_seconds) < REMINDER_RING_SECONDS;
 }
+
+/**
+ * What is really known about sound on this device, in one phrase, for the Sound row and the banner.
+ * `sound` is this page's own AudioContext ("locked" = the browser wants a tap first), `leader` is
+ * whether this tab holds the browser's ring lock, `elsewhere` whether another tab of this browser
+ * holds it. Only "locked" means the next order would ring nowhere on this device: a page that cannot
+ * play while another tab holds the ring is "other_tab", because that tab does ring.
+ */
+export type SoundStatus = "checking" | "unsupported" | "locked" | "muted" | "other_tab" | "on";
+export function soundStatus(s: { sound: "unknown" | "unsupported" | "locked" | "ready"; leader: boolean; elsewhere: boolean; muted: boolean }): SoundStatus {
+  if (s.sound === "unknown") return "checking";
+  if (s.sound === "unsupported") return "unsupported";
+  const otherTab = s.sound === "ready" ? !s.leader : s.elsewhere;
+  if (s.sound === "locked" && !otherTab) return "locked";
+  if (s.muted) return "muted";
+  return otherTab ? "other_tab" : "on";
+}

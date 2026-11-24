@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { useRinger } from "@/lib/alerts/use-ringer";
 import { RINGTONES, type RingtoneKey } from "@/lib/alerts/ringtone";
+import { soundStatus, type SoundStatus } from "@/lib/alerts/types";
 import { usePushSubscription } from "@/hooks/use-notifications";
 import { savePushSubscriptionAction } from "@/lib/actions/account";
 import { sendMyTestPushAction } from "@/lib/actions/alerts";
@@ -173,19 +174,26 @@ export function useAlertSetup(push: PushConfig, copy?: AlertCopy, portal: Portal
     finally { setTesting(false); }
   }, [portal, c]);
 
-  // One short phrase per state: the line under the rows carries the explanation.
-  const soundLabel = ringer.sound === "ready" ? (ringer.muted ? c("soundMuted") : ringer.leader ? c("soundOn") : c("soundOtherTab"))
-    : ringer.sound === "unsupported" ? c("soundUnsupported") : ringer.sound === "locked" ? c("soundLocked") : c("checking");
-  const soundTone: Tone = ringer.sound === "ready" ? (ringer.muted ? "amber" : "green") : ringer.sound === "locked" ? "amber" : ringer.sound === "unsupported" ? "red" : "neutral";
+  // One short phrase per state: the line under the rows carries the explanation. The phrase comes from
+  // the same sound state and the same ring lock that the ringing itself uses (`useRinger`).
+  const status = soundStatus(ringer);
+  const soundLabel = c(SOUND_LABEL[status]);
+  const soundTone = SOUND_TONE[status];
   const pushLabel = c(PUSH_LABEL[pushState]);
   const pushTone: Tone = pushState === "on" ? "green" : pushState === "blocked" ? "red" : pushState === "off" || pushState === "not_saved" || pushState === "ios_install" ? "amber" : "neutral";
   const pushHelp = pushState === "checking" ? null : c(PUSH_HELP[pushState]);
   const needsSetup = ringer.sound === "locked" || canEnablePush;
+  /** No tab of this browser can ring for the next order: this page's sound needs a tap and no other tab holds the ring. */
+  const cannotRing = status === "locked";
+  /** The banner has something true to say that a tap on it can change. */
+  const bannerNeeded = cannotRing || canEnablePush;
 
-  return { ringer, sub, busy, testing, enable, test, testPush, soundLabel, soundTone, pushLabel, pushTone, pushState, pushHelp, needsSetup, c };
+  return { ringer, sub, busy, testing, enable, test, testPush, soundLabel, soundTone, pushLabel, pushTone, pushState, pushHelp, needsSetup, cannotRing, bannerNeeded, c };
 }
 
 type Tone = "green" | "amber" | "neutral" | "red";
+const SOUND_LABEL: Record<SoundStatus, AlertCopyKey> = { checking: "checking", unsupported: "soundUnsupported", locked: "soundLocked", muted: "soundMuted", other_tab: "soundOtherTab", on: "soundOn" };
+const SOUND_TONE: Record<SoundStatus, Tone> = { checking: "neutral", unsupported: "red", locked: "amber", muted: "amber", other_tab: "green", on: "green" };
 const PUSH_LABEL: Record<PushState, AlertCopyKey> = { checking: "checking", on: "pushOn", off: "pushOff", blocked: "pushBlocked", unconfigured: "pushUnconfigured", ios_install: "pushIosInstall", unsupported: "pushUnsupported", not_saved: "pushNotSaved" };
 const PUSH_HELP: Record<Exclude<PushState, "checking">, AlertCopyKey> = { on: "helpOn", off: "helpOff", blocked: "helpBlocked", unconfigured: "helpUnconfigured", ios_install: "helpIosInstall", unsupported: "helpUnsupported", not_saved: "helpNotSaved" };
 
@@ -248,6 +256,11 @@ function StatusRow({ icon, label, value, tone }: { icon: React.ReactNode; label:
  * session). It exists because the enabling tap has to come from the person, not from page load. It only
  * shows while a tap here can change something: a blocked, unsupported or not-yet-installed device is
  * explained on the settings screen instead, where there is room to say what to do.
+ *
+ * "This device cannot ring yet" is a statement about the next order, so it is made only when it is
+ * true of the device: the browser has been asked and really wants a tap before this page may play
+ * (`Ringer.probe`), and no other tab of this browser holds the ring. An earlier ring never hides it:
+ * a reloaded page that the browser keeps silent shows it again until it is tapped.
  */
 export function AlertBanner({ portal, push, href, copy }: { portal: Portal; push: PushConfig; href: string; copy?: AlertCopy }) {
   const s = useAlertSetup(push, copy, portal);
@@ -258,13 +271,13 @@ export function AlertBanner({ portal, push, href, copy }: { portal: Portal; push
     const t = setTimeout(() => setDismissed(d), 0);
     return () => clearTimeout(t);
   }, []);
-  if (dismissed || !s.needsSetup || s.ringer.sound === "unknown") return null;
+  if (dismissed || !s.bannerNeeded || s.ringer.sound === "unknown") return null;
   const dismiss = () => { setDismissed(true); try { sessionStorage.setItem(BANNER_KEY, "1"); } catch { /* private mode */ } };
   return (
     <div role="region" aria-label={c("enable")} className="mb-3 flex items-center gap-3 rounded-lg border border-saffron-300 bg-warning-50 px-3 py-2">
-      {s.ringer.sound === "locked" ? <VolumeX className="h-5 w-5 shrink-0 text-warning" aria-hidden /> : <BellRing className="h-5 w-5 shrink-0 text-warning" aria-hidden />}
+      {s.cannotRing ? <VolumeX className="h-5 w-5 shrink-0 text-warning" aria-hidden /> : <BellRing className="h-5 w-5 shrink-0 text-warning" aria-hidden />}
       <p className="min-w-0 flex-1 text-sm text-ink">
-        <span className="font-semibold">{s.ringer.sound === "locked" ? c("bannerCannotRing") : c("bannerBackgroundOff")}</span>{" "}
+        <span className="font-semibold">{s.cannotRing ? c("bannerCannotRing") : c("bannerBackgroundOff")}</span>{" "}
         <span className="text-ink-2">{copy?.bannerTap ?? (portal === "admin" ? ALERT_COPY.bannerTap : "Tap Enable so delivery requests ring here.")}</span>{" "}
         <a href={href} className="font-semibold text-brand-700 underline">{c("bannerSettings")}</a>
       </p>

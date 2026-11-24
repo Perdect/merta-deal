@@ -2,8 +2,9 @@
 
 /**
  * Ringtones synthesised with the Web Audio API: no audio files to download, nothing that can 404, and
- * the same sound on every device. Browsers only let a page make sound after a user gesture, so the
- * `Ringer` is unlocked from a tap (`unlock()`) and reports honestly whether it can play.
+ * the same sound on every device. Most browsers only let a page make sound after a user gesture, so the
+ * `Ringer` is unlocked from a tap (`unlock()`) and reports honestly whether it can play. Whether a tap
+ * is needed at all is the browser's answer, not an assumption: `probe()` asks it when the page opens.
  */
 export type RingtoneKey = "classic" | "chime" | "urgent";
 
@@ -30,6 +31,9 @@ function audioCtor(): Ctor | null {
 
 export type SoundState = "unsupported" | "locked" | "ready";
 
+/** How long `probe()` waits for a context the browser allows to start (it starts a moment after it is made). */
+const PROBE_MS = 500;
+
 export class Ringer {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -38,6 +42,7 @@ export class Ringer {
   private key: RingtoneKey = "classic";
   private volume = 1;
   private listeners = new Set<() => void>();
+  private probed: Promise<void> | null = null;
   playing = false;
 
   static supported() { return audioCtor() !== null; }
@@ -50,21 +55,51 @@ export class Ringer {
   subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private emit() { this.listeners.forEach((l) => l()); }
 
+  /** The page's one AudioContext, made on first use. Throws when the browser refuses to make one. */
+  private context(Ctor: Ctor): AudioContext {
+    if (!this.ctx) {
+      this.ctx = new Ctor();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.volume;
+      this.master.connect(this.ctx.destination);
+      this.ctx.onstatechange = () => this.emit();
+    }
+    return this.ctx;
+  }
+
+  /**
+   * Asks the browser, without a tap, whether this page may play sound right now, so `state()` is the
+   * browser's own answer from the moment the page opens. A reload always loses the previous page's
+   * unlocked context, but the browser often allows sound again at once (the installed app, a site
+   * allowed to play sound, a page reached from one that was tapped): the context then runs and the
+   * page can ring without anyone tapping first. Where it stays suspended nothing is assumed: the
+   * state is "locked" until a tap. Resolves when the answer is in; safe to call from every component.
+   */
+  probe(): Promise<void> {
+    if (!this.probed) this.probed = new Promise<void>((resolve) => {
+      const Ctor = audioCtor();
+      let ctx: AudioContext | null = null;
+      try { if (Ctor) ctx = this.context(Ctor); } catch { /* no context: state() stays "locked" */ }
+      if (!ctx || ctx.state === "running") { resolve(); return; }
+      const probing = ctx;
+      const done = () => { clearTimeout(timer); probing.removeEventListener("statechange", done); resolve(); };
+      const timer = setTimeout(done, PROBE_MS);
+      probing.addEventListener("statechange", done);
+      // Harmless where sound needs a tap (it stays pending); starts the context where it does not.
+      try { void probing.resume().catch(() => {}); } catch { /* not allowed yet */ }
+    }).then(() => this.emit());
+    return this.probed;
+  }
+
   /** Call from a click/tap. Creates the AudioContext, resumes it and plays a silent buffer (iOS needs that). */
   async unlock(): Promise<boolean> {
     const Ctor = audioCtor();
     if (!Ctor) return false;
     try {
-      if (!this.ctx) {
-        this.ctx = new Ctor();
-        this.master = this.ctx.createGain();
-        this.master.gain.value = this.volume;
-        this.master.connect(this.ctx.destination);
-        this.ctx.onstatechange = () => this.emit();
-      }
-      if (this.ctx.state !== "running") await this.ctx.resume();
-      const buf = this.ctx.createBuffer(1, 1, 22050);
-      const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.ctx.destination); src.start(0);
+      const ctx = this.context(Ctor);
+      if (ctx.state !== "running") await ctx.resume();
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(0);
     } catch { /* blocked: state() stays "locked" */ }
     this.emit();
     return this.state() === "ready";

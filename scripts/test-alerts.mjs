@@ -6,6 +6,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const root = process.argv[2];
 const db = await PGlite.create({ extensions: { pg_trgm } });
@@ -252,6 +254,25 @@ console.log("Inbox recipients");
 ok("customers never receive admin or rider alert types", (await one(`select count(*)::int n from notifications n join profiles p on p.id = n.user_id where p.role = 'customer' and n.type in ('new_order','order_unattended','dispatch_no_rider','delivery_offer','rider_assigned')`)).n === 0);
 ok("riders only receive their own offers and the request-closed notice (0058)", (await one(`select count(*)::int n from notifications n join profiles p on p.id = n.user_id where p.role = 'rider' and n.type not in ('delivery_offer','delivery_cancelled')`)).n === 0);
 ok("every alert type requests push as well as in-app", (await one(`select count(*)::int n from notifications where type in ('new_order','order_unattended','dispatch_no_rider','delivery_offer') and not ('push' = any(channels))`)).n === 0);
+
+// What the dashboard may say about sound (src/lib/alerts/types.ts, loaded as it is: no build step).
+// The banner's "This device cannot ring yet" is shown for the status "locked" and for nothing else.
+console.log("Sound status on screen");
+const { soundStatus, shouldRing } = await import(pathToFileURL(path.join(root, "src/lib/alerts/types.ts")).href);
+const st = (sound, leader, elsewhere, muted = false) => soundStatus({ sound, leader, elsewhere, muted });
+ok("nothing is claimed before the browser has answered", st("unknown", true, false) === "checking" && st("unknown", false, true) === "checking");
+ok("a browser without audio is reported as unsupported, whatever the locks say", st("unsupported", true, false) === "unsupported" && st("unsupported", false, true) === "unsupported");
+ok("sound allowed and this tab holds the ring: on", st("ready", true, false) === "on");
+ok("sound allowed but another tab holds the ring: another tab", st("ready", false, true) === "other_tab" && st("ready", false, false) === "other_tab");
+ok("sound needs a tap and no tab holds the ring: cannot ring", st("locked", false, false) === "locked");
+ok("sound needs a tap here while another tab holds the ring: another tab, not 'cannot ring'", st("locked", false, true) === "other_tab");
+ok("a page that cannot play is never 'on', even while it is still counted as leader", st("locked", true, false) === "locked");
+ok("mute is reported wherever the device would otherwise ring", st("ready", true, false, true) === "muted" && st("ready", false, true, true) === "muted" && st("locked", false, true, true) === "muted");
+ok("mute never hides that the device cannot ring", st("locked", false, false, true) === "locked");
+const policy = { ring_seconds: 60, reminder_seconds: 300 };
+const t0 = Date.parse("2026-01-01T00:00:00Z"), made = { created_at: "2026-01-01T00:00:00Z" };
+ok("an order rings through its first window and is quiet between reminders", shouldRing(made, policy, t0 + 59_000) && !shouldRing(made, policy, t0 + 80_000));
+ok("it rings again briefly at each reminder, and never when reminders are off", shouldRing(made, policy, t0 + 365_000) && !shouldRing(made, policy, t0 + 380_000) && !shouldRing(made, { ring_seconds: 60, reminder_seconds: 0 }, t0 + 365_000));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
