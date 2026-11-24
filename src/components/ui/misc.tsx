@@ -78,19 +78,13 @@ export function Logo({ className, size = "md", light }: { className?: string; si
   );
 }
 
-/** Brand mark: green tile, white cart, saffron bolt (fast local delivery). Keep in sync with src/app/icon.svg. */
+/**
+ * Brand mark: the green tile with the white "D" and cart, cut from the wordmark (`/brand/merta-deal-wordmark.webp`)
+ * for the places a square fits and the wordmark does not. The browser tab icon (`src/app/icon.png`,
+ * `favicon.ico`) is the same picture. The home-screen icons in `public/icons` are separate files.
+ */
 export function LogoMark({ size = 32, className }: { size?: number; className?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" className={className} aria-hidden>
-      <rect width="64" height="64" rx="16" fill="#329537" />
-      <g transform="translate(0 -2.5)">
-        <path d="M12 18h6l5 22h22l5-16H21" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="26" cy="48" r="3.5" fill="#fff" />
-        <circle cx="42" cy="48" r="3.5" fill="#fff" />
-        <path d="M37 25l-6.5 9h5.5l-3 7.5 7.5-9.5h-5.5z" fill="#F2A93B" />
-      </g>
-    </svg>
-  );
+  return <Image src="/brand/merta-deal-mark.webp" alt="" aria-hidden width={size} height={size} className={cn("shrink-0", className)} style={{ width: size, height: size }} />;
 }
 
 export function Pagination({ page, pageSize, total, onChange, className }: { page: number; pageSize: number; total: number; onChange: (p: number) => void; className?: string }) {
