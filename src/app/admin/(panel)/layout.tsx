@@ -5,6 +5,7 @@ import { getAdminNotifications } from "@/lib/data/admin";
 import { getLiveCounts } from "@/lib/data/admin-dashboard";
 import { AdminShell } from "@/components/admin/kit/shell";
 import { PortalTheme } from "@/components/shared/portal-theme";
+import { SessionGuard } from "@/components/auth/session-guard";
 import { createClient } from "@/lib/supabase/server";
 import { env, isPushConfigured } from "@/lib/env";
 import { adminAppMetadata, adminAppViewport } from "@/components/pwa/admin-app";
@@ -31,6 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="theme-admin contents">
       <PortalTheme portal="admin" />
+      <SessionGuard userId={user.id} />
       <AdminShell user={{ name: user.fullName, email: user.email, role: user.role, avatarUrl: user.avatarUrl }} userId={user.id} unread={unread} counts={live?.badges ?? null} push={{ configured: isPushConfigured(), vapidPublicKey: env.vapidPublicKey }}>
         {children}
       </AdminShell>

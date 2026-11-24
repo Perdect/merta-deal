@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError } from "@/lib/utils";
-import { getRiderAssignments, getRiderStats, type AssignmentStatus } from "@/lib/data/rider";
+import { getRiderAssignments, getRiderStanding, getRiderStats, type AssignmentStatus } from "@/lib/data/rider";
 import { deliverRiderAlerts } from "@/lib/notifications/rider-alerts";
 import type { ActionResult } from "./cart";
 import type { Enums, Json } from "@/types/database";
@@ -49,6 +49,13 @@ export async function registerRiderAction(_prev: RiderFormResult | null, formDat
   const d = parsed.data;
   const values = { vehicle_type: d.vehicle_type, vehicle_number: norm(d.vehicle_number), license_number: norm(d.license_number), aadhaar_last4: d.aadhaar_last4, emergency_contact: d.emergency_contact };
   const { data: existing } = await supabase.from("delivery_partners").select("id").eq("user_id", user.id).maybeSingle();
+  if (!existing) {
+    // The same person may already be a partner on their other sign-in, or have an application waiting:
+    // then nothing is filed twice (0060; the insert trigger refuses it too).
+    const standing = await getRiderStanding();
+    if (standing?.otherAccount) return { ok: false, error: friendlyError({ message: "RIDER_ACCOUNT_EXISTS" }) };
+    if (standing?.application === "new") return { ok: false, error: friendlyError({ message: "RIDER_APPLICATION_PENDING" }) };
+  }
   if (existing) {
     // The sign-up trigger already created the row (role = rider): just complete it.
     const { error } = await supabase.from("delivery_partners").update(values).eq("id", existing.id);

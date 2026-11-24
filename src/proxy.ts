@@ -21,7 +21,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip static assets, images (and the /api/img resizer, whose answers must stay cookie-free to be cached), the service worker and manifest
-    "/((?!_next/static|_next/image|api/img|\\.well-known|favicon.ico|icon.svg|icons/|vendor/|sw.js|manifest.webmanifest|robots.txt|sitemap.xml|app-start.html|splash/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
+    // Skip static assets, images, the service worker and manifest, and the routes whose answers the CDN keeps
+    // for every visitor (/api/img, /api/search, /api/qr): they read nothing about the visitor, and a response
+    // that is stored and handed to other people must never be one the session cookies are written on.
+    "/((?!_next/static|_next/image|api/img|api/search|api/qr|\\.well-known|favicon.ico|icon.svg|icons/|vendor/|sw.js|manifest.webmanifest|robots.txt|sitemap.xml|app-start.html|splash/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
   ],
 };

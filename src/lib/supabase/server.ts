@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { cache } from "react";
+import { isTransientAuthError as isTransient } from "@/lib/supabase/auth-errors";
 import type { Database } from "@/types/database";
 import { env } from "@/lib/env";
 
@@ -30,23 +31,31 @@ export const createClient = cache(async () => {
 export type AuthUser = { id: string; email: string | null; phone: string | null; is_anonymous: boolean; user_metadata: Record<string, unknown> };
 
 /**
- * The signed-in auth user, resolved once per request. The project signs its JWTs with an asymmetric
- * key, so `getClaims()` verifies the token locally against the published JWKS instead of a round trip
- * to Supabase Auth on every page (`getUser()` cost 150–250 ms each). Every data query still carries
- * the JWT and is authorised by RLS in Postgres, so nothing here is trusted beyond identifying the row
- * owner. Falls back to `getUser()` if claims cannot be verified locally.
+ * Who this request belongs to, and whether that answer can be relied on. The project signs its JWTs with
+ * an asymmetric key, so `getClaims()` verifies the token locally against the published JWKS instead of a
+ * round trip to Supabase Auth on every page (`getUser()` cost 150–250 ms each). Every data query still
+ * carries the JWT and is authorised by RLS in Postgres, so nothing here is trusted beyond identifying the
+ * row owner.
+ *
+ * `certain: false` means the session could not be checked just now (not that there is none). Callers that
+ * would act on "nobody is signed in" — starting a guest session, telling the browser it is signed out —
+ * must not do so on an uncertain answer, or a passing network fault would replace or drop a good sign-in.
  */
-export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
+export const getAuthState = cache(async (): Promise<{ user: AuthUser | null; certain: boolean }> => {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getClaims();
   if (!error && data?.claims?.sub) {
     const c = data.claims;
-    return { id: c.sub, email: c.email ?? null, phone: c.phone ?? null, is_anonymous: Boolean(c.is_anonymous), user_metadata: (c.user_metadata ?? {}) as Record<string, unknown> };
+    return { certain: true, user: { id: c.sub, email: c.email ?? null, phone: c.phone ?? null, is_anonymous: Boolean(c.is_anonymous), user_metadata: (c.user_metadata ?? {}) as Record<string, unknown> } };
   }
-  if (error) return null;
-  const { data: { user } } = await supabase.auth.getUser();
-  return user ? { id: user.id, email: user.email ?? null, phone: user.phone ?? null, is_anonymous: Boolean(user.is_anonymous), user_metadata: (user.user_metadata ?? {}) as Record<string, unknown> } : null;
+  if (error) return { user: null, certain: !isTransient(error) };
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (!user) return { user: null, certain: !isTransient(userError) };
+  return { certain: true, user: { id: user.id, email: user.email ?? null, phone: user.phone ?? null, is_anonymous: Boolean(user.is_anonymous), user_metadata: (user.user_metadata ?? {}) as Record<string, unknown> } };
 });
+
+/** The signed-in auth user, resolved once per request (see `getAuthState`). */
+export const getAuthUser = cache(async (): Promise<AuthUser | null> => (await getAuthState()).user);
 
 export type SessionUser = { id: string; email: string | null; role: Database["public"]["Enums"]["user_role"]; fullName: string | null; phone: string | null; avatarUrl: string | null };
 

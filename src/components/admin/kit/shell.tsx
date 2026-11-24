@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, LogOut, Menu, Settings, X, ChevronDown } from "lucide-react";
 import { Logo, LogoMark, Avatar } from "@/components/ui/misc";
-import { staffSignOutAction } from "@/lib/actions/auth";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { cn } from "@/lib/utils";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { ADMIN_NAV, ADMIN_NAV_DAILY, ADMIN_NAV_FOOTER, ADMIN_NAV_MOBILE, activeNavHref, breadcrumbs, navSectionFor, type AdminNavItem, type NavBadgeKey } from "./nav";
@@ -274,9 +274,9 @@ function AccountMenu({ user }: { user: ShellUser }) {
           <Link role="menuitem" href="/admin/settings" onClick={() => setOpen(false)} className="flex items-center gap-2.5 px-3 py-2 text-sm text-ink-2 hover:bg-surface-2 pointer-coarse:min-h-11"><Settings className="h-4 w-4" aria-hidden />Settings</Link>
           <Link role="menuitem" href="/" target="_blank" onClick={() => setOpen(false)} className="flex items-center gap-2.5 px-3 py-2 text-sm text-ink-2 hover:bg-surface-2 pointer-coarse:min-h-11 md:hidden"><ExternalLink className="h-4 w-4" aria-hidden />Customer site</Link>
           <AdminInstallItem onDone={() => setOpen(false)} />
-          <form action={staffSignOutAction} className="border-t border-line"><input type="hidden" name="portal" value="admin" />
+          <SignOutForm portal="admin" className="border-t border-line">
             <SignOutItem />
-          </form>
+          </SignOutForm>
         </div>
       ) : null}
     </div>

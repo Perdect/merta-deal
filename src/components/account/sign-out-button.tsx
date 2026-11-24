@@ -1,12 +1,12 @@
 import { LogOut } from "lucide-react";
-import { signOutAction } from "@/lib/actions/auth";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Button } from "@/components/ui/button";
 
-/** Server-rendered sign-out form (posts to the `signOutAction` server action). */
+/** Sign-out button for the account pages (see `SignOutForm` for what signing out does). */
 export function SignOutButton({ className }: { className?: string }) {
   return (
-    <form action={signOutAction} className={className}>
+    <SignOutForm className={className}>
       <Button type="submit" variant="outline" fullWidth><LogOut className="h-4 w-4" /> Sign out</Button>
-    </form>
+    </SignOutForm>
   );
 }

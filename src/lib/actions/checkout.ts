@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { deliverOrderAlerts } from "@/lib/notifications/order-alerts";
 import { z } from "zod";
 import { getPublicSettings } from "@/lib/data/catalog";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthState } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
 import { friendlyError } from "@/lib/utils";
 import type { ActionResult } from "./cart";
@@ -47,8 +47,12 @@ export async function saveAddressAction(input: AddressInput): Promise<ActionResu
     return { ok: false, error: "Please fix the highlighted fields", fieldErrors };
   }
   const supabase = await createClient();
-  let { data: { user } } = await supabase.auth.getUser();
+  const state = await getAuthState();
+  let user: { id: string } | null = state.user;
   if (!user) {
+    // Not "nobody is signed in" but "could not check": starting a guest session here would write over a
+    // good sign-in and file the address under a new guest, so nothing is saved and the customer tries again.
+    if (!state.certain) return { ok: false, error: "Couldn't confirm your sign-in just now. Check your connection and try again." };
     // First thing a new visitor does may be picking an address: start the guest session here, as ADD does.
     if (!env.anonymousAuthEnabled) return { ok: false, error: "Please sign in to save an address" };
     const { data: anon, error: anonErr } = await supabase.auth.signInAnonymously({ options: { data: { full_name: "Guest", role: "customer" } } });

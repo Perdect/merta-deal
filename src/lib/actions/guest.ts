@@ -2,8 +2,10 @@
 import { friendlyError } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthState } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
+
+const UNSURE = "Couldn't confirm your sign-in just now. Check your connection and try again.";
 
 /**
  * Guest checkout: creates an anonymous Supabase session (no registration). Requires
@@ -12,6 +14,10 @@ import { env } from "@/lib/env";
  */
 export async function continueAsGuestAction(next?: string): Promise<{ ok: false; error: string } | never> {
   if (!env.anonymousAuthEnabled) return { ok: false, error: "Guest checkout is not enabled on this deployment yet." };
+  // A guest session is only ever started where there is no session: it must never take the place of one.
+  const state = await getAuthState();
+  if (state.user) redirect(safeNext(next, "/"));
+  if (!state.certain) return { ok: false, error: UNSURE };
   const supabase = await createClient();
   const { error } = await supabase.auth.signInAnonymously({ options: { data: { full_name: "Guest", role: "customer" } } });
   if (error) return { ok: false, error: friendlyError(error) };
@@ -36,12 +42,18 @@ export async function saveGuestContactAction(input: { full_name: string; phone: 
   return { ok: true };
 }
 
-/** Silently starts a guest session (no redirect) so "ADD" works straight from a scanned QR. */
-export async function ensureGuestSessionAction(): Promise<{ ok: true; created: boolean } | { ok: false; error: string; needsLogin: true }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (user) return { ok: true, created: false };
+/**
+ * Starts a guest session (no redirect) so "ADD" works straight from a scanned QR. Only where nobody is
+ * signed in: a session that is there is kept as it is, and when it cannot be checked just now (network,
+ * Supabase Auth not answering) nothing is started, because signing in anonymously writes new session
+ * cookies over the old ones and would quietly turn a signed-in customer into a guest.
+ */
+export async function ensureGuestSessionAction(): Promise<{ ok: true; created: boolean } | { ok: false; error: string; needsLogin: boolean }> {
+  const state = await getAuthState();
+  if (state.user) return { ok: true, created: false };
+  if (!state.certain) return { ok: false, error: UNSURE, needsLogin: false };
   if (!env.anonymousAuthEnabled) return { ok: false, error: "Please sign in to add items.", needsLogin: true };
+  const supabase = await createClient();
   const { error } = await supabase.auth.signInAnonymously({ options: { data: { full_name: "Guest", role: "customer" } } });
   if (error) return { ok: false, error: friendlyError(error), needsLogin: true };
   return { ok: true, created: true };

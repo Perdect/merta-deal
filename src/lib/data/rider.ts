@@ -14,6 +14,22 @@ export const getMyRiderProfile = cache(async (): Promise<DeliveryPartner | null>
   return (data as DeliveryPartner | null) ?? null;
 });
 
+/**
+ * What is known about the signed-in account as a delivery partner (0060, `my_rider_standing`): its own
+ * record, a partner record on another account with the mobile number this session proved by OTP, and an
+ * application left with that number. Statuses only. Null when it cannot be told (the migration is not
+ * applied yet, or the call failed): the caller then assumes nothing.
+ */
+export type RiderStanding = { partner: "pending" | "active" | "suspended" | null; otherAccount: "pending" | "active" | "suspended" | null; application: "new" | "created" | "declined" | null };
+export const getRiderStanding = cache(async (): Promise<RiderStanding | null> => {
+  const supabase = await createClient();
+  // The generated types do not know this function until `pnpm gen:types` is run after the migration.
+  const { data, error } = await (supabase.rpc as unknown as (fn: string) => Promise<{ data: unknown; error: { message: string } | null }>)("my_rider_standing");
+  if (error || !data || typeof data !== "object") return null;
+  const d = data as { partner?: string | null; other_account?: string | null; application?: string | null };
+  return { partner: (d.partner ?? null) as RiderStanding["partner"], otherAccount: (d.other_account ?? null) as RiderStanding["otherAccount"], application: (d.application ?? null) as RiderStanding["application"] };
+});
+
 /** Dashboard numbers from `rider_dashboard_stats()`; null when the user is not a rider. */
 export const getRiderStats = cache(async (): Promise<RiderStats | null> => {
   const supabase = await createClient();

@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type LucideIcon, ShoppingBag, MessageCircleQuestion, MapPin, UserRound, Ticket, Star, Bell, Settings, Wallet, ChevronRight, Store, Bike, LayoutDashboard } from "lucide-react";
-import { signOutAction } from "@/lib/actions/auth";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Avatar, Logo } from "@/components/ui/misc";
 import { cn, formatINR } from "@/lib/utils";
 
@@ -73,7 +73,7 @@ export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, w
         </nav>
 
         <div className="flex flex-col items-center gap-6 px-6 py-8">
-          <form action={signOutAction}><button type="submit" className="min-h-11 rounded-xl border-2 border-danger/70 px-8 py-2.5 text-sm font-bold text-danger transition-colors hover:bg-danger-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger">Log Out</button></form>
+          <SignOutForm><button type="submit" className="min-h-11 rounded-xl border-2 border-danger/70 px-8 py-2.5 text-sm font-bold text-danger transition-colors hover:bg-danger-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger">Log Out</button></SignOutForm>
           <Logo size="md" className="opacity-40 grayscale" />
         </div>
       </aside>

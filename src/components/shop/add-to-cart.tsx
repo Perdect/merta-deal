@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { ensureGuestSessionAction } from "@/lib/actions/guest";
 import { packLimit, setLineQuantity } from "@/lib/cart-sync";
 import { useCartStore } from "@/stores/cart-store";
-import { useSignedIn, notifySessionChanged } from "@/stores/me-store";
+import { useSignedIn, notifySessionChanged, signInEnded } from "@/stores/me-store";
 import { toast } from "@/components/ui/toast";
 import { QuantityStepper } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
@@ -35,11 +35,13 @@ export function AddToCart({ inventoryId, maxQty, stockQty, size = "md", classNam
   const update = async (next: number) => {
     if (!inventoryId) return;
     if (!signedIn && qty === 0) {
+      // An account that was signed in here no longer is: say so and offer the sign-in, rather than carry on as a guest unasked.
+      if (signInEnded()) { toast.info("You've been signed out", "Sign in again to add this to your account."); openSheet("login"); return; }
       setStarting(true);
       const g = await ensureGuestSessionAction();
       setStarting(false);
       // Guest sessions are the norm (Supabase anonymous sign-in); only when that is switched off is a sign-in asked for here.
-      if (!g.ok) { toast.info("Sign in to add items", g.error); openSheet("login"); return; }
+      if (!g.ok) { if (g.needsLogin) { toast.info("Sign in to add items", g.error); openSheet("login"); } else toast.error(g.error); return; }
       if (g.created) { notifySessionChanged(); router.refresh(); }
     }
     const first = qty === 0 && next > 0;

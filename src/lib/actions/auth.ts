@@ -23,10 +23,25 @@ async function mergeGuest(supabase: Awaited<ReturnType<typeof createClient>>, gu
 
 export type AuthResult = { ok: false; error: string; fieldErrors?: Record<string, string> } | { ok: true; message?: string; redirectTo?: string };
 
-export async function signOutAction() {
+/**
+ * Signing out ends the session in THIS browser only (`scope: "local"`). The library's default is
+ * "global", which ends every session the account has: logging out of the admin on a laptop then signed
+ * the same account out of the phone and the installed app a little later (at their next token refresh),
+ * with no explanation. Sessions on other devices are left alone; an admin can still end them all for an
+ * account from Admin → Users (Reset PIN / deactivate).
+ */
+const THIS_DEVICE = { scope: "local" } as const;
+
+/**
+ * Sign-out for the buttons (`SignOutForm`): ends this browser's session and says where to go. The page
+ * itself is then replaced by the browser, not by a soft redirect, so nothing the previous account had on
+ * screen or in memory (cart, addresses, the account frame) survives into what comes next.
+ */
+export async function endSessionAction(portal?: StaffPortal | null): Promise<{ ok: true; redirectTo: string }> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
-  redirect("/");
+  // Whatever the Auth server answers, the cookies are cleared: the browser is signed out either way.
+  await supabase.auth.signOut(THIS_DEVICE);
+  return { ok: true, redirectTo: portal === "admin" || portal === "rider" ? `/${portal}/login?signed_out=1` : "/" };
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -65,7 +80,8 @@ export async function staffSignInAction(_prev: AuthResult | null, formData: Form
     allowed &&= Boolean(rider);
   }
   if (!allowed) {
-    await supabase.auth.signOut();
+    // Only the session this attempt just opened: the account's sign-ins on other devices are not this form's to end.
+    await supabase.auth.signOut(THIS_DEVICE);
     return {
       ok: false,
       error: !profile?.is_active
@@ -76,14 +92,6 @@ export async function staffSignInAction(_prev: AuthResult | null, formData: Form
     };
   }
   redirect(safeNext(parsed.data.next, `/${portal}`, `/${portal}`));
-}
-
-/** Sign out of a staff portal and land on that portal's login page. */
-export async function staffSignOutAction(formData: FormData) {
-  const portal: StaffPortal = formData.get("portal") === "rider" ? "rider" : "admin";
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  redirect(`/${portal}/login?signed_out=1`);
 }
 
 /**

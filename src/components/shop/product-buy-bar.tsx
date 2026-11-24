@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import type { ProductDetail } from "@/types/app";
 import { ensureGuestSessionAction } from "@/lib/actions/guest";
 import { useCartStore } from "@/stores/cart-store";
-import { useSignedIn, notifySessionChanged } from "@/stores/me-store";
+import { useSignedIn, notifySessionChanged, signInEnded } from "@/stores/me-store";
 import { packLimit, setLineQuantity } from "@/lib/cart-sync";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,10 @@ export function ProductBuyBar({ product, signedIn: signedInProp }: { product: Pr
     if (!offer) return;
     setBusy(true);
     if (!signedIn) {
+      // An account that was signed in here no longer is: say so and offer the sign-in, rather than carry on as a guest unasked.
+      if (signInEnded()) { setBusy(false); toast.info("You've been signed out", "Sign in again to add this to your account."); openSheet("login"); return; }
       const g = await ensureGuestSessionAction();
-      if (!g.ok) { setBusy(false); toast.info("Sign in to add items", g.error); openSheet("login"); return; }
+      if (!g.ok) { setBusy(false); if (g.needsLogin) { toast.info("Sign in to add items", g.error); openSheet("login"); } else toast.error(g.error); return; }
       if (g.created) { notifySessionChanged(); router.refresh(); }
     }
     await setLineQuantity(offer.inventory_id, Math.min(qty + 1, Math.max(limit.max, 1)));

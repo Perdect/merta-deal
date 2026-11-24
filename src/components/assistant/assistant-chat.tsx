@@ -7,7 +7,7 @@ import type { AssistantAnswer } from "@/lib/ai/assistant-types";
 import { addToCartAction, getCartSummary } from "@/lib/actions/cart";
 import { ensureGuestSessionAction } from "@/lib/actions/guest";
 import { useCartStore } from "@/stores/cart-store";
-import { notifySessionChanged, useSignedIn } from "@/stores/me-store";
+import { notifySessionChanged, signInEnded, useSignedIn } from "@/stores/me-store";
 import { cn, formatINR, maxPerOrderMessage, onlyAvailableMessage } from "@/lib/utils";
 import { packLimit } from "@/lib/cart-sync";
 import { Button } from "@/components/ui/button";
@@ -124,8 +124,9 @@ export function AssistantChat({ signedIn, member, aiConfigured, autoVoice, waId 
     try {
       // Same start as the shop's ADD button: a visitor gets a guest session, or is asked to sign in when guests are off.
       if (!signedIn && !signedInNow) {
+        if (signInEnded()) { toast.info("You've been signed out", "Sign in again to add these to your account."); useCartStore.getState().openSheet("login"); return; }
         const g = await ensureGuestSessionAction();
-        if (!g.ok) { toast.info("Sign in to add items", g.error); useCartStore.getState().openSheet("login"); return; }
+        if (!g.ok) { if (g.needsLogin) { toast.info("Sign in to add items", g.error); useCartStore.getState().openSheet("login"); } else toast.error(g.error); return; }
         if (g.created) { notifySessionChanged(); router.refresh(); }
       }
       const cart = useCartStore.getState();

@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Bike, ShieldCheck } from "lucide-react";
 import { registerRiderAction, type RiderFormResult } from "@/lib/actions/rider";
-import { staffSignOutAction } from "@/lib/actions/auth";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Alert } from "@/components/ui/states";
@@ -42,9 +42,9 @@ export function RiderRegistration({ name }: { name: string | null }) {
           </form>
         )}
 
-        <form action={staffSignOutAction} className="mt-6 text-center"><input type="hidden" name="portal" value="rider" />
+        <SignOutForm portal="rider" className="mt-6 text-center">
           <Button type="submit" variant="link" className="text-ink-3">Sign out</Button>
-        </form>
+        </SignOutForm>
       </main>
     </div>
   );

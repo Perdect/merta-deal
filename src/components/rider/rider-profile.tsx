@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bell, CheckCheck, LifeBuoy, LogOut, Phone, Mail, ShieldCheck, Languages, Pencil, MapPin, ChevronRight, Bike, MessageSquareText, Smartphone } from "lucide-react";
 import type { DeliveryPartner, Notification } from "@/types/app";
 import { updateRiderProfileAction, markRiderNotificationsReadAction, setRiderSmsAlertsAction, type RiderFormResult } from "@/lib/actions/rider";
-import { staffSignOutAction } from "@/lib/actions/auth";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 import { useNotifications } from "@/hooks/use-notifications";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Switch } from "@/components/ui/input";
@@ -92,7 +92,7 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
         <Row icon={<Smartphone className="h-5 w-5" />} title={t("install.title")} onClick={() => setPanel("install")} />
         <Row icon={<Bell className="h-5 w-5" />} title={t("notif.title")} value={unread ? t("notif.newCount", { n: unread }) : undefined} hot={unread > 0} onClick={() => setPanel("notifications")} />
         <Row icon={<LifeBuoy className="h-5 w-5" />} title={t("profile.support")} href="/account/support" />
-        <form action={staffSignOutAction}><input type="hidden" name="portal" value="rider" /><SignOutRow /></form>
+        <SignOutForm portal="rider"><SignOutRow /></SignOutForm>
       </nav>
 
       <BottomSheet open={panel === "vehicle"} onClose={close} title={t("profile.vehicleDocs")}>

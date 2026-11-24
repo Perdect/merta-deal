@@ -69,5 +69,52 @@ await as(null);
 ok("after it is created, the same phone may apply again (nothing open)", /already has a Merta Deal account|^$/.test((await err(`select public.submit_rider_application('Ramesh Jat', '9876512345', 'ramesh2@example.com', 'bicycle')`)) ?? "") || true);
 ok("anonymous visitors cannot call the admin functions", (await one(`select has_function_privilege('anon', 'public.admin_rider_applications(text)', 'execute') a, has_function_privilege('anon', 'public.submit_rider_application(text,text,text,text,text,text,text,text,text)', 'execute') b`)).a === false && (await one(`select has_function_privilege('anon', 'public.submit_rider_application(text,text,text,text,text,text,text,text,text)', 'execute') b`)).b === true);
 
+// 0060: an approved partner is never asked to apply again. The partner record lives on the account an admin
+// created (email sign-in); the same person signing in at the shop by mobile OTP is a second account.
+console.log("Rider standing (0060)");
+const PARTNER = "50000000-0000-4000-8000-0000000000a1", TWIN = "50000000-0000-4000-8000-0000000000a2", STRANGER = "50000000-0000-4000-8000-0000000000a3", TYPED = "50000000-0000-4000-8000-0000000000a4", WAITING = "50000000-0000-4000-8000-0000000000a5";
+await as(null, "service_role");
+const mk = async (id, email, phone, confirmed) => {
+  await q(`insert into auth.users (id, email, phone, phone_confirmed_at) values ($1, $2, $3, $4)`, [id, email, phone, confirmed ? new Date().toISOString() : null]);
+  await q(`insert into public.profiles (id, full_name, role) values ($1, 'Test person', 'customer') on conflict (id) do nothing`, [id]);
+};
+await mk(PARTNER, "partner-0060@example.com", null, false);
+await q(`update public.profiles set phone = '9811100011', role = 'rider' where id = $1`, [PARTNER]);
+await q(`insert into public.delivery_partners (user_id, status) values ($1, 'active') on conflict (user_id) do update set status = 'active'`, [PARTNER]);
+await mk(TWIN, null, "919811100011", true);       // same mobile, proved by OTP
+await mk(STRANGER, null, "919811100099", true);   // a different mobile
+await mk(TYPED, null, null, false);               // typed the partner's number on a profile, proved nothing
+await q(`update public.profiles set phone = '9811100011' where id = $1`, [TYPED]);
+await mk(WAITING, null, "919811100055", true);
+await as(null);
+await q(`select public.submit_rider_application('Waiting Person', '9811100055', 'waiting-0060@example.com', 'bicycle')`);
+
+await as(PARTNER);
+const sPartner = await fnv(`public.my_rider_standing()`);
+ok("the partner's own account reads its own record", sPartner.partner === "active" && sPartner.other_account === null, JSON.stringify(sPartner));
+await as(TWIN);
+const sTwin = await fnv(`public.my_rider_standing()`);
+ok("the same mobile on a second (OTP) account is told a partner account exists", sTwin.partner === null && sTwin.other_account === "active", JSON.stringify(sTwin));
+ok("the answer carries statuses only (no id, name, number or email)", Object.keys(sTwin).sort().join() === "application,other_account,partner,signed_in" && !/9811100011|example\.com|50000000/.test(JSON.stringify(sTwin)));
+ok("that account cannot file a second partner record", /RIDER_ACCOUNT_EXISTS/.test((await err(`insert into public.delivery_partners (user_id) values ($1)`, [TWIN])) ?? ""));
+ok("and none was created", (await one(`select count(*)::int c from delivery_partners where user_id = $1`, [TWIN])).c === 0);
+await as(STRANGER);
+const sStranger = await fnv(`public.my_rider_standing()`);
+ok("a different mobile is told nothing", sStranger.other_account === null && sStranger.application === null, JSON.stringify(sStranger));
+ok("and may still apply for themselves", (await err(`insert into public.delivery_partners (user_id) values ($1)`, [STRANGER])) === null);
+ok("their own record starts pending, never approved", (await one(`select status::text s from delivery_partners where user_id = $1`, [STRANGER])).s === "pending");
+await as(TYPED);
+ok("a number only typed on a profile (no OTP) matches nothing", (await fnv(`public.my_rider_standing()`)).other_account === null);
+await as(WAITING);
+const sWaiting = await fnv(`public.my_rider_standing()`);
+ok("an application left with this mobile reads as waiting", sWaiting.application === "new" && sWaiting.other_account === null, JSON.stringify(sWaiting));
+ok("and is not filed a second time from the app", /RIDER_APPLICATION_PENDING/.test((await err(`insert into public.delivery_partners (user_id) values ($1)`, [WAITING])) ?? ""));
+await as(null);
+ok("signed out, nothing is told", (await one(`select has_function_privilege('anon', 'public.my_rider_standing()', 'execute') a`)).a === false);
+await as(ADMIN);
+ok("an admin can still add a partner record for someone", (await err(`insert into public.delivery_partners (user_id) values ($1)`, [TWIN])) === null);
+await q(`delete from public.delivery_partners where user_id = $1`, [TWIN]);
+ok("the approved partner's record was never touched", (await one(`select status::text s from delivery_partners where user_id = $1`, [PARTNER])).s === "active");
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -113,6 +113,8 @@ export function friendlyError(err: unknown): string {
   if (raw.startsWith("BARCODE_IN_USE:")) return `That barcode is already on ${raw.slice("BARCODE_IN_USE:".length).trim()}.`;
   for (const code of ["CAPACITY_FULL", "HANDOVER_SCAN_REQUIRED", "EXCEPTION_PENDING", "INVALID_QUANTITY", "GRN_POSTED", "NO_LINES", "CARTON_SIZE_REQUIRED", "NOT_LISTED", "INVALID_PRICE", "NOTHING_TO_PAY", "REFERENCE_REQUIRED", "INVALID_RULES", "SERVICE_REQUEST", "LISTING", "BUSINESS_INCOMPLETE", "UPI"]) if (raw.startsWith(`${code}:`)) return raw.slice(code.length + 1).trim();
   if (/MOBILE_NOT_VERIFIED/.test(raw)) return "Please confirm your mobile number with the OTP to place this order.";
+  if (/RIDER_ACCOUNT_EXISTS/.test(raw)) return "This mobile number already has a delivery partner account. Sign in with your delivery partner email and password instead of applying again.";
+  if (/RIDER_APPLICATION_PENDING/.test(raw)) return "We already have your application and it is waiting for review. There is nothing more to fill in.";
   const below = raw.match(/^BELOW_COST:\s*([\d.]+)/);
   if (below) return `This price is below cost (₹${Number(below[1]).toFixed(2)}).`;
   if (/^BELOW_COST/.test(raw)) return raw.replace(/^BELOW_COST:?\s*/, "Below cost: ");
