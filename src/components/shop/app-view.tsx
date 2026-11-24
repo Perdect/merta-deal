@@ -21,6 +21,18 @@ export function NavSpacer() {
   return <div aria-hidden className="md:hidden" style={{ height: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 12px)" }} />;
 }
 
+/**
+ * Room at the very end of a product page for its floating Add to Cart bar (phones only; from md up the
+ * bar sits in the page). The footer comes after the page, so padding inside the page only left a gap
+ * above the footer while the bar still covered the footer's last links at the end of the scroll.
+ * 88 px = the bar at its tallest (quantity stepper with its caption, 86 px) plus its 8 px lift above the
+ * tabs and 8 px of air, less the 16 px the footer already keeps clear of the tabs.
+ */
+export function BuyBarSpacer() {
+  if (!usePathname().startsWith("/p/")) return null;
+  return <div aria-hidden className="h-22 bg-card md:hidden" />;
+}
+
 /* In-app history, so Back returns to the previous screen (with its scroll position) when there is
    one, and goes to a sensible page when a link was opened directly. */
 const stack: string[] = [];

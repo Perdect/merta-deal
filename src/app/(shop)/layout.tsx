@@ -2,7 +2,7 @@ import { isRazorpayConfigured } from "@/lib/env";
 import { getActiveCategorySlugs, getPublicSettings, getSearchHints } from "@/lib/data/catalog";
 import { Header } from "@/components/shop/header";
 import { BottomNav } from "@/components/shop/bottom-nav";
-import { ChromePart, NavHistory, NavSpacer } from "@/components/shop/app-view";
+import { BuyBarSpacer, ChromePart, NavHistory, NavSpacer } from "@/components/shop/app-view";
 import { MeProvider } from "@/components/shop/me-provider";
 import { StickyCartBar } from "@/components/shop/sticky-cart-bar";
 import { CartDrawerLazy } from "@/components/shop/cart-drawer-lazy";
@@ -31,6 +31,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <ChromePart part="header"><Header defaultEta={defaultEta} searchHints={searchHints} /></ChromePart>
       <main className="mx-auto w-full max-w-6xl flex-1 pb-2 sm:px-6 md:pb-10">{children}</main>
       <ChromePart part="footer"><Footer social={socialLinks(settings)} categories={[...activeCategories]} /></ChromePart>
+      <BuyBarSpacer />
       <ChromePart part="cartBar"><StickyCartBar /></ChromePart>
       <NavSpacer />
       <CartDrawerLazy razorpayEnabled={isRazorpayConfigured() && settings.online_payments_enabled !== false} codEnabled={settings.cod_enabled !== false} verifyMobile={settings.order_mobile_otp_required === true} hours={settings.business_open === false ? null : (settings.business_hours as { open: string; close: string } | undefined) ?? null} slots={slots} slotRules={{ leadMinutes: num("scheduled_slot_lead_minutes", 30), daysAhead: num("scheduled_days_ahead", 2) }} eta={defaultEta} />

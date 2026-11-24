@@ -69,10 +69,14 @@ export function ProductImage({ image, src, imageAlt, alt, brand, productName, pa
 export function ProductImageFallback({ brand, productName, packSize, className, label }: { brand?: string | null; productName?: string | null; packSize?: string | null; className?: string; label?: string }) {
   const title = brand?.trim() || (productName ?? "").split(/[\s(]/)[0] || "MD";
   return (
-    <div className={cn("@container relative flex flex-col items-center justify-center overflow-hidden bg-[#F3F3EF] pb-[10%] text-center", className)} role="img" aria-label={label ?? productImageAlt({ brand, productName, packSize })}>
+    <div className={cn("@container relative flex flex-col items-center justify-center overflow-hidden bg-[#F3F3EF] text-center", className)} role="img" aria-label={label ?? productImageAlt({ brand, productName, packSize })}>
       <span className="flex h-[38%] w-[62%] items-center justify-center rounded-[14%] border border-line bg-white/80 px-2 text-[clamp(10px,9cqw,20px)] font-bold uppercase tracking-wide text-ink-3 line-clamp-1">{title}</span>
       {packSize ? <span className="mt-[6%] hidden text-[clamp(9px,7cqw,14px)] font-semibold text-ink-4 @min-[96px]:block">{packSize}</span> : null}
       <span className="mt-[3%] hidden text-[clamp(8px,5cqw,11px)] text-ink-4 @min-[120px]:block">Photo coming soon</span>
+      {/* The room kept under the words, as a tenth of the tile itself. It used to be `pb-[10%]`, and a
+          percentage padding is measured against the row the tile sits in: a 48 px thumbnail in a 311 px order
+          line got 31 px of it, which squeezed the label to 6 px and cut its letters off at the top. */}
+      <span aria-hidden className="block h-[10cqw] shrink-0" />
     </div>
   );
 }

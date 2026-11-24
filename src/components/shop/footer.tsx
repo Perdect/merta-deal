@@ -57,7 +57,9 @@ export function Footer({ social = [], categories }: { social?: SocialLink[]; /**
             </ul>
           </nav>
 
-          <nav aria-labelledby="footer-help">
+          {/* Full width on a phone, like For Partners under it: in one of the two narrow columns the support
+              address broke onto two lines beside an empty half of the row. */}
+          <nav aria-labelledby="footer-help" className="col-span-2 md:col-span-1">
             <h2 id="footer-help" className={heading}>Help</h2>
             <ul className={list}>
               <li><a href={`mailto:${site.supportEmail}`} className={`${link} min-w-0`}><Mail className={icon} strokeWidth={1.75} aria-hidden /><span className="min-w-0">{site.supportEmail.split("@")[0]}@<wbr />{site.supportEmail.split("@")[1]}</span></a></li>
