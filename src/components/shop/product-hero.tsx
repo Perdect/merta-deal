@@ -42,8 +42,11 @@ export function ShareButton({ name, price, className }: { name: string; price?: 
  * Edge-to-edge swipeable gallery on phones (Back / Share / Cart live in the page's AppBar), a plain
  * framed gallery with thumbnails on desktop.
  */
-export function ProductHero({ images, name, brand, packSize, badge, dimmed, children }: {
+export function ProductHero({ images, name, brand, packSize, badge, dimmed, rail, children }: {
   images: string[]; name: string; brand?: string | null; packSize?: string | null; price: number; mrp: number;
+  /** Keep the desktop thumbnail column for a single photo too: another size of this product has several, and the
+   *  photo (and Add to Cart under it) must not change size when the shopper switches between them. */
+  rail?: boolean;
   /** Where "back" goes when the page was opened directly (no history). */
   backHref: string;
   /** Top-left corner of the photo: the saving, or that the product is out of stock. Never takes a tap. */
@@ -57,7 +60,10 @@ export function ProductHero({ images, name, brand, packSize, badge, dimmed, chil
   const hero = React.useRef<HTMLDivElement>(null);
   const [active, setActive] = React.useState(0);
   const list = images.length ? images : [null];
-
+  const withRail = list.length > 1 || Boolean(rail);
+  // Other photos (another size was picked on the page): start again at the first one.
+  const photos = images.join("|");
+  React.useEffect(() => { if (scroller.current) scroller.current.scrollLeft = 0; }, [photos]);
 
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -67,9 +73,9 @@ export function ProductHero({ images, name, brand, packSize, badge, dimmed, chil
 
   return (
     <>
-      {/* The thumbnail rail only exists with several photos; a lone photo takes the full width. */}
-      <div className={cn(list.length > 1 && "md:grid md:grid-cols-[72px_1fr] md:gap-3")}>
-        {list.length > 1 ? (
+      {/* The thumbnail rail only exists with several photos; a lone photo takes the full width (unless `rail` keeps the column). */}
+      <div className={cn(withRail && "md:grid md:grid-cols-[72px_1fr] md:gap-3")}>
+        {withRail ? (
           <div className="hidden gap-2 md:order-1 md:flex md:flex-col">
             {list.map((src, i) => (
               <button key={i} type="button" onClick={() => goTo(i)} aria-label={`Image ${i + 1}`} aria-current={i === active} className={cn("h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-white transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 motion-reduce:transition-none", i === active ? "border-brand-600" : "border-line hover:border-line-2")}>
@@ -82,7 +88,13 @@ export function ProductHero({ images, name, brand, packSize, badge, dimmed, chil
           <div ref={scroller} onScroll={onScroll} className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden bg-white md:rounded-2xl md:border md:border-line">
             {list.map((src, i) => (
               <div key={i} className="w-full shrink-0 snap-center">
-                <ProductImage image={src} brand={brand} productName={name} packSize={packSize} className={cn("aspect-square w-full", dimmed && "opacity-60")} rounded="rounded-none" sizes="(max-width: 768px) 100vw, 560px" priority={i === 0} />
+                {/* Square, except on a short desktop screen: there the product page keeps this column stuck under
+                    the top bar, so the photo gives up height (16 px above it, Add to Cart and its caption below,
+                    16 px to spare = 116 px) rather than push Add to Cart off the screen. From lg up the breadcrumb
+                    sits above the column until the page is scrolled (40 px more), so Add to Cart is on screen
+                    when the page opens as well. The picture is contained, so it is never cropped. Same condition
+                    as the sticky column in `p/[slug]/page.tsx`. */}
+                <ProductImage image={src} brand={brand} productName={name} packSize={packSize} className={cn("aspect-square w-full md:[@media(min-height:480px)]:max-h-[calc(100dvh-var(--header-h,69px)-116px)] lg:[@media(min-height:480px)]:max-h-[calc(100dvh-var(--header-h,69px)-156px)]", dimmed && "opacity-60")} rounded="rounded-none" sizes="(max-width: 768px) 100vw, 560px" priority={i === 0} />
               </div>
             ))}
           </div>

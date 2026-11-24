@@ -11,9 +11,9 @@ export function DetailSection({ title, rows, initial = 4, className }: { title: 
   if (!rows.length) return null;
   const shown = open ? rows : rows.slice(0, initial);
   return (
-    <section className={cn("rounded-2xl border border-line bg-card p-4", className)}>
+    <section className={cn("rounded-2xl border border-line bg-card p-4 md:p-6", className)}>
       <h2 className="flex items-center gap-3 font-display text-lg font-bold text-ink"><span>{title}</span><span className="h-px flex-1 bg-line" /></h2>
-      <dl className="mt-3.5 grid grid-cols-[112px_minmax(0,1fr)] gap-x-4 gap-y-3 text-[15px] leading-snug sm:grid-cols-[168px_minmax(0,1fr)]">
+      <dl className="mt-3.5 grid grid-cols-[112px_minmax(0,1fr)] gap-x-4 gap-y-3 text-[15px] leading-snug sm:grid-cols-[168px_minmax(0,1fr)] md:grid-cols-[112px_minmax(0,1fr)] lg:grid-cols-[168px_minmax(0,1fr)]">
         {shown.map((r) => (
           <React.Fragment key={r.label}>
             <dt className="text-ink-3">{r.label}</dt>

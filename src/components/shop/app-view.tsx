@@ -47,6 +47,10 @@ export function NavHistory() {
   return null;
 }
 
+/** A page that swaps its own address in place (`history.replaceState`: another size on the product page) names the
+ *  new path here first, so the swap is not counted as one more screen (Back would then go nowhere on a page opened directly). */
+export function replacedPath(path: string) { if (stack.length) stack[stack.length - 1] = path; }
+
 export function useSmartBack(fallback: string) {
   const router = useRouter();
   return React.useCallback(() => {
