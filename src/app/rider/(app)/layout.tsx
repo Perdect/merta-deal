@@ -11,21 +11,21 @@ import { PortalTheme } from "@/components/shared/portal-theme";
 import { SessionGuard } from "@/components/auth/session-guard";
 import { createClient } from "@/lib/supabase/server";
 import { env, isPushConfigured } from "@/lib/env";
+import { riderAppMetadata, riderAppViewport } from "@/components/pwa/rider-app";
 
-/** Green address bar / title bar for the rider app; the rest mirrors the root viewport. */
-export const viewport: Viewport = { themeColor: "#15803d", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+/** Orange address bar / title bar for the rider app (the colour of its top bar); the rest mirrors the root viewport. */
+export const viewport: Viewport = riderAppViewport;
 
 export const metadata: Metadata = {
   title: { default: "Delivery partner", template: "%s · Delivery partner | Merta Deal" },
   robots: { index: false, follow: false },
-  // The rider app installs on its own (scope /rider) so the home-screen icon opens the rider screens, not the shop.
-  manifest: "/rider.webmanifest",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "MD Rider" },
-  icons: { icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }, { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" }], apple: "/icons/apple-touch-icon.png" },
+  // The rider app installs on its own (scope /rider, its own orange icons) so the home-screen icon opens the
+  // rider screens, not the shop, and cannot be mistaken for the shop's green icon beside it.
+  ...riderAppMetadata,
 };
 
 /**
- * Delivery partner PWA frame (green theme). No DashboardShell here: this is a one-handed phone app with a
+ * Delivery partner PWA frame (orange theme; see `.theme-rider`). No DashboardShell here: this is a one-handed phone app with a
  * compact top bar, the screen and a tab bar, shown as one phone-width column on wider screens (`RiderFrame`). A signed-in account without a delivery_partners row sees
  * `RiderGate` (sign in to the partner account it already has, the state of its application, or apply); a pending partner sees the pending status in the app.
  * Guest sessions are sent to the delivery partner login. Data access is enforced by the rider RPCs.

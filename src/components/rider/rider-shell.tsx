@@ -19,6 +19,7 @@ import { useRiderStore, GPS_STALE_MS, type RealtimeState } from "./rider-store";
 import { useRiderGps, useWakeLock } from "./use-rider-gps";
 import { useNow } from "./use-now";
 import { realtimeTopic } from "@/lib/realtime-topic";
+import { subscribeLive, isUuid } from "@/lib/realtime/live";
 import { RequestsProvider, useRequests } from "./offer-alert";
 import { RiderFrame } from "./rider-frame";
 import { OnlineSwitch } from "./online-toggle";
@@ -75,28 +76,26 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
   React.useEffect(() => { if (!chosen && initialLang !== lang) setLang(initialLang, false); }, [chosen, initialLang, lang, setLang]);
 
   React.useEffect(() => {
+    // A made-up rider id (the development preview) would be refused by the server and retried for as long as the page is open.
+    if (!isUuid(rider.id)) return;
     const supabase = createClient();
     let t: ReturnType<typeof setTimeout> | null = null;
     const bump = () => {
       if (t) clearTimeout(t);
       t = setTimeout(async () => { bumpAssignments(); const r = await refreshRiderStatsAction(); if (r.ok) setStats(r.data); }, 400);
     };
-    let wasDown = false;
     const ch = supabase.channel(realtimeTopic(`rider:${rider.id}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "delivery_assignments", filter: `rider_id=eq.${rider.id}` }, bump)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "delivery_partners", filter: `id=eq.${rider.id}` }, (payload) => setRider(payload.new as DeliveryPartner))
-      .subscribe((status) => {
-        const next: RealtimeState = status === "SUBSCRIBED" ? "live" : status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED" ? "offline" : "connecting";
-        setRealtime(next);
-        if (next === "live" && wasDown) bump();
-        if (next !== "live") wasDown = true;
-      });
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "delivery_partners", filter: `id=eq.${rider.id}` }, (payload) => setRider(payload.new as DeliveryPartner));
+    // "Live" only once the server has confirmed the Postgres subscription behind the channel (a joined channel
+    // alone delivers nothing yet); one refetch whenever changes start flowing again after they were not.
+    const stop = subscribeLive(ch, { onState: (next: RealtimeState) => setRealtime(next), onCatchUp: bump });
     const onVisible = () => { if (document.visibilityState === "visible") bump(); };
     const onOnline = () => bump();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
     return () => {
-      supabase.removeChannel(ch); if (t) clearTimeout(t); setRealtime("connecting");
+      stop(); void supabase.removeChannel(ch); if (t) clearTimeout(t); setRealtime("connecting");
       document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("online", onOnline);
     };
   }, [rider.id, bumpAssignments, setStats, setRider, setRealtime]);
@@ -150,7 +149,7 @@ function RiderTopBar({ name, rider, gpsOn }: { name: string | null; rider: Deliv
   const { t } = useT();
   const first = (name ?? "").trim().split(/\s+/)[0] || t("rider.partner");
   return (
-    <header className="sticky top-0 z-30 bg-brand-700 text-white shadow-[0_4px_16px_rgb(21_128_61/0.22)]" style={{ paddingTop: "var(--safe-top)" }}>
+    <header className="sticky top-0 z-30 bg-brand-700 text-white shadow-[0_4px_16px_rgb(23_32_28/0.16)]" style={{ paddingTop: "var(--safe-top)" }}>
       <div className="px-4 pb-2.5 pt-2.5">
         <div className="flex items-center justify-between gap-3">
           <h1 className="min-w-0 truncate font-display text-[22px] font-extrabold leading-tight">{t("home.hello", { name: first })}</h1>
@@ -192,9 +191,9 @@ function StateLine({ gpsOn, dark }: { gpsOn: boolean; dark?: boolean }) {
   );
 }
 
-/** Text tones for the state line on a white card and on the green header. */
+/** Text tones for the state line on a white card and on the coloured header (each at least 4.9:1 on brand-700). */
 const LIGHT_TONES = { ok: "text-success", warn: "text-[#8a6300]", danger: "text-danger", muted: "text-ink-3" };
-const DARK_TONES = { ok: "text-white", warn: "text-amber-200", danger: "text-red-200", muted: "text-white/70" };
+const DARK_TONES = { ok: "text-white", warn: "text-amber-100", danger: "text-red-100", muted: "text-white/85" };
 
 /** "Location on · 3 s ago": only real fixes and their real age; an old fix reads old, never on. `detail` adds the accuracy (Profile). */
 export function GpsIndicator({ className, dark, detail }: { className?: string; dark?: boolean; detail?: boolean }) {
@@ -301,7 +300,7 @@ function RiderBottomNav() {
   const keyboard = useKeyboardOpen();
   if (keyboard) return null;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card shadow-[0_-4px_20px_rgb(21_128_61/0.08)]" style={{ paddingBottom: "var(--safe-bottom)" }} aria-label={t("nav.label")}>
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card shadow-[0_-4px_20px_rgb(23_32_28/0.06)]" style={{ paddingBottom: "var(--safe-bottom)" }} aria-label={t("nav.label")}>
       <ul className="grid grid-cols-4" style={{ height: "var(--bottom-nav-h)" }}>
         {NAV.map((item) => {
           const isActive = item.href === "/rider" ? pathname === "/rider" : pathname.startsWith(item.href);
@@ -309,7 +308,7 @@ function RiderBottomNav() {
           return (
             <li key={item.href}>
               <Link href={item.href} aria-current={isActive ? "page" : undefined} className="relative flex h-full select-none flex-col items-center justify-center gap-0.5 active:bg-surface-2">
-                <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isActive ? "bg-brand-50 text-brand-700" : "text-ink-3")}><item.Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 2} aria-hidden /></span>
+                <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isActive ? "bg-brand-100 text-brand-700" : "text-ink-3")}><item.Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 2} aria-hidden /></span>
                 <span className={cn("text-[12px] leading-none", isActive ? "font-bold text-brand-800" : "font-semibold text-ink-3")}>{t(item.key)}</span>
                 {badge ? <span className={cn("absolute left-1/2 top-1.5 ml-3 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold motion-safe:animate-pop", active ? "bg-brand-600 text-white" : "bg-saffron-500 text-ink")} aria-hidden>{badge}</span> : null}
                 {badge ? <span className="sr-only">{active ? t("nav.deliveryInProgress") : t("nav.newRequests", { n: newRequests })}</span> : null}

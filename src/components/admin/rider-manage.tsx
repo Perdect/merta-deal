@@ -6,6 +6,7 @@ import { Modal, ConfirmDialog } from "@/components/ui/overlay";
 import { Input, Select, Switch } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { Alert } from "@/components/ui/states";
 import { btn } from "@/components/admin/care/shared";
 import { VEHICLE_OPTIONS } from "@/components/admin/constants";
 import { createRiderAction, updateRiderAction, deleteRiderAction } from "@/lib/actions/admin-riders";
@@ -40,6 +41,9 @@ export type RiderPrefill = Partial<Form> & { email?: string; applicationId?: str
 /**
  * Header button: create a rider with a sign-in, vehicle details, and optionally approved at once.
  * With `prefill` (from an application, 0047) the fields start filled and the application is marked created.
+ * When the mobile number is also on another account (nearly always the one the person shops with: mobile +
+ * OTP, no password), the dialog stays open after saving and says in plain words that the two are separate
+ * sign-ins, because a toast is gone before anyone has read which one the rider must use.
  */
 export function AddRiderButton({ cities, prefill, label = "Add rider", compact }: { cities: CityRow[]; prefill?: RiderPrefill; label?: string; compact?: boolean }) {
   const router = useRouter();
@@ -50,21 +54,41 @@ export function AddRiderButton({ cities, prefill, label = "Add rider", compact }
   const [f, setF] = React.useState<Form>(start);
   const [login, setLogin] = React.useState({ email: prefill?.email ?? "", password: "", approve: true });
   const [err, setErr] = React.useState<string | null>(null);
-  const reset = () => { setF(start()); setLogin({ email: prefill?.email ?? "", password: "", approve: true }); setErr(null); setShowPw(false); };
+  /** Set once a rider was added beside another account with the same mobile: what the admin has to pass on. */
+  const [added, setAdded] = React.useState<{ name: string; email: string; approved: boolean } | null>(null);
+  const reset = () => { setF(start()); setLogin({ email: prefill?.email ?? "", password: "", approve: true }); setErr(null); setShowPw(false); setAdded(null); };
+  const close = () => { if (busy) return; setOpen(false); if (added) reset(); };
   const save = async () => {
     setBusy(true); setErr(null);
     try {
       const r = await createRiderAction({ ...f, email: login.email, password: login.password, approve: login.approve, applicationId: prefill?.applicationId ?? null });
       if (!r.ok) { setErr(r.error); return; }
       toast.success("Rider added", login.approve ? `${f.fullName} can sign in and go online now.` : `${f.fullName} is waiting under Pending approval.`);
-      setOpen(false); reset(); router.refresh();
+      router.refresh();
+      if (r.data.sharedMobile) { setAdded({ name: f.fullName.trim(), email: login.email.trim().toLowerCase(), approved: login.approve }); return; }
+      setOpen(false); reset();
     } finally { setBusy(false); }
   };
   return (
     <>
       <button type="button" className={compact ? btn.secondary : btn.primary} onClick={() => { reset(); setOpen(true); }}><UserPlus className="h-4 w-4" aria-hidden />{label}</button>
-      <Modal open={open} onClose={() => (busy ? undefined : setOpen(false))} title="Add a rider" description="Creates the rider's sign-in and their delivery partner record. They can change the password after signing in." size="md"
-        footer={<div className="flex gap-2"><Button variant="outline" className="flex-1" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button><Button className="flex-1" loading={busy} onClick={save}>Add rider</Button></div>}>
+      <Modal open={open} onClose={close} title={added ? "Rider added" : "Add a rider"} description={added ? undefined : "Creates the rider's sign-in and their delivery partner record. They can change the password after signing in."} size="md"
+        footer={added
+          ? <Button className="w-full" onClick={close}>Done</Button>
+          : <div className="flex gap-2"><Button variant="outline" className="flex-1" disabled={busy} onClick={close}>Cancel</Button><Button className="flex-1" loading={busy} onClick={save}>Add rider</Button></div>}>
+        {added ? (
+          <div className="space-y-3 text-sm text-ink-2">
+            <Alert tone="success" title={`${added.name} has a delivery partner sign-in`}>{added.approved ? "They can sign in to the rider app and go online now." : "They are waiting under Pending approval; approve them from this page."}</Alert>
+            <Alert tone="info" title="This mobile number is also on another Merta Deal account">
+              That is usually the account they shop with (mobile number and OTP). The two are separate sign-ins and stay separate: nothing was merged, moved or changed on the other account.
+            </Alert>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>To deliver, they sign in at <span className="font-semibold text-ink">/rider/login</span> with <span className="break-all font-semibold text-ink">{added.email}</span> and the password you set.</li>
+              <li>To shop, they keep using their mobile number and OTP. That account never shows delivery requests.</li>
+              <li>One browser holds one sign-in at a time, so on the same phone they switch by signing in to the one they need.</li>
+            </ul>
+          </div>
+        ) : (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <RiderFields f={f} setF={setF} cities={cities} />
           <div className="grid grid-cols-1 gap-3 border-t border-line pt-3 sm:grid-cols-2">
@@ -77,6 +101,7 @@ export function AddRiderButton({ cities, prefill, label = "Add rider", compact }
           <Switch checked={login.approve} onChange={(v) => setLogin({ ...login, approve: v })} label={login.approve ? "Approved: can go online right away" : "Pending approval: approve later from this page"} description="Self sign-ups always start as pending; riders you add here are usually people you already know." />
           {err ? <p className="text-sm text-danger">{err}</p> : null}
         </form>
+        )}
       </Modal>
     </>
   );

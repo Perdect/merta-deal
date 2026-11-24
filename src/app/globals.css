@@ -2,7 +2,7 @@
 
 /* ------------------------------------------------------------------------
    MERTA DEAL design tokens
-   Portal colours: customer green #15803D, admin blue #1D4ED8, delivery partner orange #C2410C (each is
+   Portal colours: customer green #15803D, admin blue #1D4ED8, delivery partner orange #C24E0A (each is
    brand-600 inside its portal). Logo green #329537 stays the same everywhere. Saffron accent, warm neutrals.
    ------------------------------------------------------------------------ */
 @theme {
@@ -181,13 +181,32 @@
   --color-brand-900: #0d3d20;
 }
 
+/* The rider app's own colour (24 Nov 2026): orange, so it is never mistaken for the green shop or the blue
+   admin on a phone that has all three installed. Same mechanism as the admin: only the brand scale and the
+   neutrals are re-mapped, every rider component keeps its tokens. Shades are chosen for outdoor reading:
+   white on brand-600 (buttons) is 4.8:1 and on brand-700 (top bar, sign-in hero, and the address-bar colour
+   in rider.webmanifest and the rider viewport) 6.2:1; brand-700 text on brand-50 is 5.9:1. brand-500 is the
+   bright orange of the rider icon tile and is for decoration only (3.6:1 with white). The hue sits at 23
+   degrees, away from the red of `danger`, so an orange button is not read as a destructive one; where the
+   two stand side by side (Accept beside the armed Decline) the positive one uses `success` instead.
+   The canvas stays white; panels and hairlines are a warm paper tint instead of the mint they were under
+   the green look. Status colours (success green, warning, danger) are unchanged, as in every portal. */
 .theme-rider {
-  /* Green delivery-app look: the brand green stays, the canvas is white, panels are a mint tint. */
+  --color-brand-50: #fff7ed;
+  --color-brand-100: #ffedd5;
+  --color-brand-200: #fed7aa;
+  --color-brand-300: #fdba74;
+  --color-brand-400: #fb923c;
+  --color-brand-500: #ea580c;
+  --color-brand-600: #c24e0a;
+  --color-brand-700: #a5420a;
+  --color-brand-800: #853509;
+  --color-brand-900: #652808;
   --color-surface: #ffffff;
-  --color-surface-2: #eef7f1;
-  --color-line: #e6efe9;
-  --color-line-2: #d3e3d9;
-  --shadow-card: 0 2px 10px rgb(21 128 61 / 0.06);
+  --color-surface-2: #f8f4ef;
+  --color-line: #efe8df;
+  --color-line-2: #e0d5c7;
+  --shadow-card: 0 2px 10px rgb(133 53 9 / 0.07);
 }
 
 :root {

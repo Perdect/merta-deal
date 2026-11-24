@@ -386,7 +386,7 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
             <Banknote className="h-6 w-6 shrink-0" aria-hidden />
             <span>{cod ? t("req.collectCash", { amount: formatINR(o.cod_amount) }) : t("req.prepaid")}</span>
           </p>
-          <p className="flex items-center gap-2.5 border-t border-white bg-brand-50 px-3.5 py-2.5 text-[16px] font-bold text-brand-800">
+          <p className={cn("flex items-center gap-2.5 border-t border-white px-3.5 py-2.5 text-[16px] font-bold", earns ? "bg-success-50 text-success" : "bg-surface-2 text-ink-2")}>
             <IndianRupee className="h-6 w-6 shrink-0 p-0.5" aria-hidden />
             <span>{earns ? t("req.youEarn", { amount: formatINR(o.earning) }) : t("req.earnNotSet")}</span>
           </p>
@@ -397,7 +397,7 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
         {over ? <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-center text-[15px] font-semibold text-ink-2" role="status">{t("req.timeUp")}</p> : (
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2.5">
             <Button size="lg" variant={armed ? "danger" : "outline"} className="h-14 whitespace-normal rounded-2xl px-2 text-[16px] leading-tight" loading={busy === "reject"} disabled={locked} onClick={onDecline}>{busy === "reject" ? t("req.wait") : armed ? t("req.declineAgain") : t("req.decline")}</Button>
-            <Button size="lg" className="h-14 rounded-2xl px-2 text-[19px]" loading={busy === "accept"} disabled={locked} onClick={onAccept}>{busy === "accept" ? t("req.wait") : t("req.accept")}</Button>
+            <Button size="lg" className="h-14 rounded-2xl bg-success px-2 text-[19px] hover:bg-success/90 focus-visible:ring-success" loading={busy === "accept"} disabled={locked} onClick={onAccept}>{busy === "accept" ? t("req.wait") : t("req.accept")}</Button>
           </div>
         )}
       </div>

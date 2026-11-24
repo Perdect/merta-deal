@@ -12,7 +12,7 @@
   ],
   "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#15803d",
+  "theme_color": "#a5420a",
   "lang": "en-IN",
   "dir": "ltr",
   "categories": [
@@ -24,19 +24,19 @@
   },
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/icons/rider-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/rider-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable-512.png",
+      "src": "/icons/rider-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -49,7 +49,7 @@
       "url": "/rider/deliveries?source=pwa",
       "icons": [
         {
-          "src": "/icons/icon-192.png",
+          "src": "/icons/rider-192.png",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -61,7 +61,7 @@
       "url": "/rider/earnings?source=pwa",
       "icons": [
         {
-          "src": "/icons/icon-192.png",
+          "src": "/icons/rider-192.png",
           "sizes": "192x192",
           "type": "image/png"
         }

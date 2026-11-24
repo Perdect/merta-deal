@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  */
 const FRAME_CSS = `
 @media (min-width: 640px) {
-  html:has(.rider-app) { height: 100%; overflow: hidden; background: #e6eae7; }
+  html:has(.rider-app) { height: 100%; overflow: hidden; background: #e9e6e1; }
   html:has(.rider-app) body { width: 430px; max-width: 100%; height: 100dvh; min-height: 0; margin-inline: auto; padding-inline: 0; overflow: hidden; transform: translateZ(0); background: #fff; box-shadow: 0 0 0 1px rgb(23 32 28 / 0.07), 0 30px 80px -30px rgb(23 32 28 / 0.35); }
   html:has(.rider-app) .rider-app { height: 100dvh; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   html:has(.rider-app) .rider-app::-webkit-scrollbar { display: none; }

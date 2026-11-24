@@ -80,7 +80,7 @@ function HistoryRow({ a }: { a: RiderAssignment }) {
         </p>
       </div>
       {/* Only a delivered order earned anything: a missed or cancelled request shows no amount at all. */}
-      {delivered ? <p className="shrink-0 font-display text-[18px] font-extrabold tabular text-brand-700">{formatINR(a.earning)}</p> : null}
+      {delivered ? <p className="shrink-0 font-display text-[18px] font-extrabold tabular text-success">{formatINR(a.earning)}</p> : null}
     </li>
   );
 }

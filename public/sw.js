@@ -1,6 +1,6 @@
 /* Merta Deal service worker: offline page for navigations, static build assets kept for offline, web push.
    One worker serves the three installed apps (shop "/", rider "/rider", admin "/admin"). */
-const VERSION = "md-v13";
+const VERSION = "md-v14";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 /* The admin app's own offline page (blue, no data in it): shown when an /admin page cannot be loaded. */
@@ -19,6 +19,17 @@ const START_URL = "/app-start.html";
 const PRECACHE = [OFFLINE_URL, ADMIN_OFFLINE_URL, START_URL, "/icon.svg", "/manifest.webmanifest", "/rider.webmanifest", "/admin.webmanifest"];
 const isStaticAsset = (url) => url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/icon.svg";
 const isAdminPath = (url) => url.pathname === "/admin" || url.pathname.startsWith("/admin/") || url.pathname === ADMIN_OFFLINE_URL;
+/* Which of the three apps an address belongs to: "/admin", "/rider" or "" (the shop). Whole path segments
+   only, so "/admin-offline.html" or a future "/riders" page is not taken for an app it is not part of. */
+const appOf = (pathname) => (pathname === "/admin" || pathname.startsWith("/admin/")) ? "/admin" : (pathname === "/rider" || pathname.startsWith("/rider/")) ? "/rider" : "";
+const pathOf = (address) => { try { return new URL(address, self.location.origin).pathname; } catch { return "/"; } };
+/* Each app's own icon on its notifications, so a delivery request is not shown under the shop's green icon
+   (and an order alert for staff is blue). Decided by where the notification opens; the type is the fallback
+   for a notification sent without an address. */
+const APP_ICON = { "/admin": "/icons/admin-192.png", "/rider": "/icons/rider-192.png", "": "/icons/icon-192.png" };
+const RIDER_TYPES = ["delivery_offer", "delivery_cancelled"];
+const ADMIN_TYPES = ["new_order", "order_unattended", "dispatch_no_rider", "order_exception"];
+const appOfNotification = (url, type) => url ? appOf(pathOf(url)) : RIDER_TYPES.includes(type) ? "/rider" : ADMIN_TYPES.includes(type) ? "/admin" : "";
 
 /* Fetched without cookies and stored only when it is the file itself: a redirect (to a sign-in page, say)
    or an error fails the install instead of being saved under the offline page's name. */
@@ -87,7 +98,9 @@ self.addEventListener("fetch", (event) => {
    customer's name, phone or address. A closed browser or a locked phone shows them only as long as the
    platform delivers push at all: there is no continuous ringing without a native app.
    Rider alerts (0058) come with their own tag (one per order, so "no longer yours" replaces the request it
-   is about) and say themselves whether they should stay on screen (`sticky`). */
+   is about) and say themselves whether they should stay on screen (`sticky`).
+   One browser has one push subscription for this whole origin, shared by the shop, the rider app and the
+   admin: it belongs to the account that last switched alerts on in this browser, whichever app is open. */
 const ALERT_TYPES = ["new_order", "delivery_offer", "order_unattended", "dispatch_no_rider", "order_exception", "delivery_cancelled"];
 self.addEventListener("push", (event) => {
   let data = {};
@@ -97,8 +110,9 @@ self.addEventListener("push", (event) => {
   const alert = ALERT_TYPES.includes(data.type);
   const sticky = typeof data.sticky === "boolean" ? data.sticky : alert;
   const tag = data.tag || (inner.order_id ? `${data.type || "n"}-${inner.order_id}` : undefined);
+  const icon = APP_ICON[appOfNotification(data.url, data.type)];
   const options = {
-    body: data.body || "", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png",
+    body: data.body || "", icon, badge: icon,
     data: { url: data.url || "/", type: data.type || "" }, tag, renotify: Boolean(tag),
     requireInteraction: sticky, vibrate: sticky ? [300, 120, 300, 120, 300] : [80, 40, 80],
     actions: alert ? [{ action: "open", title: data.type === "delivery_offer" ? "Open request" : data.type === "delivery_cancelled" ? "Open app" : "View order" }] : [],
@@ -109,12 +123,14 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/";
-  // Prefer a window already in the same app (admin / rider / shop) so an open dashboard is reused. A window
-  // this worker does not control cannot be navigated; then, or when none is open, a new one is opened.
+  // Only a window already in the same app (admin / rider / shop) is reused, so an open dashboard is brought
+  // forward and a shop notification never takes over the rider's or the admin's window (or the other way
+  // round). A window this worker does not control cannot be navigated; then, or when none of that app is
+  // open, a new one is opened: on Android that is the installed app whose scope holds the address.
   // A signed-out rider lands on the rider sign-in, which returns to this same address afterwards.
-  const area = url.startsWith("/admin") ? "/admin" : url.startsWith("/rider") ? "/rider" : "";
+  const area = appOf(pathOf(url));
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
-    const same = list.find((c) => area && new URL(c.url).pathname.startsWith(area)) || (area ? null : list[0]);
+    const same = list.find((c) => appOf(pathOf(c.url)) === area);
     if (same && "focus" in same) {
       try {
         const focused = await same.focus();

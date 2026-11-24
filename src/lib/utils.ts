@@ -153,7 +153,7 @@ export function friendlyError(err: unknown): string {
     OFFER_EXPIRED: "This delivery request has expired.",
     OFFER_TAKEN: "Another rider accepted this delivery first.",
     ALREADY_ON_DELIVERY: "Finish your current delivery before accepting another.",
-    RIDER_NOT_ACTIVE: "Your rider account is pending approval.",
+    RIDER_NOT_ACTIVE: "Your delivery partner account is not active yet: it is waiting for approval or has been paused. Contact Merta Deal.",
     NOT_A_RIDER: "This account is not registered as a delivery partner.",
     PRICE_ABOVE_MRP: "Selling price cannot be higher than MRP.",
     NEGATIVE_STOCK: "Stock cannot go below zero.",
@@ -176,6 +176,10 @@ export function friendlyError(err: unknown): string {
     NO_RIDER_ACCEPTED: "No delivery partner has accepted this order yet.",
     ALREADY_ASSIGNED: "A delivery partner is already on this order.",
     PACK_INCOMPLETE: "Scanning shows items still missing. Finish packing in the Scan section.",
+    // Order flow (fulfil_order) and order timing (0062).
+    PAYMENT_PENDING: "The online payment for this order has not been received yet.",
+    INVALID_TRANSITION: "This order has already moved on (refresh to see its current state).",
+    SLA_EVENT_IMMUTABLE: "Order timing records cannot be changed.",
     // Delivery code at the door (0059). None of these says how close a wrong code was.
     OTP_INCORRECT: "That code is not right. Ask the customer to check it and try again.",
     OTP_EXPIRED: "That delivery code is no longer valid. Send a new one, or ask the customer to open their order screen for a code.",

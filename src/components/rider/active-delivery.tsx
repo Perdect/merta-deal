@@ -104,7 +104,7 @@ export function ActiveDelivery({ assignment: a, onChanged, onCompleted, demo }: 
         {a.order.promised_at || Number(a.earning) > 0 ? (
           <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-ink-2">
             {a.order.promised_at ? <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4 text-ink-3" aria-hidden />{t("active.promisedBy", { time: formatTime(a.order.promised_at) })}</span> : null}
-            {Number(a.earning) > 0 ? <span className="inline-flex items-center gap-1 font-semibold text-brand-800"><IndianRupee className="h-4 w-4" aria-hidden />{t("req.youEarn", { amount: formatINR(a.earning) })}</span> : null}
+            {Number(a.earning) > 0 ? <span className="inline-flex items-center gap-1 font-semibold text-success"><IndianRupee className="h-4 w-4" aria-hidden />{t("req.youEarn", { amount: formatINR(a.earning) })}</span> : null}
           </p>
         ) : null}
       </header>
@@ -545,7 +545,7 @@ export function DeliveryComplete({ completed, onDone }: { completed: CompletedDe
       <h2 className="mt-4 font-display text-[28px] font-extrabold leading-tight text-ink">{t("done.title")}</h2>
       <p className="text-[15px] text-ink-3">{t("req.order", { number: a.order.order_number })}</p>
       <p className="mt-5 text-[14px] font-semibold text-ink-3">{t("done.addedToEarnings")}</p>
-      <p className="font-display text-[40px] font-extrabold leading-tight tabular text-brand-700">{formatINR(a.earning)}</p>
+      <p className="font-display text-[40px] font-extrabold leading-tight tabular text-success">{formatINR(a.earning)}</p>
       <p className="text-[14px] text-ink-3">{t("done.payoutPending")}</p>
       {cod ? <p className="mt-3 rounded-2xl bg-saffron-50 px-3.5 py-3 text-[16px] font-bold text-saffron-700">{t("done.cashCollected", { amount: formatINR(a.cod_amount) })}</p> : null}
       <Button size="lg" fullWidth className="mt-6 h-16 rounded-2xl text-[19px]" onClick={onDone}>{t("done.backHome")}</Button>

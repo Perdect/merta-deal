@@ -87,7 +87,9 @@ export async function updateSession(request: NextRequest) {
       return redirectTo(url);
     }
     const me = await profileFor(supabase, user.id);
-    const allowed = rule.roles.includes(me.role) && (portal !== "admin" || me.active);
+    // Both staff apps need an active profile: a deactivated rider's open session used to keep the rider
+    // screens (only the admin was checked). Suspending the rider record is still what stops offers.
+    const allowed = rule.roles.includes(me.role) && (!portal || me.active);
     if (!allowed) {
       if (portalLogin) {
         // Signed in, but not with a staff account: the portal's login page explains and offers a switch.
