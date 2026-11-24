@@ -75,10 +75,17 @@ const notifications = [
 ] as unknown as Notification[];
 
 const code = (p: Partial<Omit<RiderDeliveryCodeState, "sms">> & { sms?: Partial<RiderDeliveryCodeState["sms"]> }): RiderDeliveryCodeState => ({
-  applies: true, arrived: true, locked: false, attempts_left: 5, max_attempts: 5, expiry_minutes: 10, customer_has_code: false, ...p,
+  applies: true, arrived: true, locked: false, attempts_left: 5, max_attempts: 5, expiry_minutes: 10, customer_has_code: false,
+  code_length: 6, new_code_needed: false, total_attempts_left: 10, wrong_limit_seconds: 0, ...p,
   sms: { status: "sent", at: new Date().toISOString(), phone_tail: "10", live: true, expires_at: null, ...p.sms },
-  resend: { left: 2, max: 3, cooldown_seconds: 30, retry_in_seconds: 0, ...p.resend },
+  resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 0, ...p.resend },
 });
+/** The answer a database without 0063 gives: no code_length (a 4-digit code) and none of the newer fields. */
+const codeBefore0063 = (): RiderDeliveryCodeState => {
+  const c = code({ resend: { left: 2, max: 3, cooldown_seconds: 30, retry_in_seconds: 0 } });
+  delete c.code_length; delete c.new_code_needed; delete c.total_attempts_left; delete c.wrong_limit_seconds;
+  return c;
+};
 
 type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login" };
 const atCustomer = { ...active, status: "picked_up", picked_up_at: "2026-11-23T09:20:00Z", arrived_pickup_at: "2026-11-23T09:10:00Z", arrived_customer_at: "2026-11-23T09:31:00Z", order: { ...active.order, status: "out_for_delivery" } } as RiderAssignment;
@@ -97,13 +104,20 @@ const SCREENS: Record<string, Screen> = {
   "step-3": { group: "Delivery", label: "3 Go to the customer", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment },
   "step-3-long": { group: "Delivery", label: "3 Long address, prepaid", active: { ...atCustomer, arrived_customer_at: null, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi", address: longAddress, delivery_instructions: "Please call when you reach the school gate, the lane is narrow and the dog is loud." } } as unknown as RiderAssignment },
   "step-3-requests": { group: "Delivery", label: "3 With requests waiting", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, offers: OFFERS.three },
-  "code-sent": { group: "Code", label: "Code sent by SMS", active: atCustomer, demo: { code: code({}) } },
-  "code-sending": { group: "Code", label: "Code being sent", active: atCustomer, demo: { code: code({ sms: { status: "pending", live: false, phone_tail: null } }) } },
+  "code-sent": { group: "Code", label: "OTP sent by SMS", active: atCustomer, demo: { code: code({ resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 42 } }) } },
+  "code-sending": { group: "Code", label: "OTP being sent", active: atCustomer, demo: { code: code({ sms: { status: "pending", live: false, phone_tail: null } }) } },
   "code-not-sent": { group: "Code", label: "SMS not set up", active: atCustomer, demo: { code: code({ sms: { status: "unavailable", live: false, phone_tail: null }, customer_has_code: true }) } },
-  "code-failed": { group: "Code", label: "SMS failed, resend wait", active: atCustomer, demo: { code: code({ sms: { status: "failed", live: false }, resend: { left: 2, max: 3, cooldown_seconds: 30, retry_in_seconds: 24 } }) } },
-  "code-wrong": { group: "Code", label: "Wrong code, tries left", active: atCustomer, demo: { code: code({ attempts_left: 3 }), fail: { reason: "That code is not right.", code: "OTP_INCORRECT", attempts_left: 3 } } },
-  "code-locked": { group: "Code", label: "Locked", active: atCustomer, demo: { code: code({ locked: true, attempts_left: 0 }), fail: { reason: "Too many wrong codes.", code: "OTP_LOCKED", attempts_left: 0, locked: true } } },
+  "code-no-recipient": { group: "Code", label: "No mobile on the order", active: atCustomer, demo: { code: code({ sms: { status: "no_recipient", live: false, phone_tail: null } }) } },
+  "code-failed": { group: "Code", label: "SMS failed", active: atCustomer, demo: { code: code({ sms: { status: "failed", live: false }, resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 24 } }) } },
+  "code-wrong": { group: "Code", label: "Incorrect OTP, 2 tries left", active: atCustomer, demo: { code: code({ attempts_left: 2 }), otp: "482193", cash: true, fail: { reason: "That code is not right.", code: "OTP_INCORRECT", attempts_left: 2 } } },
+  "code-new-needed": { group: "Code", label: "New OTP needed", active: atCustomer, demo: { code: code({ attempts_left: 0, new_code_needed: true, total_attempts_left: 5 }), cash: true, fail: { reason: "That code is not right.", code: "OTP_INCORRECT", attempts_left: 0, new_code_needed: true } } },
+  "code-locked": { group: "Code", label: "Locked", active: atCustomer, demo: { code: code({ locked: true, attempts_left: 0, total_attempts_left: 0 }), fail: { reason: "Too many wrong codes.", code: "OTP_LOCKED", attempts_left: 0, locked: true } } },
+  "code-rate-limited": { group: "Code", label: "Too many wrong, wait", active: atCustomer, demo: { code: code({ attempts_left: 3, wrong_limit_seconds: 95 }), otp: "482193", cash: true, fail: { reason: "Too many wrong codes. Wait a little.", code: "OTP_RATE_LIMITED", retry_in_seconds: 95 } } },
+  "code-verifying": { group: "Code", label: "Verifying", active: atCustomer, demo: { code: code({}), otp: "482193", cash: true, verifying: true } },
+  "code-no-connection": { group: "Code", label: "No connection, OTP kept", active: atCustomer, demo: { code: code({}), otp: "482193", cash: true, noConnection: true } },
+  "code-payment-pending": { group: "Code", label: "Online payment not confirmed", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi" } } as unknown as RiderAssignment, demo: { code: code({}), otp: "482193", fail: { reason: "The online payment for this order has not been received yet.", code: "PAYMENT_PENDING" } } },
   "code-prepaid": { group: "Code", label: "Prepaid order", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi" } } as unknown as RiderAssignment, demo: { code: code({}) } },
+  "code-before-0063": { group: "Code", label: "Before 0063 (4 digits)", active: atCustomer, demo: { code: codeBefore0063() } },
   "code-before-0059": { group: "Code", label: "No state from the server", active: atCustomer, demo: { code: null } },
   done: { group: "Delivery", label: "Delivered", page: "done" },
   history: { group: "Tabs", label: "Deliveries", page: "history" },

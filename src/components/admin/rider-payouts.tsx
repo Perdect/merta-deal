@@ -117,39 +117,75 @@ export function SettleRiderPayout({ payoutId, amount, name }: { payoutId: string
   );
 }
 
+/** Common reasons support completes a delivery without the OTP. Picking one starts the note; the detail is still typed. */
+const NO_OTP_REASONS = [
+  { id: "no_sms", label: "Customer didn’t receive the SMS", text: "Customer didn’t receive the OTP SMS. " },
+  { id: "phone_off", label: "Customer’s phone is off or unreachable", text: "Customer’s phone with the OTP is off or unreachable. " },
+  { id: "locked", label: "OTP locked after wrong tries", text: "Delivery OTP locked after too many wrong tries. " },
+  { id: "other", label: "Other", text: "" },
+] as const;
+
 /**
- * Support path for a customer who can't reach their delivery OTP: confirm with the customer (call
- * the registered number), then complete the handover. Audited; the rider can never do this.
+ * Support path when the delivery cannot be completed with the OTP: confirm the handover with the
+ * customer (call the registered number), then complete it here. `admin_confirm_delivery` enforces the
+ * reason, refuses the rider on the order and records it with the admin's name in the audit log.
  */
 export function SupportConfirmDelivery({ orderId, cod, total }: { orderId: string; cod: boolean; total: number }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
+  const [cause, setCause] = React.useState<(typeof NO_OTP_REASONS)[number]["id"] | null>(null);
   const [reason, setReason] = React.useState("");
   const [cash, setCash] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const pick = (id: (typeof NO_OTP_REASONS)[number]["id"]) => {
+    const prev = NO_OTP_REASONS.find((r) => r.id === cause)?.text ?? "";
+    const next = NO_OTP_REASONS.find((r) => r.id === id)!.text;
+    setCause(id);
+    // Swap the starter sentence; keep whatever detail was typed after it.
+    setReason((cur) => next + (prev && cur.startsWith(prev) ? cur.slice(prev.length) : cur).trimStart());
+  };
+  // The picked starter alone is not enough: what was checked with the customer must be written down.
+  const starter = NO_OTP_REASONS.find((r) => r.id === cause)?.text.trim() ?? "";
+  const detail = reason.trim();
+  const needsDetail = detail.length < 10 || (starter !== "" && detail === starter);
+  const close = () => { if (!busy) { setOpen(false); setCause(null); setReason(""); setCash(false); } };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || needsDetail || (cod && !cash)) return;
     setBusy(true);
     const r = await adminConfirmDeliveryAction(orderId, reason, cod && cash);
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
-    toast.success(r.data.already ? "Already delivered" : "Delivery confirmed", "Recorded in the audit log.");
-    setOpen(false); router.refresh();
+    toast.success(r.data.already ? "Already delivered" : "Delivery completed", "Recorded in the audit log with your name.");
+    setOpen(false); setCause(null); setReason(""); setCash(false); router.refresh();
   };
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Customer can&rsquo;t share OTP?</Button>
-      <Modal open={open} onClose={() => (busy ? undefined : setOpen(false))} title="Confirm delivery without OTP" description="Use only after confirming the handover with the customer on their registered number. This is recorded with your name in the audit log.">
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Complete without OTP</Button>
+      <Modal open={open} onClose={close} title="Complete delivery without OTP" description="Use only after calling the customer on their registered number and confirming they have their items. This is recorded in the audit log with your name.">
         <form onSubmit={submit} className="space-y-4">
-          <Textarea label="How did you confirm the handover?" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Called customer on registered number; phone with the app is off; confirmed items received" />
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-ink">Why can&rsquo;t the OTP be used?</legend>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {NO_OTP_REASONS.map((r) => (
+                <label key={r.id} className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-sm ${cause === r.id ? "border-brand-600 bg-brand-50 text-ink" : "border-line text-ink-2"}`}>
+                  <input type="radio" name="no-otp-reason" value={r.id} checked={cause === r.id} onChange={() => pick(r.id)} className="h-4 w-4 accent-brand-600" disabled={busy} />
+                  {r.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Textarea label="What did you check with the customer?" required value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy}
+            placeholder="e.g. Called the customer on their registered number; they confirmed all items received"
+            hint={starter !== "" && detail === starter ? "Now add what you checked with the customer. Saved with the order." : "At least 10 characters, in your own words. Saved with the order."}
+            error={detail.length > 0 && detail !== starter && detail.length < 10 ? "Add a little more: at least 10 characters." : undefined} />
           {cod ? (
             <label className="flex min-h-11 items-center gap-3 rounded-md border border-line p-3 text-sm font-medium text-ink">
               <input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} className="h-5 w-5 accent-brand-600" disabled={busy} />
               The rider confirmed collecting {formatINR(total)} in cash
             </label>
           ) : null}
-          <div className="flex gap-2"><Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" className="flex-1" loading={busy} disabled={reason.trim().length < 10 || (cod && !cash)}>Confirm delivery</Button></div>
+          <div className="flex gap-2"><Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={close}>Cancel</Button><Button type="submit" className="flex-1" loading={busy} disabled={needsDetail || (cod && !cash)}>Complete delivery</Button></div>
         </form>
       </Modal>
     </>

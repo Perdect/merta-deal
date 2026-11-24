@@ -266,8 +266,33 @@ export function smsDeliveryCode(code: string): string | null {
  * words (which name the shop) and the code, nothing about the order, the address or anyone's number.
  * Never logs or returns the key, the number, the code or the message text.
  */
-export async function sendDeliveryOtpSms(cfg: DeliveryOtpSmsConfig, mobile: string, code: string, timeoutMs = 4000): Promise<ParkenResult> {
+export async function sendDeliveryOtpSms(cfg: DeliveryOtpSmsConfig, mobile: string, code: string, timeoutMs = 4000, extra: DeliveryOtpSmsExtra = {}): Promise<ParkenResult> {
   const otp = smsDeliveryCode(code);
   if (!otp) return { ok: false, code: null, reason: "The delivery code does not fit the SMS template variable" };
-  return sendParkenSms({ apiUrl: cfg.apiUrl, key: cfg.key, sender: cfg.sender, route: cfg.route, templateId: cfg.templateId, mobile, text: renderOtpSms(cfg.template, otp) }, timeoutMs);
+  const text = renderDeliveryOtpSms(cfg.template, otp, extra);
+  if (!text) return { ok: false, code: null, reason: "The template names the order or the minutes, and the claim did not carry them" };
+  return sendParkenSms({ apiUrl: cfg.apiUrl, key: cfg.key, sender: cfg.sender, route: cfg.route, templateId: cfg.templateId, mobile, text }, timeoutMs);
+}
+
+/** What the approved delivery template may name besides the code: `{order}` (the order number) and `{minutes}` (how long the code works). */
+export type DeliveryOtpSmsExtra = { orderNumber?: string | null; minutes?: number | null };
+
+/**
+ * The approved delivery template with its variables filled: `{otp}`, and `{order}` / `{minutes}` when the
+ * template has them. Null when the template asks for one that is missing or malformed, so an SMS is
+ * never sent with a placeholder left in it or a made-up value.
+ */
+export function renderDeliveryOtpSms(template: string, otp: string, extra: DeliveryOtpSmsExtra = {}): string | null {
+  let text = renderOtpSms(template, otp);
+  if (text.includes("{order}")) {
+    const order = (extra.orderNumber ?? "").trim();
+    if (!/^[A-Za-z0-9-]{3,30}$/.test(order)) return null;
+    text = text.split("{order}").join(order);
+  }
+  if (text.includes("{minutes}")) {
+    const m = extra.minutes;
+    if (!(typeof m === "number" && Number.isInteger(m) && m > 0 && m <= 120)) return null;
+    text = text.split("{minutes}").join(String(m));
+  }
+  return text;
 }

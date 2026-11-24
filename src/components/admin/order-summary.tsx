@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { lineOptionsText } from "@/lib/cake";
 import { Bike, ClipboardList, Clock, CreditCard, MapPin, MessageSquareText, Package, Phone, ShieldCheck, User, type LucideIcon } from "lucide-react";
@@ -11,6 +12,7 @@ import { SupportConfirmDelivery } from "./rider-payouts";
 import { AttentionNotice } from "./orders-sla/attention-ui";
 import { Fold, UpiConfirmInline } from "./orders-sla/panel-parts";
 import { OrderEventLog } from "./orders-sla/event-log";
+import { DeliveryOtpHistory } from "./delivery-otp-history";
 import type { OrderTiming } from "@/lib/data/order-sla";
 import { cn, formatINR, formatDateTime, formatTime, minutesUntil, timeAgo } from "@/lib/utils";
 
@@ -103,10 +105,15 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
           <ShieldCheck className="h-5 w-5 shrink-0 text-saffron-700" aria-hidden />
           <div className="min-w-0 flex-1 text-sm">
             <p className="font-medium text-ink">{t.otp_locked ? "Delivery OTP locked after too many wrong tries" : "Handover needs the customer’s delivery OTP"}</p>
-            <p className="text-xs text-ink-3">Only the customer can see the OTP. If they can&rsquo;t reach it, confirm with them by phone and complete it here (audited).</p>
+            <p className="text-xs text-ink-3">The delivery OTP goes to the customer by SMS (when set up) and is on their order screen. If they can&rsquo;t get it, confirm the handover with them by phone and complete it here (audited, reason required).</p>
           </div>
           <SupportConfirmDelivery orderId={o.id} cod={o.payment_method === "cod"} total={Number(o.total)} />
         </div>
+      ) : null}
+
+      {/* The delivery OTP record (0063), folded shut: shown once the order has been out for delivery. */}
+      {o.status === "out_for_delivery" || done || t.history.some((h) => h.status === "out_for_delivery") ? (
+        <Suspense fallback={null}><DeliveryOtpHistory orderId={o.id} active={o.status === "out_for_delivery"} /></Suspense>
       ) : null}
 
       <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">

@@ -187,29 +187,45 @@ export async function pickupAction(assignmentId: string): Promise<ActionResult> 
   return { ok: true, data: undefined };
 }
 
-/** Why a code was not accepted (0059): OTP_INCORRECT | OTP_EXPIRED | OTP_NOT_ISSUED | OTP_LOCKED. Absent before that migration. */
-export type OtpFailCode = "OTP_INCORRECT" | "OTP_EXPIRED" | "OTP_NOT_ISSUED" | "OTP_LOCKED";
-const OTP_FAIL_CODES: readonly OtpFailCode[] = ["OTP_INCORRECT", "OTP_EXPIRED", "OTP_NOT_ISSUED", "OTP_LOCKED"];
-export type OtpResult = { ok: true; status: "delivered"; reward_points: number; already?: boolean } | { ok: false; reason: string; code?: OtpFailCode; attempts_left?: number; locked?: boolean; needs_cash?: boolean };
+/**
+ * Why a code was not accepted. 0059: OTP_INCORRECT | OTP_EXPIRED | OTP_NOT_ISSUED | OTP_LOCKED. 0063 adds
+ * OTP_RATE_LIMITED (wait `retry_in_seconds`), PAYMENT_PENDING (online payment not confirmed) and
+ * CASH_NOT_CONFIRMED (Cash on Delivery needs the rider's collection tick; no try is used).
+ */
+export type OtpFailCode = "OTP_INCORRECT" | "OTP_EXPIRED" | "OTP_NOT_ISSUED" | "OTP_LOCKED" | "OTP_RATE_LIMITED" | "PAYMENT_PENDING" | "CASH_NOT_CONFIRMED";
+const OTP_FAIL_CODES: readonly OtpFailCode[] = ["OTP_INCORRECT", "OTP_EXPIRED", "OTP_NOT_ISSUED", "OTP_LOCKED", "OTP_RATE_LIMITED", "PAYMENT_PENDING", "CASH_NOT_CONFIRMED"];
+export type OtpResult =
+  | { ok: true; status: "delivered"; reward_points: number; already?: boolean }
+  | { ok: false; reason: string; code?: OtpFailCode; attempts_left?: number; locked?: boolean; needs_cash?: boolean; new_code_needed?: boolean; retry_in_seconds?: number };
 
 /**
- * Verifies the customer's 4-digit delivery code (and, for Cash on Delivery, the rider's confirmation that
- * the full amount was collected). The database checks it: only the assigned rider, only a picked-up delivery,
- * only a live code made for this assignment. A wrong, expired or locked code is a normal response
- * (`data.ok === false` with a `code`), not an error, and leaves the order undelivered.
- * Safe to retry: a repeat after success returns `already: true`. The code is sent in the request body only.
+ * Verifies the customer's delivery code (6 digits since 0063; a code made before it has 4) and, for Cash on
+ * Delivery, the rider's confirmation that the full amount was collected. The database checks it: only the
+ * assigned rider, only a picked-up delivery, only a live code made for this assignment. A wrong, expired or
+ * locked code is a normal response (`data.ok === false` with a `code`), not an error, and leaves the order
+ * undelivered. Safe to retry: a repeat after success returns `already: true`. The code is sent in the request body only.
  */
 export async function verifyOtpAction(assignmentId: string, otp: string, cashCollected = false, upiCollected = false): Promise<ActionResult<OtpResult>> {
   const digits = otp.replace(/\D/g, "");
-  if (digits.length !== 4) return { ok: false, error: "Enter the 4-digit OTP from the customer." };
+  if (digits.length !== 4 && digits.length !== 6) return { ok: false, error: "Enter the delivery OTP from the customer." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("verify_delivery_otp", { p_assignment_id: assignmentId, p_otp: digits, p_cash_collected: cashCollected, ...(upiCollected ? { p_upi_collected: true } : {}) } as never);
   if (error) return { ok: false, error: friendlyError(error) };
-  const res = data as { ok: boolean; reason?: string; code?: string; attempts_left?: number; reward_points?: number; locked?: boolean; needs_cash?: boolean; already?: boolean };
+  const res = data as { ok: boolean; reason?: string; code?: string; attempts_left?: number; reward_points?: number; locked?: boolean; needs_cash?: boolean; already?: boolean; new_code_needed?: boolean; retry_in_seconds?: number };
   revalidatePath("/rider", "layout");
   if (res.ok) return { ok: true, data: { ok: true, status: "delivered", reward_points: Number(res.reward_points ?? 0), already: Boolean(res.already) } };
   const code = OTP_FAIL_CODES.find((c) => c === res.code);
-  return { ok: true, data: { ok: false, reason: code ? friendlyError({ message: code }) : res.reason ?? "Incorrect OTP", code, attempts_left: typeof res.attempts_left === "number" ? res.attempts_left : undefined, locked: Boolean(res.locked), needs_cash: Boolean(res.needs_cash) } };
+  // friendlyError knows the 0059 codes; for a newer one it hands the code back, and the server's own reason is used.
+  const mapped = code ? friendlyError({ message: code }) : null;
+  return {
+    ok: true,
+    data: {
+      ok: false, reason: mapped && mapped !== code ? mapped : res.reason ?? "Incorrect OTP", code,
+      attempts_left: typeof res.attempts_left === "number" ? res.attempts_left : undefined,
+      locked: Boolean(res.locked), needs_cash: Boolean(res.needs_cash), new_code_needed: Boolean(res.new_code_needed),
+      retry_in_seconds: typeof res.retry_in_seconds === "number" ? res.retry_in_seconds : undefined,
+    },
+  };
 }
 
 export type RiderHomeData = { stats: RiderStats | null; offers: RiderAssignment[]; active: RiderAssignment[] };

@@ -15,7 +15,7 @@
 
 /** What `delivery_otp_claim` returns: a code and a number to send it to, or why nothing is to be sent. */
 export type DeliveryCodeClaim =
-  | { send: true; code: string; mobile: string; expires_in_minutes: number }
+  | { send: true; code: string; mobile: string; expires_in_minutes: number; order_number?: string }
   | { send: false; reason: string };
 
 export type DeliveryCodePanelResult = { ok: true; messageId: string } | { ok: false; code: number | null; reason: string };
@@ -27,8 +27,8 @@ export type DeliveryCodePorts = {
   smsUnavailableReason(): string;
   claim(assignmentId: string): Promise<DeliveryCodeClaim>;
   record(assignmentId: string, status: "sent" | "failed" | "unavailable", providerId: string | null, error: string | null): Promise<void>;
-  /** Never pretends: the panel's real answer. */
-  sendSms(mobile: string, code: string): Promise<DeliveryCodePanelResult>;
+  /** Never pretends: the panel's real answer. `orderNumber` / `minutes` fill `{order}` / `{minutes}` when the approved template has them. */
+  sendSms(mobile: string, code: string, extra: { orderNumber: string | null; minutes: number }): Promise<DeliveryCodePanelResult>;
 };
 
 /**
@@ -65,7 +65,7 @@ export async function sendDeliveryCode(ports: DeliveryCodePorts, assignmentId: s
   if (!claim.send) return { status: "held", reason: claim.reason };
 
   let res: DeliveryCodePanelResult;
-  try { res = await ports.sendSms(claim.mobile, claim.code); }
+  try { res = await ports.sendSms(claim.mobile, claim.code, { orderNumber: claim.order_number ?? null, minutes: claim.expires_in_minutes }); }
   catch { res = { ok: false, code: null, reason: "Could not reach the SMS panel" }; }
 
   if (res.ok) {

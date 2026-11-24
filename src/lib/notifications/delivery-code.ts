@@ -39,7 +39,7 @@ export async function deliverDeliveryCode(assignmentId: string): Promise<Deliver
       const { error } = await admin.rpc("delivery_otp_record" as never, { p_assignment_id: id, p_status: status, p_provider_id: providerId, p_error: err } as never);
       if (error && notMigrated(error)) migrated = false;
     },
-    sendSms: (mobile, code) => sendDeliveryOtpSms(cfg, mobile, code),
+    sendSms: (mobile, code, extra) => sendDeliveryOtpSms(cfg, mobile, code, 4000, extra),
   };
 
   try {

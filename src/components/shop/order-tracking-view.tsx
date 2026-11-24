@@ -18,7 +18,7 @@ import { toast } from "@/components/ui/toast";
 import { formatDate, formatDateTime, formatINR, formatTime } from "@/lib/utils";
 import type { OrderStatus } from "@/lib/order-status";
 import { minutesWords } from "@/lib/orders/attention";
-import { DeliveryOtpStrip } from "./delivery-otp-strip";
+import { DeliveryOtpStrip, type DeliveryCodePreview } from "./delivery-otp-strip";
 import { UpiPayCard } from "./upi-pay-card";
 import { useUpiDetails } from "@/hooks/use-upi-details";
 import { PushOptInCard } from "@/components/pwa/push-opt-in-card";
@@ -132,10 +132,11 @@ export function OrderTrackingView({ initial, placed, paymentState, push, attenti
  * The two column wrappers are `display: contents` below `lg`, so every block is a direct child of one
  * grid: that is what lets the header's bar stay at the top for the whole page.
  */
-export function TrackingScreen({ t, rider, trail, now, connected, offline, syncedAt, placed, paymentState, push, upi, busy, attention, onChanged, onCancel, onReview, onComplete }: {
+export function TrackingScreen({ t, rider, trail, now, connected, offline, syncedAt, placed, paymentState, push, upi, busy, attention, codePreview, onChanged, onCancel, onReview, onComplete }: {
   t: OrderTracking; rider: TrackingLocation | null; trail: { lat: number; lng: number }[]; now: number;
   connected: boolean; offline: boolean; syncedAt: number | null;
   placed?: boolean; paymentState?: string; push?: Push; upi: ReturnType<typeof useUpiDetails>; busy: boolean; attention?: React.ReactNode;
+  /** `/dev-preview/track` only: the delivery OTP card drawn from a fixture answer instead of the server. */ codePreview?: DeliveryCodePreview;
   onChanged: () => void; onCancel: () => void; onReview: () => void; onComplete: () => void;
 }) {
   const o = t.order; const meta = ORDER_STATUS_META[o.status];
@@ -196,8 +197,8 @@ export function TrackingScreen({ t, rider, trail, now, connected, offline, synce
             customer={pin} rider={live ? rider : null} trail={live ? trail : []} riderAssigned={live} stage={stage} now={now} offline={offline} />
         ) : null}
 
-        {/* The code is read by the card itself, for this customer's own order (0059); `syncedAt` moves on every refresh. */}
-        {o.status === "out_for_delivery" && (t.viewer === "customer" || t.otp_locked || t.delivery_otp) ? <DeliveryOtpStrip otp={t.delivery_otp} locked={t.otp_locked} orderId={t.viewer === "customer" ? o.id : undefined} refreshKey={syncedAt} /> : null}
+        {/* The delivery OTP card reads its own state, for this customer's own order (0059/0063); `syncedAt` moves on every refresh. */}
+        {o.status === "out_for_delivery" && (codePreview || t.viewer === "customer" || t.otp_locked || t.delivery_otp) ? <DeliveryOtpStrip otp={t.delivery_otp} locked={t.otp_locked} orderId={t.viewer === "customer" ? o.id : undefined} refreshKey={syncedAt} preview={codePreview} /> : null}
 
         {placed && o.status !== "placed" && active ? <Alert tone="success" className="rounded-lg" icon={<CheckCircle2 className="h-4 w-4" />} title={`Order ${o.order_number} confirmed`}>{t.pickup.name} is packing it now{o.promised_at ? `, arriving by ${formatTime(o.promised_at)}` : ""}.{o.payment_method === "cod" ? ` Keep ${formatINR(o.total, { precise: true })} cash ready for the rider.` : ""}</Alert> : null}
         {placed && o.status === "placed" && paid ? <Alert tone="success" className="rounded-lg" icon={<CheckCircle2 className="h-4 w-4" />} title={`Order ${o.order_number} placed`}>We&apos;ve got it and will confirm it as soon as your payment is received.</Alert> : null}

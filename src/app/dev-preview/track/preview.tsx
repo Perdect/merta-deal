@@ -2,14 +2,39 @@
 import * as React from "react";
 import { BottomNav } from "@/components/shop/bottom-nav";
 import { TrackingScreen } from "@/components/shop/order-tracking-view";
-import type { OrderTracking, TrackingLocation } from "@/types/app";
+import type { DeliveryCodePreview } from "@/components/shop/delivery-otp-strip";
+import type { CustomerDeliveryCode, DeliveryCodeSmsStatus, OrderTracking, TrackingLocation } from "@/types/app";
 
 const STORE = { lat: 26.6486, lng: 74.0334 };
 const HOME = { lat: 26.6541, lng: 74.0412 };
 const RIDER = { lat: 26.6512, lng: 74.0371 };
 
+/**
+ * The delivery OTP card's fixture answer (what `customer_delivery_code` would return) for an order out for
+ * delivery. `otp-*` states pick one; every other out-for-delivery state shows the card before arrival.
+ */
+function codeFixture(state: string, now: number): DeliveryCodePreview {
+  const at = new Date(now - 40_000).toISOString();
+  const sms = (status: DeliveryCodeSmsStatus | null, live = false, tail: string | null = null) => ({ status, at: status ? at : null, phone_tail: tail, live });
+  const arrived = state.startsWith("otp-") && state !== "otp-before" && state !== "otp-before-tail";
+  const base: CustomerDeliveryCode = { available: true, arrived, locked: state === "otp-locked", order_number: "MD2611001072", code_length: 6, expiry_minutes: 15, app: { live: false, issued_at: null, expires_at: null }, code: null, sms: sms(null) };
+  switch (state) {
+    case "otp-before-tail": return { code: "482917", info: { ...base, sms: { ...sms(null), phone_tail: "10" } } };
+    case "otp-sending": return { code: "482917", info: { ...base, sms: sms("pending") } };
+    case "otp-sent": return { code: "482917", info: { ...base, sms: sms("sent", true, "10") } };
+    case "otp-sent-expired": return { code: "482917", info: { ...base, sms: sms("sent", false, "10") } };
+    case "otp-failed": return { code: "482917", info: { ...base, sms: sms("failed") } };
+    case "otp-unavailable": return { code: "482917", info: { ...base, sms: sms("unavailable") } };
+    case "otp-no-recipient": return { code: "482917", info: { ...base, sms: sms("no_recipient") } };
+    case "otp-revealed": return { code: "482917", revealed: true, info: { ...base, sms: sms("unavailable") } };
+    // Before 0063: four digits, no `code_length` in the answer.
+    case "otp-4digit": return { code: "4827", revealed: true, info: { ...base, code_length: undefined, order_number: undefined, sms: sms("unavailable") } };
+    default: return { code: "482917", info: base };
+  }
+}
+
 /** Fixture order for the preview route. None of this is shown anywhere outside development. */
-function fixture(state: string, now: number): { t: OrderTracking; rider: TrackingLocation | null; connected: boolean; offline: boolean } {
+function fixture(state: string, now: number): { t: OrderTracking; rider: TrackingLocation | null; connected: boolean; offline: boolean; code?: DeliveryCodePreview } {
   const iso = (minsAgo: number) => new Date(now - minsAgo * 60_000).toISOString();
   const status = state === "placed" ? "placed" : state === "packing" || state === "prepaid" || state === "late" || state === "upi-on-delivery" ? "preparing" : state === "packed" ? "ready_for_pickup" : state === "picking-up" ? "rider_assigned" : state === "delivered" ? "delivered" : state === "cancelled" ? "cancelled" : "out_for_delivery";
   const prepaid = state === "prepaid";
@@ -42,7 +67,7 @@ function fixture(state: string, now: number): { t: OrderTracking; rider: Trackin
     assignment: hasRider ? { id: "a1", status: status === "delivered" ? "delivered" : status === "out_for_delivery" ? "picked_up" : "accepted", accepted_at: iso(11), picked_up_at: iso(6), delivered_at: null, distance_km: 1.4, earning: null, cod_amount: 1190, expires_at: iso(-5), rider: { name: "Ramesh Kumar", phone: "9000000000", avatar_url: null, vehicle_type: "bike", vehicle_number: "RJ21 AB 1234", rating_avg: 4.8 }, last_location: fix } : null,
     customer: null, delivery_otp: status === "out_for_delivery" ? "4827" : null, otp_locked: state === "otp-locked", can_review: status === "delivered", reviews: [], viewer: "customer",
   } as unknown as OrderTracking;
-  return { t, rider: fix, connected: state !== "offline" && state !== "reconnecting", offline: state === "offline" };
+  return { t, rider: fix, connected: state !== "offline" && state !== "reconnecting", offline: state === "offline", code: status === "out_for_delivery" ? codeFixture(state, now) : undefined };
 }
 
 export function TrackPreview({ state }: { state: string }) {
@@ -56,7 +81,7 @@ export function TrackPreview({ state }: { state: string }) {
     // The same frame the shop layout gives the real page: no page bar of its own, the screen brings its header.
     <div className="mx-auto w-full max-w-6xl pb-24 sm:px-6 lg:pt-4">
       <TrackingScreen t={f.t} rider={f.rider} trail={f.rider ? [STORE, { lat: 26.6497, lng: 74.0349 }, RIDER] : []} now={now} connected={f.connected} offline={f.offline} syncedAt={now - 90_000}
-        upi={state === "upi-on-delivery" ? { id: "fixture@upi", name: "Fixture (dev preview)", payNow: false } : null} busy={false} onChanged={noop} onCancel={noop} onReview={noop} onComplete={noop} />
+        upi={state === "upi-on-delivery" ? { id: "fixture@upi", name: "Fixture (dev preview)", payNow: false } : null} busy={false} codePreview={f.code} onChanged={noop} onCancel={noop} onReview={noop} onComplete={noop} />
       <BottomNav />
     </div>
   );

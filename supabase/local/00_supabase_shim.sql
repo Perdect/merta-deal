@@ -39,3 +39,20 @@ create or replace function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(current_setting('request.jwt.claims', true), '{}')::jsonb
 $$;
 grant execute on function auth.uid(), auth.role(), auth.jwt() to anon, authenticated, service_role;
+
+-- 0063 needs pgcrypto's hmac() and Supabase Vault. Where the real ones are installed these do nothing;
+-- otherwise (PGlite harnesses, plain Postgres) they are LOCAL stand-ins: the hmac below is NOT an HMAC
+-- and the "vault" stores the secret in plain text. Never on a real project.
+do $$
+begin
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'extensions' and p.proname = 'hmac') then
+    execute $f$create function extensions.hmac(data text, key text, type text) returns bytea language sql immutable as 'select sha256(convert_to(key || ''|'' || data, ''UTF8''))'$f$;
+  end if;
+  if not exists (select 1 from pg_namespace where nspname = 'vault') then
+    create schema vault;
+    create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, description text, secret text not null, created_at timestamptz not null default now());
+    create view vault.decrypted_secrets as select id, name, description, secret, secret as decrypted_secret, created_at from vault.secrets;
+    execute $f$create function vault.create_secret(new_secret text, new_name text default null, new_description text default '') returns uuid language sql as 'insert into vault.secrets (secret, name, description) values (new_secret, new_name, new_description) returning id'$f$;
+    revoke all on schema vault from public;
+  end if;
+end $$;

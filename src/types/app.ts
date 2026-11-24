@@ -119,11 +119,20 @@ export type RiderDeliveryCodeState = {
   /** The customer has a code open on their own order screen right now. */
   customer_has_code: boolean;
   resend: { left: number; max: number; cooldown_seconds: number; retry_in_seconds: number };
+  /** 0063: digits in the current code (6; codes made before 0063 have 4). Absent before 0063 = 4. */
+  code_length?: number;
+  /** 0063: the current code used up its tries; a new one has to be sent. */
+  new_code_needed?: boolean;
+  /** 0063: tries left on the order as a whole (`attempts_left` is already capped by it). */
+  total_attempts_left?: number;
+  /** 0063: >0 = this rider typed too many wrong codes recently and must wait this many seconds. */
+  wrong_limit_seconds?: number;
 };
 
 /** `customer_delivery_code`: the customer's own view. `code` is present only in the answer to a reveal. */
 export type CustomerDeliveryCode = {
   available: boolean; arrived?: boolean; locked?: boolean; expiry_minutes?: number;
+  /** 0063: the OTP's length (6) and the order number. Absent before it, when codes were 4 digits. */ code_length?: number; order_number?: string;
   sms?: { status: DeliveryCodeSmsStatus | null; at: string | null; phone_tail: string | null; live: boolean };
   app?: { live: boolean; issued_at: string | null; expires_at: string | null };
   code?: string | null;
