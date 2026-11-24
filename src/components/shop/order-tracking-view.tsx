@@ -17,6 +17,7 @@ import { Alert } from "@/components/ui/states";
 import { toast } from "@/components/ui/toast";
 import { formatDate, formatDateTime, formatINR, formatTime } from "@/lib/utils";
 import type { OrderStatus } from "@/lib/order-status";
+import { minutesWords } from "@/lib/orders/attention";
 import { DeliveryOtpStrip } from "./delivery-otp-strip";
 import { UpiPayCard } from "./upi-pay-card";
 import { useUpiDetails } from "@/hooks/use-upi-details";
@@ -201,8 +202,11 @@ export function TrackingScreen({ t, rider, trail, now, connected, offline, synce
         {placed && o.status !== "placed" && active ? <Alert tone="success" className="rounded-lg" icon={<CheckCircle2 className="h-4 w-4" />} title={`Order ${o.order_number} confirmed`}>{t.pickup.name} is packing it now{o.promised_at ? `, arriving by ${formatTime(o.promised_at)}` : ""}.{o.payment_method === "cod" ? ` Keep ${formatINR(o.total, { precise: true })} cash ready for the rider.` : ""}</Alert> : null}
         {placed && o.status === "placed" && paid ? <Alert tone="success" className="rounded-lg" icon={<CheckCircle2 className="h-4 w-4" />} title={`Order ${o.order_number} placed`}>We&apos;ve got it and will confirm it as soon as your payment is received.</Alert> : null}
         {late ? (
-          <Alert tone="warning" className="rounded-lg" icon={<Clock className="h-4 w-4" />} title={`Running ${Math.abs(eta!)} min late`}>
+          <Alert tone="warning" className="rounded-lg" icon={<Clock className="h-4 w-4" />} title={`Running ${minutesWords(Math.abs(eta!))} late`}>
             {o.status === "ready_for_pickup" ? "Your order is packed and we're still finding a delivery partner." : o.status === "placed" ? "Your order hasn't been confirmed yet." : o.status === "out_for_delivery" || o.status === "rider_assigned" ? "Your delivery partner is taking longer than expected." : "The store is taking longer than usual to pack."} Sorry for the wait.
+            {/* Only what is stored: the time that was promised, and the shop's own flag once the order has been marked for a person to look at (0062). No new time is offered. */}
+            {` It was promised by ${Math.abs(eta!) > 12 * 60 ? formatDateTime(o.promised_at!) : formatTime(o.promised_at!)}.`}
+            {(o as { review_at?: string | null }).review_at ? " It has been flagged for our team to look at." : ""}
           </Alert>
         ) : null}
         {placed && active && push ? <PushOptInCard configured={push.configured} vapidPublicKey={push.vapidPublicKey} /> : null}

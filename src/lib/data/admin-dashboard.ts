@@ -105,7 +105,7 @@ export const getOrderExceptions = cache(async (): Promise<OrderException[]> => {
 
 export type UpiWaiting = {
   /** Direct UPI orders (0042) still placed / payment pending; `claimed_at` is set once the customer says they paid. Null = the read failed. */
-  orders: { order_id: string; order_number: string; amount: number; placed_at: string; claimed_at: string | null }[] | null;
+  orders: { order_id: string; order_number: string; amount: number; placed_at: string; claimed_at: string | null; /** The reference the customer typed, and when an admin last looked and did not find the payment. */ reference?: string | null; checked_at?: string | null }[] | null;
   /** UPI a rider recorded at the door (0041) that nobody has matched to the bank yet. Null = the read failed. */
   rider: { order_id: string; order_number: string; amount: number; recorded_at: string }[] | null;
 };

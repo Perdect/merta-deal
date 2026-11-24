@@ -7,6 +7,8 @@ import { AdminPageHeader, LiveList, Panel, MetricCard, ActionRow, DataTable, Cel
 import { dayLabel } from "@/components/admin/bar-chart";
 import { minutesLabel } from "@/components/admin/order-summary";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/order-status";
+import { getSlaSnapshot } from "@/lib/data/order-sla";
+import { STAGE_LABEL, minutesWords } from "@/lib/orders/attention";
 import { cn, formatINR, formatNumber, formatDateTime, minutesUntil, timeAgo } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -21,6 +23,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     loaded(getDispatchAlerts()), loaded(getStockAlerts()), getPeriod(rangeKey), getRecentOrders(8), getLiveCounts(),
   ]);
 
+  const sla = await getSlaSnapshot();
   const r = period.report; const p = period.previous;
   const vsYesterday = "vs. same time yesterday";
   const prevLabel = `vs. previous ${RANGE_OPTIONS.find((o) => o.value === rangeKey)?.label}`;
@@ -32,7 +35,20 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
 
   /* ---- Orders and payments ---- */
   const orderRows: AttentionRow[] = [];
-  if (!lateR.ok) orderRows.push(failed("late", "/admin/orders?status=active&late=1", Timer, "late orders"));
+  // With order timing live (0062) the database says which open orders are late, at which stage, which need a
+  // person's decision and which are simply old; without it the promised time is the only clock, as before.
+  if (sla.state === "on") {
+    const s = sla.snapshot; const lateList = s.orders.filter((o) => o.is_late); const review = s.orders.filter((o) => o.review_at); const old = s.orders.filter((o) => o.is_stale && !o.review_at);
+    if (review.length) orderRows.push({ key: "review", href: "/admin/orders?status=review", icon: CircleAlert, tone: "red", count: review.length,
+      title: `${review.length === 1 ? "Order needs" : "Orders need"} a decision`,
+      detail: first(review, 3, (o) => `${o.order_number} · ${ORDER_STATUS_META[o.status].short} · ${o.is_late ? `${minutesWords(o.late_minutes)} late` : `open ${minutesWords(o.age_minutes)}`}`) });
+    if (lateList.length) orderRows.push({ key: "late", href: "/admin/orders?status=delayed", icon: Timer, tone: "red", count: lateList.length,
+      title: `${lateList.length === 1 ? "Order is" : "Orders are"} running late`,
+      detail: first(lateList, 3, (o) => `${o.order_number} · ${STAGE_LABEL[o.stage].toLowerCase()} · ${minutesWords(o.late_minutes)} late`) });
+    if (old.length) orderRows.push({ key: "old", href: "/admin/orders?status=old", icon: Clock, tone: "amber", count: old.length,
+      title: `Old ${old.length === 1 ? "order" : "orders"} still open`,
+      detail: first(old, 3, (o) => `${o.order_number} · ${ORDER_STATUS_META[o.status].short} · open ${minutesWords(o.age_minutes)}`) });
+  } else if (!lateR.ok) orderRows.push(failed("late", "/admin/orders?status=active&late=1", Timer, "late orders"));
   else if (lateR.data.count) orderRows.push({ key: "late", href: "/admin/orders?status=active&late=1", icon: Timer, tone: "red", count: lateR.data.count,
     title: `${lateR.data.count === 1 ? "Order" : "Orders"} past the promised time`,
     detail: first(lateR.data.items, 3, (o) => `${o.order_number} · ${ORDER_STATUS_META[o.status].short} · ${minutesLabel(minutesUntil(o.promised_at) ?? 0)} late`, lateR.data.count) });
@@ -124,6 +140,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   // Lists are read a page at a time, so anything beyond the page is added from that read's own count.
   const flagged = new Set<string>([
     ...(lateR.ok ? lateR.data.items.map((o) => o.id) : []),
+    ...(sla.state === "on" ? sla.snapshot.orders.filter((o) => o.is_late || o.review_at || o.is_stale).map((o) => o.id) : []),
     ...waiting.map((o) => o.id),
     ...(exceptionsR.ok ? exceptionsR.data.map((o) => o.id) : []),
     ...(upi.orders ?? []).map((x) => x.order_id), ...(upi.rider ?? []).map((x) => x.order_id),

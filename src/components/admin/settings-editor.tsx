@@ -175,9 +175,11 @@ export function SettingsForm({ groups, aside }: { groups: SettingsGroup[]; aside
           {groups.map((g) => {
             const n = g.settings.filter((s) => api.dirtyKeys.includes(s.key)).length;
             return (
-              <FormSection key={g.id} title={n ? `${g.title} · ${n} unsaved` : g.title} description={g.description}>
-                <SettingRows settings={g.settings} api={api} />
-              </FormSection>
+              <div key={g.id} id={g.id.replace(/_/g, "-")} className="scroll-mt-20">
+                <FormSection title={n ? `${g.title} · ${n} unsaved` : g.title} description={g.description}>
+                  <SettingRows settings={g.settings} api={api} />
+                </FormSection>
+              </div>
             );
           })}
         </div>

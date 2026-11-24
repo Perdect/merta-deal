@@ -14,25 +14,19 @@ import { assignRiderAction, unassignRiderAction, redispatchAction, adminCancelOr
 import type { OrderTracking } from "@/types/app";
 import type { LiveRider } from "@/lib/data/admin";
 import { FulfilActions } from "./fulfil-actions";
+import { KeepOpenButton } from "./orders-sla/panel-parts";
+import { refundWords, stockAndRiderWords } from "./orders-sla/words";
 import { cn, formatINR, haversineKm, timeAgo } from "@/lib/utils";
 
 // A rider is only sent for a packed bag (0050): assigning earlier left orders stuck with nothing to collect.
 const ASSIGNABLE = ["ready_for_pickup"];
 const CANCELLABLE = ["placed", "confirmed", "preparing", "ready_for_pickup", "rider_assigned", "out_for_delivery"];
-/** What each `orders.exception` value means for the operator and where it is resolved. Words only; nothing here changes an action. */
-const EXCEPTION_NOTICE: Record<string, { tone: "warning" | "danger"; title: string; body: string }> = {
-  no_rider: { tone: "danger", title: "no rider found", body: "Dispatch found no free rider online within range. Assign a rider yourself or re-run dispatch below." },
-  unattended: { tone: "danger", title: "nobody has accepted this order", body: "It has waited past the alert window. Open the full order to accept it, or use the buttons below." },
-  delivery_failed: { tone: "danger", title: "delivery failed", body: "The rider could not complete the delivery. Call the customer, then send a rider again or cancel the order below. The rider's reason is under Rider assignments on the full order page." },
-  item_exception: { tone: "warning", title: "an item is unavailable", body: "The customer has been asked to approve the change. Open the full order to see their answer or resolve it for them." },
-};
-
 /** Admin controls for one order: packing, dispatch, cancellation and refunds. Subscribes to realtime so the page refreshes when a rider acts. */
-export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, compact }: { tracking: OrderTracking; riders: LiveRider[]; razorpayConfigured: boolean; /** Single row of buttons (quick-view footer). */ compact?: boolean }) {
+export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, compact, flagged, openAssign }: { tracking: OrderTracking; riders: LiveRider[]; razorpayConfigured: boolean; /** Single row of buttons (quick-view footer). */ compact?: boolean; /** The order carries a "needs a decision" flag (0062). */ flagged?: boolean; /** Open the rider picker straight away (the list's "Assign rider" button). */ openAssign?: boolean }) {
   const router = useRouter();
   const o = t.order;
   const [busy, setBusy] = React.useState<string | null>(null);
-  const [assignOpen, setAssignOpen] = React.useState(false);
+  const [assignOpen, setAssignOpen] = React.useState(Boolean(openAssign) && ASSIGNABLE.includes(t.order.status) && (!t.assignment || t.assignment.status === "offered"));
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [unassignOpen, setUnassignOpen] = React.useState(false);
   const [reason, setReason] = React.useState("");
@@ -58,16 +52,12 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
   const canCancel = CANCELLABLE.includes(o.status);
   const refundable = t.payment && t.payment.provider === "razorpay" && ["paid", "authorized", "partially_refunded"].includes(t.payment.status);
   const refundPending = t.payment?.refund_required;
-  // `orders.exception` (0036) is only meaningful while the order is still live.
-  const exception = o.exception && CANCELLABLE.includes(o.status) ? EXCEPTION_NOTICE[o.exception] ?? { tone: "warning" as const, title: o.exception.replace(/_/g, " "), body: "Open the full order to see what happened." } : null;
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs"><span className="font-semibold text-ink-3">{compact ? "Actions for this order" : "Admin actions"}</span><span className={cn("inline-flex items-center gap-1 font-semibold", connected ? "text-success" : "text-ink-4")}>{connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}{connected ? "Live updates" : "Refreshing every 20 s"}</span></div>
 
-      {/* Notices sit directly above the buttons that resolve them: the order's exception first, then dispatch and refund. */}
-      {exception ? <Alert tone={exception.tone} title={`Exception: ${exception.title}${o.exception_at ? ` · ${timeAgo(o.exception_at)}` : ""}`}>{exception.body}</Alert> : null}
-      {o.status === "ready_for_pickup" && !t.assignment && o.exception !== "no_rider" ? <Alert tone="warning" title="No rider on this order">Auto-dispatch found nobody within range. Assign a rider manually or re-run dispatch.</Alert> : null}
+      {/* What is wrong with the order is said once, at the top of the order facts; only the refund notice sits here, above the button that settles it. */}
       {refundPending ? <Alert tone="danger" title="Refund pending">{formatINR(Number(t.payment!.amount))} was paid online and the order is cancelled. Issue the refund below.</Alert> : null}
 
       <FulfilActions tracking={t} compact={compact} />
@@ -75,6 +65,7 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
         {canAssign ? <Button variant="primary" disabled={busy !== null} onClick={() => setAssignOpen(true)}><Bike className="h-4 w-4" /> Assign rider</Button> : null}
         {o.status === "ready_for_pickup" ? <Button variant="outline" loading={busy === "dispatch"} disabled={busy !== null} onClick={() => run("dispatch", async () => { const r = await redispatchAction(o.id); if (r.ok && !r.data.assignmentId) return { ok: false, error: "Still no eligible rider within the dispatch radius (online, active, free, not previously declined)." }; return r; }, "Dispatch offer sent to nearest rider")}><RefreshCw className="h-4 w-4" /> Re-run auto-dispatch</Button> : null}
         {t.assignment?.status === "accepted" && o.status === "rider_assigned" ? <Button variant="outline" disabled={busy !== null} onClick={() => setUnassignOpen(true)}><UserMinus className="h-4 w-4" /> Unassign rider</Button> : null}
+        {flagged && canCancel ? <KeepOpenButton orderId={o.id} orderNumber={o.order_number} compact={compact} /> : null}
         {canCancel ? <Button variant="outline" className="text-danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}><XCircle className="h-4 w-4" /> Cancel order</Button> : null}
         {refundable ? <Button variant={refundPending ? "danger" : "outline"} disabled={busy !== null} onClick={() => setRefundOpen(true)}><RotateCcw className="h-4 w-4" /> Issue refund</Button> : null}
         {refundPending ? <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => setManualOpen(true)}>Mark refunded manually</Button> : null}
@@ -100,7 +91,11 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
       </Modal>
 
       <Modal open={cancelOpen} onClose={() => (busy ? undefined : setCancelOpen(false))} title="Cancel this order" size="sm" footer={<div className="flex gap-2"><Button variant="outline" fullWidth disabled={busy !== null} onClick={() => setCancelOpen(false)}>Keep order</Button><Button variant="danger" fullWidth loading={busy === "cancel"} onClick={() => run("cancel", () => adminCancelOrderAction(o.id, reason), "Order cancelled").then((ok) => ok && setCancelOpen(false))}>Cancel order</Button></div>}>
-        <p className="mb-3 text-sm text-ink-2">Stock is restored, any live rider assignment is cancelled and online payments are flagged for refund.</p>
+        <ul className="mb-3 list-disc space-y-1.5 pl-5 text-sm text-ink-2">
+          <li>The customer is told the order is cancelled, with your reason.</li>
+          <li>{stockAndRiderWords(t.assignment)}</li>
+          <li>{refundWords(o)}</li>
+        </ul>
         <Textarea label="Reason (visible to the customer)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Items unavailable today" />
       </Modal>
 

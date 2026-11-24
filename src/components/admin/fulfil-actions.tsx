@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { fulfilOrderAction, type FulfilAction } from "@/lib/actions/admin";
 import type { OrderTracking } from "@/types/app";
+import { refundWords, stockAndRiderWords } from "./orders-sla/words";
 import { cn } from "@/lib/utils";
 
 const REJECT_REASONS = ["Items out of stock", "Too busy right now", "Cannot deliver to this address", "Customer unreachable"];
@@ -53,7 +54,7 @@ export function FulfilActions({ tracking: t, compact, className }: { tracking: O
       )}
       <Button size={size} variant="outline" className="text-danger" disabled={busy !== null} onClick={() => setRejectOpen(true)}><X className="h-4 w-4" /> Can&apos;t fulfil</Button>
 
-      <Modal open={rejectOpen} onClose={() => (busy ? undefined : setRejectOpen(false))} title="Can't fulfil this order?" description="The customer is told why, stock is restored and any online payment is refunded automatically." size="sm"
+      <Modal open={rejectOpen} onClose={() => (busy ? undefined : setRejectOpen(false))} title="Can't fulfil this order?" description={`The customer is told why. ${stockAndRiderWords(null)} ${refundWords(o)}`} size="sm"
         footer={<div className="flex gap-2"><Button variant="outline" className="flex-1" disabled={busy !== null} onClick={() => setRejectOpen(false)}>Keep order</Button><Button variant="danger" className="flex-1" loading={busy === "reject"} disabled={busy !== null} onClick={() => run("reject", note.trim() ? `${reason} — ${note.trim()}` : reason)}>Reject order</Button></div>}>
         <div className="space-y-2">
           {REJECT_REASONS.map((r) => (

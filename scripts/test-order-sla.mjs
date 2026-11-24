@@ -1,0 +1,457 @@
+// Order timing (0062): each stage's clock, due time and lateness from real timestamps; scheduled orders that
+// are not late before their slot; alerts that go out once and only once across repeated sweeps; the customer's
+// delay notice and payment reminder; orders flagged for a person's decision instead of being cancelled; the two
+// automatic cancellations (unpaid online orders, and cash orders nobody confirmed, which is OFF by default);
+// stock released exactly once; the audit trail; who may call what. Loads every migration + seed into PGlite.
+// Run from the project folder:
+//   node scripts/test-order-sla.mjs "$PWD"
+import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import fs from "node:fs";
+
+const root = process.argv[2];
+const db = await PGlite.create({ extensions: { pg_trgm } });
+const read = (p) => fs.readFileSync(`${root}/${p}`, "utf8");
+async function exec(label, sql) { try { await db.exec(sql); } catch (e) { console.error(`SETUP FAIL ${label}: ${e.message}`); process.exit(1); } }
+
+await exec("shim", read("supabase/local/00_supabase_shim.sql"));
+await exec("stubs", `
+  create or replace function extensions.unaccent(text) returns text language sql immutable as $$ select $1 $$;
+  create or replace function extensions.crypt(text, text) returns text language sql as $$ select md5($1) $$;
+  create or replace function extensions.gen_salt(text) returns text language sql as $$ select 'salt' $$;
+  create or replace function extensions.gen_random_bytes(int) returns bytea language sql as $$ select substring(decode(repeat(md5(random()::text), 8), 'hex') from 1 for $1) $$;`);
+await exec("auth", read("supabase/local/00b_auth_tables_fallback.sql"));
+const migrations = fs.readdirSync(`${root}/supabase/migrations`).filter((f) => f.endsWith(".sql")).sort();
+const clean = (sql) => sql.replace(/create extension if not exists "(pgcrypto|unaccent)"[^;]*;/g, "");
+for (const f of migrations) await exec(f, clean(read(`supabase/migrations/${f}`)));
+await exec("seed", read("supabase/seed.sql"));
+console.log(`loaded ${migrations.length} migrations + seed`);
+
+let pass = 0, fail = 0;
+const q = async (sql, params) => (await db.query(sql, params)).rows;
+const one = async (sql, params) => (await q(sql, params))[0];
+const ok = (name, cond, detail = "") => { if (cond) { pass++; console.log(`  ok   ${name}`); } else { fail++; console.log(`  FAIL ${name} ${detail}`); } };
+const as = async (uid) => db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid ?? ""]);
+const err = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.message; } };
+const fnv = async (sql, params) => (await one(`select ${sql} as r`, params)).r;
+const rls = async (uid, sql, params) => { await as(uid); await db.exec(`set role authenticated`); try { return { rows: (await db.query(sql, params)).rows, error: null }; } catch (e) { return { rows: [], error: e.message }; } finally { await db.exec(`reset role`); } };
+const ADMIN = "10000000-0000-4000-8000-000000000001";
+const CUST = "30000000-0000-4000-8000-000000000002", RIDER1 = "40000000-0000-4000-8000-000000000001";
+const setting = (key, value) => q(`update settings set value = $2::jsonb where key = $1`, [key, JSON.stringify(value)]);
+const near = (a, b, tol = 2) => Math.abs(Number(a) - Number(b)) <= tol;
+
+await setting("business_hours", { open: "00:00", close: "23:59" });
+await setting("business_open", true);
+await setting("order_alert_require_accept", false);
+await setting("auto_accept_orders", true);
+await setting("upi_pay_now_enabled", true);
+await setting("max_active_orders", 0);
+await setting("order_mobile_otp_required", false);
+await q(`update delivery_partners set is_online = false, current_lat = null, current_lng = null`);
+await q(`update delivery_assignments set status = 'cancelled' where status in ('offered','accepted','picked_up')`);
+await q(`update orders set status = 'cancelled' where status not in ('delivered','completed','cancelled','rejected')`);
+await q(`delete from notifications`);
+const addr = (await one(`select id from addresses where user_id = $1 order by is_default desc limit 1`, [CUST])).id;
+const inv = (await one(`select id from inventory where stock_qty > 60 and selling_price between 100 and 400 order by selling_price limit 1`)).id;
+// Plenty on the shelf: this run places dozens of orders and closes most of them without a release.
+await q(`update inventory set stock_qty = 1000 where id = $1`, [inv]);
+const admins = (await one(`select count(*)::int n from profiles where role in ('admin','super_admin') and is_active`)).n;
+
+async function placeOrder(method = "cod", type = "standard", start = null, end = null) {
+  await as(CUST); await q(`select public.clear_cart()`);
+  await q(`select public.add_to_cart($1::uuid, 2)`, [inv]);
+  return (await fnv(`public.place_order($1::uuid, $2::public.payment_method, $3::public.delivery_type, null, $4::timestamptz, $5::timestamptz)`, [addr, method, type, start, end])).order_id;
+}
+/** Moves an order's timestamps into the past, the way time would. `cols` are orders columns. */
+const age = (id, minutes, cols = ["created_at", "confirmed_at", "promised_at"]) => q(`update orders set ${cols.map((c) => `${c} = ${c} - make_interval(mins => ${Number(minutes)})`).join(", ")} where id = $1`, [id]);
+const ev = async (id) => one(`select * from public._order_sla_eval($1::uuid)`, [id]);
+const order = async (id) => one(`select status, payment_status, late_stage, late_since, delayed_at, review_reason, review_at, stock_state, cancel_reason, exception from orders where id = $1`, [id]);
+const sweep = async () => { await as(null); return fnv(`public.order_sla_sweep()`); };
+const housekeeping = async () => { await as(null); return fnv(`public.run_order_housekeeping()`); };
+const events = async (id, rule) => q(`select event_key, rule, stage, decision, facts, actor from order_sla_events where order_id = $1 ${rule ? "and rule = $2" : ""} order by id`, rule ? [id, rule] : [id]);
+const notifCount = async (type, id, uid) => (await one(`select count(*)::int n from notifications where type = $1 and data ->> 'order_id' = $2 ${uid ? "and user_id = $3" : ""}`, uid ? [type, id, uid] : [type, id])).n;
+const closeAll = async () => { await q(`update delivery_assignments set status = 'cancelled' where status in ('offered','accepted','picked_up')`); await q(`update orders set status = 'cancelled' where status not in ('delivered','completed','cancelled','rejected')`); };
+const stock = async () => one(`select stock_qty, reserved_qty from inventory where id = $1`, [inv]);
+
+console.log("Settings: safe defaults");
+const st = await q(`select key, value, is_public from settings where "group" = 'order_timing' order by key`);
+const sv = Object.fromEntries(st.map((s) => [s.key, s.value]));
+ok("fifteen order-timing settings exist and none is shown to customers", st.length === 15 && st.every((s) => s.is_public === false), String(st.length));
+ok("every stage has its own target in minutes", [sv.order_sla_payment_check_minutes, sv.order_sla_accept_minutes, sv.order_sla_packing_minutes, sv.order_sla_rider_wait_minutes, sv.order_sla_delivery_minutes].every((v) => typeof v === "number" && v > 0));
+ok("cancelling cash orders nobody confirmed is OFF by default", sv.order_auto_cancel_unaccepted === false);
+ok("the unpaid-order rule that already existed stays on", sv.order_auto_cancel_unpaid === true);
+ok("the new order columns exist and start empty", (await one(`select count(*)::int n from orders where late_stage is not null or late_since is not null or review_at is not null or delayed_at is not null`)).n === 0);
+
+console.log("Stage, clock and due time from real timestamps");
+const p1 = await placeOrder();
+let e = await ev(p1);
+const o1row = await one(`select confirmed_at, created_at, promised_at from orders where id = $1`, [p1]);
+ok("a confirmed cash order is in packing, waiting on the shop", e.stage === "packing" && e.action === "pack" && e.waiting_on === "shop" && e.status === "confirmed");
+ok("the packing clock starts when the order was confirmed", new Date(e.clock_start).getTime() === new Date(o1row.confirmed_at).getTime());
+ok("due = start + the packing target from settings", e.target_minutes === 15 && near((new Date(e.due_at) - new Date(e.clock_start)) / 60000, 15, 0.01));
+ok("a fresh order is not late and not old", e.is_late === false && e.stage_late_minutes === 0 && e.promise_late_minutes === 0 && e.is_stale === false && e.overdue_since === null);
+await setting("order_sla_packing_minutes", 22);
+ok("changing the setting changes the target at once (nothing hard-coded)", (await ev(p1)).target_minutes === 22);
+await setting("order_sla_packing_minutes", 0);
+e = await ev(p1);
+ok("a target of 0 switches the stage clock off", e.due_at === null && e.is_late === false);
+await setting("order_sla_packing_minutes", 15);
+await age(p1, 20, ["created_at", "confirmed_at"]);
+e = await ev(p1);
+ok("20 minutes into a 15 minute target the order is 5 minutes late", e.is_late === true && near(e.stage_late_minutes, 5, 1) && near(e.overdue_minutes, 5, 1), JSON.stringify([e.stage_late_minutes, e.overdue_minutes]));
+ok("it became overdue at the stage's due time (the promise has not passed yet)", new Date(e.overdue_since).getTime() === new Date(e.due_at).getTime() && e.promise_late_minutes === 0);
+await q(`update orders set promised_at = now() - interval '12 minutes' where id = $1`, [p1]);
+e = await ev(p1);
+ok("when the promised time passed first, that is when it became overdue", near(e.promise_late_minutes, 12, 1) && new Date(e.overdue_since).getTime() === new Date(e.promised_at).getTime());
+await q(`update orders set promised_at = now() + interval '30 minutes' where id = $1`, [p1]);
+
+await setting("order_alert_require_accept", true);
+e = await ev(p1);
+ok("while acceptance is required, a confirmed order nobody accepted is in the acceptance stage", e.stage === "acceptance" && e.action === "accept" && e.target_minutes === 5);
+await as(ADMIN); await q(`select public.admin_accept_order($1::uuid)`, [p1]);
+e = await ev(p1);
+const acc = (await one(`select accepted_at from orders where id = $1`, [p1])).accepted_at;
+ok("after acceptance the packing clock runs from the acceptance", e.stage === "packing" && new Date(e.clock_start).getTime() === new Date(acc).getTime() && e.is_late === false);
+await setting("order_alert_require_accept", false);
+ok("with acceptance not required, a late 'Got it' does not restart the packing clock", new Date((await ev(p1)).clock_start).getTime() === new Date((await one(`select confirmed_at from orders where id = $1`, [p1])).confirmed_at).getTime());
+
+const item = (await one(`select id, quantity from order_items where order_id = $1 limit 1`, [p1]));
+await q(`insert into order_exceptions (order_id, order_item_id, kind, requested_qty, available_qty, expires_at) values ($1, $2, 'short', $3, 1, now() + interval '20 minutes')`, [p1, item.id, item.quantity]);
+e = await ev(p1);
+ok("an unavailable item waiting for the customer changes who the order waits on, not the clock", e.stage === "packing" && e.action === "customer_reply" && e.waiting_on === "customer" && e.is_late === true);
+await q(`update order_exceptions set status = 'withdrawn', resolved_at = now() where order_id = $1`, [p1]);
+
+await as(ADMIN); await q(`select public.fulfil_order($1::uuid, 'ready')`, [p1]);
+e = await ev(p1);
+const ready = (await one(`select ready_at from orders where id = $1`, [p1])).ready_at;
+ok("a packed order waits for a rider, timed from Packed", e.stage === "rider" && e.action === "find_rider" && new Date(e.clock_start).getTime() === new Date(ready).getTime() && e.target_minutes === 10 && e.is_late === false);
+await as(RIDER1); await q(`select public.rider_set_online(true, 26.648, 74.0325)`);
+const offer = (await fnv(`public.rider_assignments(array['offered'])`)).find((a) => a.order.id === p1);
+ok("(setup) the online rider is offered the packed order", Boolean(offer));
+await q(`select public.rider_respond_assignment($1::uuid, true)`, [offer.id]);
+e = await ev(p1);
+const responded = (await one(`select responded_at from delivery_assignments where id = $1`, [offer.id])).responded_at;
+ok("once a rider accepts, the delivery clock runs from that acceptance and waits on the rider", e.stage === "delivery" && e.action === "chase_pickup" && e.waiting_on === "rider" && new Date(e.clock_start).getTime() === new Date(responded).getTime() && e.target_minutes === 25 && e.rider_user_id === RIDER1);
+await q(`select public.rider_pickup($1::uuid)`, [offer.id]);
+e = await ev(p1);
+ok("after pickup the same delivery clock continues, now on the road", e.stage === "delivery" && e.action === "chase_delivery" && new Date(e.clock_start).getTime() === new Date(responded).getTime());
+await q(`update delivery_assignments set status = 'delivered' where id = $1`, [offer.id]);
+await q(`update orders set status = 'delivered', delivered_at = now() where id = $1`, [p1]);
+ok("a delivered order is not timed any more", (await ev(p1)) === undefined);
+await as(RIDER1); await q(`select public.rider_set_online(false)`);
+
+await setting("auto_accept_orders", false);
+const p2 = await placeOrder();
+e = await ev(p2);
+ok("without automatic confirmation a cash order waits to be accepted, timed from placement", e.status === "placed" && e.stage === "acceptance" && e.action === "accept" && new Date(e.clock_start).getTime() === new Date(e.created_at).getTime());
+await setting("auto_accept_orders", true);
+await closeAll();
+
+const u1 = await placeOrder("upi");
+e = await ev(u1);
+ok("an unpaid UPI order is in the payment stage, waiting on the customer, for the payment window", e.status === "placed" && e.stage === "payment" && e.action === "await_payment" && e.waiting_on === "customer" && e.target_minutes === 30 && e.upi_waiting === true && e.paid === false);
+await as(CUST); await q(`select public.customer_upi_claim($1::uuid, 'TESTREF1234')`, [u1]);
+e = await ev(u1);
+ok("once the customer says they paid, the shop has the payment-check target, timed from the claim", e.action === "confirm_payment" && e.waiting_on === "shop" && e.target_minutes === 10 && e.upi_claimed_at !== null && new Date(e.clock_start).getTime() === new Date(e.upi_claimed_at).getTime());
+await closeAll();
+
+console.log("Scheduled orders are not late before their slot");
+const s1 = await placeOrder("cod", "scheduled", new Date(Date.now() + 2 * 3600e3).toISOString(), new Date(Date.now() + 4 * 3600e3).toISOString());
+await age(s1, 300, ["created_at", "confirmed_at"]);
+e = await ev(s1);
+ok("placed five hours ago for a slot two hours away: on hold, not late, not old", e.on_hold === true && e.is_late === false && e.is_stale === false && e.stage_late_minutes === 0);
+ok("its clock starts at the slot, not at placement", new Date(e.clock_start).getTime() === new Date((await one(`select scheduled_slot_start s from orders where id = $1`, [s1])).s).getTime());
+let sw = await sweep();
+ok("the sweep leaves a scheduled order alone before its slot", (await order(s1)).late_stage === null && (await events(s1)).length === 0);
+await q(`update orders set scheduled_slot_start = now() - interval '40 minutes', scheduled_slot_end = now() + interval '80 minutes', promised_at = now() + interval '80 minutes' where id = $1`, [s1]);
+e = await ev(s1);
+ok("40 minutes into the slot it is late in packing by 25, measured from the slot start", e.on_hold === false && e.is_late === true && near(e.stage_late_minutes, 25, 1) && e.is_stale === false);
+await q(`update orders set channel = 'wholesale' where id = $1`, [s1]);
+ok("a wholesale order is timed the same way (it is a scheduled order)", (await ev(s1)).channel === "wholesale" && (await ev(s1)).is_late === true);
+await closeAll(); await q(`delete from notifications`);
+
+console.log("Escalation: once, and only once");
+const l1 = await placeOrder();
+await age(l1, 25, ["created_at", "confirmed_at"]);
+sw = await sweep();
+let o = await order(l1);
+ok("the sweep marks the late order on its row", o.late_stage === "packing" && o.late_since !== null && sw.late === 1 && sw.checked === 1, JSON.stringify(sw));
+ok("every active admin is told once", (await notifCount("order_late", l1)) === admins && admins > 0, `${await notifCount("order_late", l1)} vs ${admins}`);
+let evs = await events(l1, "late");
+ok("one audit row records the decision and the facts it was based on", evs.length === 1 && evs[0].decision === "notified_admins" && evs[0].actor === "system" && evs[0].facts.stage === "packing" && evs[0].facts.target_minutes === 15 && evs[0].facts.payment_method === "cod" && evs[0].facts.accepted === false);
+const sinceBefore = o.late_since;
+for (let i = 0; i < 3; i++) sw = await sweep();
+ok("three more sweeps send nothing more and add no audit rows", (await notifCount("order_late", l1)) === admins && (await events(l1, "late")).length === 1 && sw.admin_alerts === 0);
+ok("the marker is not rewritten when nothing changed", new Date((await order(l1)).late_since).getTime() === new Date(sinceBefore).getTime());
+ok("the customer is not told about an internal packing target", (await notifCount("order_delayed", l1)) === 0 && (await order(l1)).delayed_at === null);
+await as(ADMIN); await q(`select public.fulfil_order($1::uuid, 'ready')`, [l1]);
+o = await order(l1);
+ok("moving the order on clears the late marker at once", o.status === "ready_for_pickup" && o.late_stage === null && o.late_since === null);
+await q(`update orders set ready_at = now() - interval '14 minutes' where id = $1`, [l1]);
+await sweep(); await sweep();
+ok("a second stage crossing is a new event: one more alert, not two", (await notifCount("order_late", l1)) === admins * 2 && (await events(l1, "late")).length === 2 && (await order(l1)).late_stage === "rider");
+const titles = (await q(`select distinct title from notifications where type = 'order_late' and data ->> 'order_id' = $1`, [l1])).map((r) => r.title);
+ok("each alert says what is wrong in words", titles.some((t) => /late in packing/.test(t)) && titles.some((t) => /packed with no rider/.test(t)), titles.join(" | "));
+ok("alerts carry the admin order link", (await one(`select data ->> 'url' as url from notifications where type = 'order_late' and data ->> 'order_id' = $1 limit 1`, [l1])).url === `/admin/orders/${l1}`);
+
+await as(RIDER1); await q(`select public.rider_set_online(true, 26.648, 74.0325)`);
+const off2 = (await fnv(`public.rider_assignments(array['offered'])`)).find((a) => a.order.id === l1);
+await q(`select public.rider_respond_assignment($1::uuid, true)`, [off2.id]);
+await q(`update delivery_assignments set responded_at = now() - interval '31 minutes' where id = $1`, [off2.id]);
+await sweep(); await sweep();
+ok("the rider holding a late delivery is told once", (await notifCount("delivery_late", l1, RIDER1)) === 1);
+ok("admins get the delivery alert once too", (await q(`select 1 from notifications where type = 'order_late' and data ->> 'order_id' = $1 and data ->> 'action' = 'chase_pickup'`, [l1])).length === admins);
+await setting("order_sla_alert_rider", false);
+await as(RIDER1); await q(`select public.rider_pickup($1::uuid)`, [off2.id]);
+await sweep();
+ok("the same clock after pickup is the same event: nobody is told again", (await notifCount("delivery_late", l1, RIDER1)) === 1 && (await events(l1, "late")).length === 3);
+await setting("order_sla_alert_rider", true);
+await q(`update delivery_assignments set status = 'delivered' where id = $1`, [off2.id]);
+await q(`update orders set status = 'delivered', delivered_at = now() where id = $1`, [l1]);
+await as(RIDER1); await q(`select public.rider_set_online(false)`);
+ok("a delivered order keeps no late or review marker", (await order(l1)).late_stage === null && (await order(l1)).review_at === null);
+
+await setting("order_sla_alert_admins", false);
+const l2 = await placeOrder();
+await age(l2, 25, ["created_at", "confirmed_at"]);
+await sweep();
+ok("with admin alerts off the order is still marked and recorded, nobody is notified", (await order(l2)).late_stage === "packing" && (await notifCount("order_late", l2)) === 0 && (await events(l2, "late"))[0]?.decision === "recorded");
+await setting("order_sla_alert_admins", true);
+await sweep();
+ok("switching alerts back on does not send the old event late", (await notifCount("order_late", l2)) === 0);
+await closeAll(); await q(`delete from notifications`);
+
+await setting("order_alert_require_accept", true);
+const l3 = await placeOrder();
+await age(l3, 8, ["created_at", "confirmed_at"]);
+await sweep();
+ok("an unaccepted order already covered by the existing 'still waiting' escalation is not announced twice", (await notifCount("order_late", l3)) === 0 && (await events(l3, "late"))[0]?.decision === "recorded_covered_by_existing_alert" && (await order(l3)).late_stage === "acceptance");
+await setting("order_alert_require_accept", false);
+await closeAll(); await q(`delete from notifications`);
+
+console.log("Customer communication");
+const c1 = await placeOrder();
+await age(c1, 50, ["created_at", "confirmed_at"]); await q(`update orders set promised_at = now() - interval '20 minutes' where id = $1`, [c1]);
+e = await ev(c1);
+ok("(setup) the order is past its promised time by more than the grace", e.promise_late_minutes >= 10);
+await sweep(); await sweep(); await sweep();
+ok("the customer gets one 'running late' message", (await notifCount("order_delayed", c1, CUST)) === 1);
+const delayBody = (await one(`select body from notifications where type = 'order_delayed' and data ->> 'order_id' = $1`, [c1])).body;
+ok("the message promises no new time", !/\d+\s*(min|minute|hour|hr)|by \d|at \d/i.test(delayBody), delayBody);
+ok("the order row carries the delay for the tracking page", (await order(c1)).delayed_at !== null);
+await as(CUST);
+const trk = await fnv(`public.order_tracking($1::uuid)`, [c1]);
+ok("the customer's own tracking read includes it", trk.order.delayed_at !== null && trk.viewer === "customer");
+ok("the audit row says the customer was told", (await events(c1, "customer_delay"))[0]?.decision === "notified_customer");
+await setting("order_sla_customer_delay_minutes", 0);
+const c2 = await placeOrder();
+await age(c2, 50, ["created_at", "confirmed_at"]); await q(`update orders set promised_at = now() - interval '20 minutes' where id = $1`, [c2]);
+await sweep();
+ok("a grace of 0 means the customer is never messaged", (await notifCount("order_delayed", c2)) === 0 && (await order(c2)).delayed_at === null);
+await setting("order_sla_customer_delay_minutes", 10);
+const c3 = await placeOrder();
+await age(c3, 600, ["created_at", "confirmed_at", "promised_at"]);
+await sweep();
+ok("an order that is already old is not sent a 'running late' message; it is recorded and flagged instead", (await notifCount("order_delayed", c3)) === 0 && (await events(c3, "customer_delay"))[0]?.decision === "recorded_too_old_to_message" && (await order(c3)).delayed_at !== null && (await order(c3)).review_at !== null);
+await closeAll(); await q(`delete from notifications`);
+
+const u2 = await placeOrder("upi");
+await age(u2, 12, ["created_at"]);
+await sweep(); await sweep();
+ok("an unpaid UPI order gets one payment reminder", (await notifCount("payment_reminder", u2, CUST)) === 1);
+const remind = (await one(`select body from notifications where type = 'payment_reminder' and data ->> 'order_id' = $1`, [u2])).body;
+ok("the reminder states the real cancellation window from settings", /30 minutes/.test(remind) && /cash on delivery/.test(remind), remind);
+ok("an unpaid order inside its window is not late", (await order(u2)).late_stage === null);
+await as(CUST); await q(`select public.customer_upi_claim($1::uuid, 'TESTREF5678')`, [u2]);
+await q(`update payments set raw_response = raw_response || jsonb_build_object('claimed_at', now() - interval '15 minutes') where order_id = $1`, [u2]);
+await setting("order_alert_escalate_minutes", 0);
+await sweep(); await sweep();
+ok("a claimed UPI payment nobody checked in time alerts admins once", (await q(`select 1 from notifications where type = 'order_late' and data ->> 'order_id' = $1 and data ->> 'action' = 'confirm_payment'`, [u2])).length === admins);
+await setting("order_alert_escalate_minutes", 10);
+await closeAll(); await q(`delete from notifications`);
+
+console.log("Needs a decision: flagged, never cancelled");
+const r1 = await placeOrder();
+await age(r1, 100, ["created_at", "confirmed_at", "promised_at"]);
+sw = await sweep();
+o = await order(r1);
+ok("a confirmed cash order late for over an hour is flagged for review, not cancelled", o.status === "confirmed" && o.review_reason === "confirmed" && o.review_at !== null && sw.flagged_review === 1 && sw.auto_cancelled === 0);
+ok("admins get one 'needs a decision' alert and no separate late alert in the same pass", (await notifCount("order_review", r1)) === admins && (await notifCount("order_late", r1)) === 0 && (await events(r1, "late"))[0]?.decision === "recorded_with_review_alert");
+const rev = (await events(r1, "review"))[0];
+ok("the audit row says why it may not be cancelled automatically", rev && rev.decision === "flagged_review" && rev.facts.reason === "confirmed" && /not allowed/.test(rev.facts.auto_cancel));
+await sweep(); await sweep();
+ok("repeated sweeps do not flag or alert again", (await notifCount("order_review", r1)) === admins && (await events(r1, "review")).length === 1);
+await as(CUST);
+ok("a customer cannot clear a review flag", /FORBIDDEN/.test((await err(`select public.admin_resolve_order_review($1::uuid, 'x')`, [r1])) ?? ""));
+await as(ADMIN);
+const res1 = await fnv(`public.admin_resolve_order_review($1::uuid, 'Customer asked us to hold it')`, [r1]);
+o = await order(r1);
+ok("an admin can decide to keep it open: the flag clears and the decision is recorded under their name", res1.ok === true && res1.already === false && o.review_at === null && o.review_reason === null);
+const cleared = (await events(r1, "review_cleared"))[0];
+ok("that record names the admin and keeps the note", cleared && cleared.actor === "admin" && cleared.decision === "kept_open" && cleared.facts.note === "Customer asked us to hold it" && cleared.facts.reason === "confirmed");
+ok("clearing again is a no-op", (await fnv(`public.admin_resolve_order_review($1::uuid, null)`, [r1])).already === true);
+await sweep();
+ok("the sweep does not re-flag the same crossing", (await order(r1)).review_at === null);
+await age(r1, 120, ["created_at", "confirmed_at", "promised_at"]);
+await sweep(); await sweep();
+o = await order(r1);
+ok("when it later becomes old it is flagged once more, as old", o.review_at !== null && (await events(r1, "stale")).length === 1 && (await notifCount("order_review", r1)) === admins * 2);
+ok("it is still open: nothing cancelled it", o.status === "confirmed" && o.stock_state === "reserved");
+
+const r2 = await placeOrder();
+await q(`update orders set payment_method = 'razorpay', payment_status = 'paid' where id = $1`, [r2]);
+await q(`update payments set provider = 'razorpay', method = 'razorpay', status = 'paid' where order_id = $1`, [r2]);
+await age(r2, 100, ["created_at", "confirmed_at", "promised_at"]);
+await sweep();
+o = await order(r2);
+ok("a paid order is flagged with the reason 'paid' and its payment is untouched", o.review_reason === "paid" && o.status === "confirmed" && o.payment_status === "paid" && (await one(`select refund_required, status from payments where order_id = $1`, [r2])).refund_required === false);
+const r3 = await placeOrder();
+await as(ADMIN); await q(`select public.fulfil_order($1::uuid, 'ready')`, [r3]);
+await q(`update orders set ready_at = now() - interval '90 minutes', created_at = created_at - interval '100 minutes' where id = $1`, [r3]);
+await sweep();
+ok("a packed order with no rider is flagged 'packed'", (await order(r3)).review_reason === "packed" && (await order(r3)).status === "ready_for_pickup");
+await closeAll(); await q(`delete from notifications`);
+
+console.log("Automatic cancellation: off by default");
+await setting("auto_accept_orders", false);
+const a1 = await placeOrder();
+await age(a1, 300, ["created_at", "promised_at"]);
+const stockHeld = await stock();
+sw = await sweep();
+o = await order(a1);
+ok("with the rule off, a cash order nobody confirmed for five hours is NOT cancelled", o.status === "placed" && sw.auto_cancelled === 0 && o.stock_state === "reserved");
+ok("it is flagged for a decision instead", o.review_reason === "not_accepted" && (await events(a1, "auto_cancel")).length === 0);
+ok("its stock is still held", (await stock()).reserved_qty === stockHeld.reserved_qty);
+
+console.log("Automatic cancellation: on, only the safe case");
+await setting("order_auto_cancel_unaccepted", true);
+const before = await stock();
+sw = await sweep();
+o = await order(a1);
+ok("switched on, the unconfirmed cash order past 120 minutes is cancelled", o.status === "cancelled" && sw.auto_cancelled === 1, JSON.stringify(sw));
+const after = await stock();
+ok("its stock goes back to the shelf", after.reserved_qty === before.reserved_qty - 2 && after.stock_qty === before.stock_qty + 2 && o.stock_state === "released", JSON.stringify([before, after]));
+const ac = (await events(a1, "auto_cancel"))[0];
+ok("the audit row names the rule, the wait, the limit and that nothing was refunded", ac && ac.event_key === "auto_cancel:unaccepted" && ac.decision === "cancelled" && ac.actor === "system" && ac.facts.rule === "order_auto_cancel_unaccepted" && ac.facts.limit_minutes === 120 && ac.facts.waited_minutes >= 300 && /nothing was collected/.test(ac.facts.refund) && ac.facts.payment_method === "cod" && ac.facts.accepted === false && ac.facts.has_rider === false);
+ok("the customer is told it was cancelled and that nothing was charged", (await q(`select body from notifications where user_id = $1 and type = 'order_status' and data ->> 'order_id' = $2 and data ->> 'status' = 'cancelled'`, [CUST, a1])).some((n) => /cancelled automatically/.test(n.body) && /Nothing was charged/.test(n.body)));
+ok("admins are told as well", (await notifCount("order_cancelled", a1)) === admins);
+ok("the cancellation is in the order's own history", (await q(`select note from order_status_history where order_id = $1 and status = 'cancelled'`, [a1])).length === 1);
+sw = await sweep(); await sweep();
+const again = await stock();
+ok("retrying the sweep changes nothing: stock released exactly once, one audit row, no second message", sw.auto_cancelled === 0 && again.reserved_qty === after.reserved_qty && again.stock_qty === after.stock_qty && (await events(a1, "auto_cancel")).length === 1 && (await notifCount("order_cancelled", a1)) === admins);
+ok("the release is one passbook entry per line, not two", (await one(`select count(*)::int n from inventory_passbook where inventory_id = $1 and note like '%' || (select order_number from orders where id = $2) || ' cancelled%'`, [inv, a1])).n === 1);
+
+const a2 = await placeOrder();
+await age(a2, 100, ["created_at", "promised_at"]);
+await sweep();
+o = await order(a2);
+ok("before its 120 minutes the order is left alone: late, alerted, not cancelled and not flagged", o.status === "placed" && o.late_stage === "acceptance" && o.review_at === null && (await notifCount("order_late", a2)) === admins);
+
+const a3 = await placeOrder();
+await q(`update orders set payment_method = 'razorpay', payment_status = 'paid' where id = $1`, [a3]);
+await q(`update payments set provider = 'razorpay', method = 'razorpay', status = 'paid' where order_id = $1`, [a3]);
+await age(a3, 300, ["created_at", "promised_at"]);
+const a4 = await placeOrder();
+await as(ADMIN); await q(`select public.admin_accept_order($1::uuid)`, [a4]);
+await age(a4, 300, ["created_at", "confirmed_at", "promised_at"]);
+const a5 = await placeOrder();
+await q(`update orders set channel = 'wholesale' where id = $1`, [a5]);
+await age(a5, 300, ["created_at", "promised_at"]);
+const a6 = await placeOrder("cod", "scheduled", new Date(Date.now() + 3600e3).toISOString(), new Date(Date.now() + 3 * 3600e3).toISOString());
+await age(a6, 300, ["created_at"]);
+const a7 = await placeOrder("upi");
+await as(CUST); await q(`select public.customer_upi_claim($1::uuid, 'TESTREF9012')`, [a7]);
+await q(`update payments set raw_response = raw_response || jsonb_build_object('claimed_at', now() - interval '200 minutes') where order_id = $1`, [a7]);
+await age(a7, 300, ["created_at", "promised_at"]);
+sw = await housekeeping();
+ok("a paid order still waiting is flagged 'paid', never cancelled", (await order(a3)).status === "placed" && (await order(a3)).review_reason === "paid" && (await order(a3)).payment_status === "paid");
+ok("an accepted order in packing is flagged, never cancelled", (await order(a4)).status === "confirmed" && (await order(a4)).review_reason === "confirmed");
+ok("a wholesale order is flagged 'wholesale', never cancelled", (await order(a5)).status === "placed" && (await order(a5)).review_reason === "wholesale");
+ok("a scheduled order before its slot is neither cancelled nor flagged", (await order(a6)).status === "placed" && (await order(a6)).review_at === null && (await order(a6)).late_stage === null);
+ok("a UPI order the customer says they paid is never cancelled; it is flagged for the bank check", (await order(a7)).status === "placed" && (await order(a7)).review_reason === "payment_claimed");
+ok("the whole housekeeping run cancelled nothing here", sw.order_timing.auto_cancelled === 0 && sw.unpaid_cancelled === 0, JSON.stringify(sw.order_timing));
+await setting("order_auto_cancel_unaccepted", false);
+await closeAll(); await q(`delete from notifications`);
+await setting("auto_accept_orders", true);
+
+console.log("The unpaid-order rule that already existed");
+const n1 = await placeOrder("upi");
+await age(n1, 35, ["created_at", "promised_at"]);
+const heldUnpaid = await stock();
+sw = await housekeeping();
+o = await order(n1);
+ok("an unpaid, unclaimed UPI order past the payment window is cancelled as before", o.status === "cancelled" && sw.unpaid_cancelled === 1 && o.cancel_reason === "Payment not completed");
+ok("now with an audit row saying nothing was refunded because nothing was paid", (await events(n1, "auto_cancel"))[0]?.event_key === "auto_cancel:unpaid" && /no payment was received/.test((await events(n1, "auto_cancel"))[0].facts.refund));
+ok("its stock is released once", (await stock()).reserved_qty === heldUnpaid.reserved_qty - 2 && o.stock_state === "released");
+sw = await housekeeping();
+ok("a second housekeeping run does nothing more", sw.unpaid_cancelled === 0 && (await events(n1, "auto_cancel")).length === 1 && (await stock()).reserved_qty === heldUnpaid.reserved_qty - 2);
+await setting("order_auto_cancel_unpaid", false);
+const n2 = await placeOrder("upi");
+await age(n2, 35, ["created_at", "promised_at"]);
+sw = await housekeeping();
+ok("with that rule switched off the unpaid order waits and is marked late in the payment stage", (await order(n2)).status === "placed" && sw.unpaid_cancelled === 0 && (await order(n2)).late_stage === "payment");
+ok("admins hear about it once, through the 'still waiting' escalation that already covers UPI orders, not twice", (await notifCount("order_unattended", n2)) === admins && (await notifCount("order_late", n2)) === 0 && (await events(n2, "late"))[0]?.decision === "recorded_covered_by_existing_alert");
+await setting("order_alert_escalate_minutes", 0);
+const n3 = await placeOrder("upi");
+await age(n3, 35, ["created_at", "promised_at"]);
+await housekeeping(); await housekeeping();
+ok("with that older escalation off, the timing sweep tells admins itself, once", (await q(`select 1 from notifications where type = 'order_late' and data ->> 'order_id' = $1 and data ->> 'action' = 'await_payment'`, [n3])).length === admins);
+await setting("order_alert_escalate_minutes", 10);
+await age(n2, 70, ["created_at", "promised_at"]);
+await housekeeping();
+ok("and later flagged as 'unpaid' for a decision", (await order(n2)).review_reason === "unpaid" && (await order(n2)).status === "placed");
+await setting("order_auto_cancel_unpaid", true);
+await closeAll(); await q(`delete from notifications`);
+
+console.log("Who may call what, and what the admin reads");
+await as(CUST);
+ok("a customer cannot run the sweep", /FORBIDDEN/.test((await err(`select public.order_sla_sweep()`)) ?? ""));
+ok("a customer cannot run housekeeping", /FORBIDDEN/.test((await err(`select public.run_order_housekeeping()`)) ?? ""));
+ok("a customer cannot read the admin timing list", /FORBIDDEN/.test((await err(`select public.admin_order_sla()`)) ?? ""));
+await as(RIDER1);
+ok("a rider cannot read the admin timing list", /FORBIDDEN/.test((await err(`select public.admin_order_sla()`)) ?? ""));
+const direct = await rls(CUST, `select * from public._order_sla_eval()`);
+ok("the evaluation itself is not callable by a signed-in customer", /permission denied/.test(direct.error ?? ""), direct.error ?? "no error");
+const custRead = await rls(CUST, `select count(*)::int n from order_sla_events`);
+const adminRead = await rls(ADMIN, `select count(*)::int n from order_sla_events`);
+ok("only admins can read the audit trail", custRead.rows[0]?.n === 0 && adminRead.rows[0]?.n > 0, JSON.stringify([custRead, adminRead]));
+const adminWrite = await rls(ADMIN, `insert into order_sla_events (order_id, order_number, event_key, rule, decision) select id, order_number, 'forged', 'late', 'x' from orders limit 1`);
+ok("not even an admin can write to it directly", /permission denied|row-level security/.test(adminWrite.error ?? ""), adminWrite.error ?? "no error");
+const anyEvent = (await one(`select id from order_sla_events limit 1`)).id;
+ok("audit rows cannot be edited", /SLA_EVENT_IMMUTABLE/.test((await err(`update order_sla_events set decision = 'changed' where id = $1`, [anyEvent])) ?? ""));
+ok("audit rows cannot be deleted", /SLA_EVENT_IMMUTABLE/.test((await err(`delete from order_sla_events where id = $1`, [anyEvent])) ?? ""));
+
+const v1 = await placeOrder();
+await age(v1, 25, ["created_at", "confirmed_at"]);
+const v2 = await placeOrder();
+await sweep();
+await as(ADMIN);
+let view = await fnv(`public.admin_order_sla()`);
+ok("the admin read lists every open order with its stage, due time and lateness", view.orders.length === 2 && view.counts.open === 2 && view.counts.late === 1 && view.counts.by_stage.packing === 1);
+const lateRow = view.orders.find((x) => x.id === v1), fineRow = view.orders.find((x) => x.id === v2);
+ok("the late one says which stage, since when and what to do", lateRow.is_late === true && lateRow.stage === "packing" && lateRow.action === "pack" && lateRow.late_since !== null && lateRow.late_minutes >= 9 && lateRow.target_minutes === 15);
+ok("the on-time one is listed as on time", fineRow.is_late === false && fineRow.late_minutes === 0);
+ok("it reports the targets and the cancellation policy as they are set", view.targets.packing === 15 && view.targets.review_after === 60 && view.policy.cancel_unaccepted === false && view.policy.cancel_unpaid === true);
+ok("it reports when the sweep last ran", view.last_run_at !== null && view.last_result.enabled === true && view.enabled === true);
+view = await fnv(`public.admin_order_sla($1::uuid[])`, [[v2]]);
+ok("a page of ids narrows the rows but not the counts", view.orders.length === 1 && view.orders[0].id === v2 && view.counts.open === 2 && view.counts.late === 1);
+
+console.log("Switching it off, and failing safely");
+await setting("order_sla_enabled", false);
+sw = await sweep();
+ok("switched off, the sweep clears the markers and sends nothing", sw.enabled === false && (await order(v1)).late_stage === null && (await ev(v1)).is_late === false);
+await setting("order_sla_enabled", true);
+await sweep();
+ok("switched back on, the order is marked again without a second alert", (await order(v1)).late_stage === "packing" && (await notifCount("order_late", v1)) === admins);
+
+await db.exec(`create or replace function public.order_sla_sweep() returns jsonb language plpgsql as $$ begin raise exception 'boom'; end $$;`);
+const hk = await housekeeping();
+ok("if the timing sweep fails, the rest of housekeeping still runs and reports the error", hk.order_timing.error === "boom" && typeof hk.expired_offers === "number" && typeof hk.orders_offered === "number");
+ok("the failure is stored where the admin screen can show it", (await one(`select last_error from order_sla_state`)).last_error === "boom");
+try { await db.exec(clean(read("supabase/migrations/0062_order_sla.sql"))); ok("the migration can be applied a second time without error", true); } catch (x) { ok("the migration can be applied a second time without error", false, x.message); }
+const hk2 = await housekeeping();
+ok("after re-applying it the sweep runs again and earlier events are still there", hk2.order_timing.enabled === true && (await events(v1, "late")).length === 1 && (await notifCount("order_late", v1)) === admins);
+ok("re-applying kept the owner's settings", (await one(`select value from settings where key = 'order_sla_packing_minutes'`)).value === 15 && (await one(`select count(*)::int n from settings where "group" = 'order_timing'`)).n === 15);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -4,6 +4,7 @@ import { getSettings } from "@/lib/data/admin";
 import { integrationStatus } from "@/lib/env";
 import { SettingsForm, type SettingsGroup } from "@/components/admin/settings-editor";
 import { AdminPageHeader, Panel, ErrorBlock, StatusPill } from "@/components/admin/kit";
+import { TimingPolicyPanel } from "@/components/admin/orders-sla/timing-policy";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -14,21 +15,31 @@ const GROUP_META: Record<string, { title: string; description: string; order: nu
   payments: { title: "Payments", description: "Turn cash on delivery and online payments on or off (online also needs Razorpay keys).", order: 4 },
   delivery: { title: "Delivery", description: "Fallback fees, ETAs, scheduled slots, dispatch and rider pay. Zones can override these per area.", order: 5 },
   orders: { title: "Orders", description: "Automatic confirmation, the active-order capacity limit, scan-only handover, the customer approval window for unavailable items, per-product limits and OTP attempts.", order: 6 },
+  order_timing: { title: "Order timing and delays", description: "How long each stage may take before an order counts as late, who is told, when a late order is flagged for a decision, and the two automatic-cancellation switches. 0 minutes turns a target off. Checked every minute by the housekeeping job; nothing here needs a page to be open.", order: 6.5 },
   alerts: { title: "Order alerts", description: "How long a new order rings, reminder and escalation times for unaccepted orders, and the no-rider alert. Sound and push are enabled per device under Notifications.", order: 7 },
   rewards: { title: "Rewards", description: "Loyalty points.", order: 8 },
   finance: { title: "Finance", description: "Packaging and gateway fee estimates for the profit report, and who may see purchase costs.", order: 8.5 },
   marketing: { title: "Marketing, referrals and QR links", description: "Referral program rules (free deliveries for inviter and invitee, expiry) and the editable short links behind printed QR codes.", order: 9 },
 };
+/** Order timing reads top to bottom as the order's own journey, then who is told, then the cancellation switches (other groups stay alphabetical). */
+const ORDER_TIMING_KEYS = ["order_sla_enabled", "order_sla_payment_check_minutes", "order_sla_accept_minutes", "order_sla_packing_minutes", "order_sla_rider_wait_minutes", "order_sla_delivery_minutes", "order_sla_alert_admins", "order_sla_alert_rider", "order_sla_customer_delay_minutes", "order_sla_payment_reminder_minutes", "order_sla_review_minutes", "order_sla_stale_minutes", "order_auto_cancel_unpaid", "order_auto_cancel_unaccepted", "order_auto_cancel_unaccepted_minutes"];
+function inOrder<T extends { key: string }>(group: string, rows: T[]): T[] {
+  if (group !== "order_timing") return rows;
+  const at = (k: string) => { const i = ORDER_TIMING_KEYS.indexOf(k); return i < 0 ? ORDER_TIMING_KEYS.length : i; };
+  return [...rows].sort((a, b) => at(a.key) - at(b.key));
+}
 const titleCase = (g: string) => g.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 export default async function AdminSettingsPage() {
   const settings = await getSettings();
   const groups: SettingsGroup[] = [...new Set(settings.map((s) => s.group))]
     .sort((a, b) => (GROUP_META[a]?.order ?? 99) - (GROUP_META[b]?.order ?? 99) || a.localeCompare(b))
-    .map((g) => ({ id: g, title: GROUP_META[g]?.title ?? titleCase(g), description: GROUP_META[g]?.description, settings: settings.filter((s) => s.group === g) }));
+    .map((g) => ({ id: g, title: GROUP_META[g]?.title ?? titleCase(g), description: GROUP_META[g]?.description, settings: inOrder(g, settings.filter((s) => s.group === g)) }));
   const integrations = integrationStatus();
 
   const aside = (
+    <>
+    <TimingPolicyPanel settings={settings} />
     <Panel title="Integrations" description="Read-only. Set the environment variables and redeploy." actions={<Link href="/setup" className="text-xs font-semibold text-brand-700 hover:underline">Setup guide</Link>} flush>
       <ul className="divide-y divide-line border-t border-line">
         {integrations.map((i) => (
@@ -43,6 +54,7 @@ export default async function AdminSettingsPage() {
         ))}
       </ul>
     </Panel>
+    </>
   );
 
   return (

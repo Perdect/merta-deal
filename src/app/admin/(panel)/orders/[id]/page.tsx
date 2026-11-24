@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bike } from "lucide-react";
 import { getOrderAdmin, getOrderAssignments, getLiveRiders, adminRpc } from "@/lib/data/admin";
+import { getOrderTiming } from "@/lib/data/order-sla";
 import { PackingPanel } from "@/components/admin/scan/packing-panel";
 import type { ScanOrder } from "@/lib/scan/types";
 import { serverEnv } from "@/lib/env";
@@ -23,6 +24,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const [t, assignments, riders, scan, accepted] = await Promise.all([getOrderAdmin(id), getOrderAssignments(id), getLiveRiders(), adminRpc<ScanOrder>("scan_order_detail", { p_order_id: id }),
     (await createClient()).from("orders").select("accepted_at, accepted_by_name").eq("id", id).maybeSingle()]);
   if (!t) notFound();
+  const timing = await getOrderTiming(t);
   const o = t.order;
   const addr = o.address_snapshot as unknown as AddressSnapshot;
   const live = t.assignment && ["accepted", "picked_up"].includes(t.assignment.status);
@@ -35,7 +37,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-4">
-          <Panel><OrderFacts t={t} /></Panel>
+          <Panel><OrderFacts t={t} timing={timing} /></Panel>
           {scan.data ? <PackingPanel order={scan.data} /> : null}
           {scan.data ? <ItemExceptions orderId={o.id} status={o.status} lines={scan.data.lines} /> : null}
 
@@ -67,7 +69,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <Panel title="Actions" description="Only actions allowed for this order's current state are shown">
-            <OrderAdminActions tracking={t} riders={riders} razorpayConfigured={Boolean(razorpayKeyId && razorpayKeySecret && serviceRoleKey)} />
+            <OrderAdminActions tracking={t} riders={riders} razorpayConfigured={Boolean(razorpayKeyId && razorpayKeySecret && serviceRoleKey)} flagged={Boolean(timing.sla?.review_at)} />
           </Panel>
         </aside>
       </div>

@@ -4,8 +4,8 @@
  */
 export type Audience = "customer" | "admin" | "rider";
 
-const ADMIN = new Set(["new_order", "payment_update", "rider_assigned", "order_delivered", "order_cancelled", "low_stock", "dispatch_no_rider", "order_unattended", "rider_registered", "store_registered", "rider_arrived", "exception_resolved", "exception_expired", "refund_due"]);
-const RIDER = new Set(["delivery_offer", "delivery_cancelled", "cash_received", "rider_payout", "rider_status"]);
+const ADMIN = new Set(["new_order", "payment_update", "rider_assigned", "order_delivered", "order_cancelled", "low_stock", "dispatch_no_rider", "order_unattended", "rider_registered", "store_registered", "rider_arrived", "exception_resolved", "exception_expired", "refund_due", "order_late", "order_review"]);
+const RIDER = new Set(["delivery_offer", "delivery_cancelled", "cash_received", "rider_payout", "rider_status", "delivery_late"]);
 
 export function audienceOf(type: string, context: Audience = "customer"): Audience {
   if (ADMIN.has(type)) return "admin";

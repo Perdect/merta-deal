@@ -351,6 +351,22 @@ export async function fulfilOrderAction(orderId: string, action: FulfilAction, n
   } catch (e) { return fail(e); }
 }
 
+/**
+ * An order flagged "needs a decision" (0062) that the admin chooses to keep open: clears the flag and
+ * records who decided and why. Nothing else about the order changes.
+ */
+export async function resolveOrderReviewAction(orderId: string, note?: string): Promise<ActionResult<{ already: boolean }>> {
+  const parsed = z.object({ orderId: uuid, note: z.string().trim().max(300).optional() }).safeParse({ orderId, note });
+  if (!parsed.success) return invalid(parsed);
+  try {
+    await requireAdmin();
+    const { data, error } = await adminRpc<{ ok: boolean; already: boolean }>("admin_resolve_order_review", { p_order_id: orderId, p_note: parsed.data.note || null });
+    if (error) return { ok: false, error: /could not find the function|schema cache/i.test(error.message) ? "Order timing is not switched on yet (migration 0062 has not been applied)." : friendlyError(error) };
+    revalidate("/admin/orders", `/admin/orders/${orderId}`, "/admin");
+    return { ok: true, data: { already: Boolean(data?.already) } };
+  } catch (e) { return fail(e); }
+}
+
 /** Calls the Razorpay refund route with the caller's cookies so the route's own admin check applies. */
 export async function issueRefundAction(orderId: string, amount?: number): Promise<ActionResult<{ refundId: string; amount: number }>> {
   const parsed = z.object({ orderId: uuid, amount: z.coerce.number().positive().optional() }).safeParse({ orderId, amount });

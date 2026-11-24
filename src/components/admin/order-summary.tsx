@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { lineOptionsText } from "@/lib/cake";
-import { Bike, ClipboardList, Clock, CreditCard, History, MapPin, MessageSquareText, Package, Phone, Receipt, ShieldCheck, Store as StoreIcon, User, type LucideIcon } from "lucide-react";
+import { Bike, ClipboardList, Clock, CreditCard, MapPin, MessageSquareText, Package, Phone, ShieldCheck, User, type LucideIcon } from "lucide-react";
 import type { OrderTracking } from "@/types/app";
-import { OrderTimeline } from "@/components/shop/order-status";
 import { ProductImage } from "@/components/shop/product-image";
 import { DetailList, OrderStatusPill, PaymentStatusPill, paymentMethodLabel, StatusPill, StatusText } from "@/components/admin/kit";
 import { ORDER_STATUS_META } from "@/lib/order-status";
+import { STAGE_LABEL } from "@/lib/orders/attention";
 import { VEHICLE_LABEL } from "@/components/admin/ops/pills";
 import { SupportConfirmDelivery } from "./rider-payouts";
+import { AttentionNotice } from "./orders-sla/attention-ui";
+import { Fold, UpiConfirmInline } from "./orders-sla/panel-parts";
+import { OrderEventLog } from "./orders-sla/event-log";
+import type { OrderTiming } from "@/lib/data/order-sla";
 import { cn, formatINR, formatDateTime, formatTime, minutesUntil, timeAgo } from "@/lib/utils";
 
 export type AddressSnapshot = { full_name: string; phone: string; house: string; street: string; area: string; landmark?: string; city: string; pincode: string; lat?: number; lng?: number };
@@ -38,11 +42,12 @@ function CallLink({ href, children, className }: { href: string; children: React
 
 /**
  * Order facts shared by the quick-view panel and the full order page. Server component.
- * Reading order, top to bottom: status and payment with the promise time → customer → delivery
- * address and instructions → pickup point → rider → items → bill → timeline. The actions (with any
- * exception notice) follow in `OrderAdminActions`.
+ * Essentials first: status, payment and the promise time → what is wrong and what to do (only when
+ * something is) → customer with a call button → address → rider → items with the total. The bill
+ * breakdown, the record of events and the less-used details are folded shut in the panel. The actions
+ * follow in `OrderAdminActions`.
  */
-export function OrderFacts({ t, compact }: { t: OrderTracking; compact?: boolean }) {
+export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?: boolean; timing?: OrderTiming }) {
   const o = t.order;
   const addr = o.address_snapshot as unknown as AddressSnapshot;
   const phone = addr.phone || t.customer?.phone || "";
@@ -55,6 +60,8 @@ export function OrderFacts({ t, compact }: { t: OrderTracking; compact?: boolean
   const farOff = eta != null && Math.abs(eta) > 12 * 60;
   const a = t.assignment;
   const riderOn = a && a.status !== "offered";
+  const events = t.history.length + (timing?.events.length ?? 0);
+  const lastEvent = t.history.length ? t.history[t.history.length - 1] : null;
 
   return (
     <div className="space-y-5">
@@ -88,6 +95,9 @@ export function OrderFacts({ t, compact }: { t: OrderTracking; compact?: boolean
         <p className="mt-2 text-sm text-ink-3">{ORDER_STATUS_META[o.status].description}{o.cancel_reason ? ` · ${o.cancel_reason}` : ""}{o.reject_reason ? ` · ${o.reject_reason}` : ""}</p>
       </section>
 
+      {timing ? <AttentionNotice attention={timing.attention} sla={timing.sla} now={timing.now} /> : null}
+      {timing?.upi && !closed ? <UpiConfirmInline orderId={o.id} orderNumber={o.order_number} amount={timing.upi.amount} claimedAt={timing.upi.claimed_at} reference={timing.upi.reference} checkedAt={timing.upi.checked_at} /> : null}
+
       {o.status === "out_for_delivery" ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-saffron-200 bg-saffron-50 px-3 py-2.5">
           <ShieldCheck className="h-5 w-5 shrink-0 text-saffron-700" aria-hidden />
@@ -117,12 +127,6 @@ export function OrderFacts({ t, compact }: { t: OrderTracking; compact?: boolean
             </div>
           ) : <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-4"><MessageSquareText className="h-3.5 w-3.5 shrink-0" aria-hidden />No delivery instructions</p>}
           {o.customer_note ? <p className="mt-1.5 break-words text-xs text-ink-2"><span className="font-semibold text-ink-3">Note from the customer: </span>{o.customer_note}</p> : null}
-        </section>
-
-        <section aria-labelledby="qv-pickup" className="min-w-0">
-          <Heading icon={StoreIcon} id="qv-pickup">Pickup point</Heading>
-          <p className="text-sm font-medium text-ink">{t.pickup.name}</p>
-          <p className="break-words text-xs text-ink-3">{[t.pickup.address_line1, t.pickup.area].filter(Boolean).join(", ") || "No address saved for the pickup point"}</p>
         </section>
 
         <section aria-labelledby="qv-rider" className="min-w-0">
@@ -160,10 +164,10 @@ export function OrderFacts({ t, compact }: { t: OrderTracking; compact?: boolean
             </li>
           ))}
         </ul>
+        <p className="mt-2 flex items-baseline justify-between gap-3 px-1 text-sm"><span className="text-ink-3">Total{o.payment_method === "cod" && !closed ? " to collect" : ""}</span><span className="font-semibold tabular text-ink">{formatINR(o.total, { precise: true })}</span></p>
       </section>
 
-      <section aria-labelledby="qv-totals">
-        <Heading icon={Receipt} id="qv-totals">Bill</Heading>
+      <Fold id="qv-bill" title="Bill breakdown" icon="bill" defaultOpen={!compact} summary={`Total ${formatINR(o.total, { precise: true })}${Number(o.coupon_discount) > 0 ? ` · coupon ${o.coupon_code ?? ""}` : ""}${Number(o.delivery_fee) ? "" : " · free delivery"}`}>
         <DetailList items={[
           { label: "Items", value: formatINR(o.subtotal) },
           ...(Number(o.item_discount) > 0 ? [{ label: "MRP savings", value: `− ${formatINR(o.item_discount)}` }] : []),
@@ -173,15 +177,22 @@ export function OrderFacts({ t, compact }: { t: OrderTracking; compact?: boolean
           ...(Number(o.tax_amount) > 0 ? [{ label: "GST on fees", value: formatINR(o.tax_amount, { precise: true }) }] : []),
           { label: "Total", value: formatINR(o.total, { precise: true }), strong: true },
         ]} />
-        {!compact ? <p className="mt-2 text-xs text-ink-3">Rider earning {formatINR(o.rider_earning)}</p> : null}
-        {t.payment ? <p className="mt-1 text-xs text-ink-3">Provider {t.payment.provider}{t.payment.provider_order_id ? ` · ${t.payment.provider_order_id}` : ""}{t.payment.refund_required ? " · refund required" : ""}</p> : null}
-      </section>
+        {t.payment ? <p className="mt-2 text-xs text-ink-3">Paid through {t.payment.provider}{t.payment.provider_order_id ? ` · ${t.payment.provider_order_id}` : ""}{t.payment.refund_required ? " · refund required" : ""}</p> : null}
+      </Fold>
 
-      <section aria-labelledby="qv-timeline">
-        <Heading icon={History} id="qv-timeline">Timeline</Heading>
-        <OrderTimeline status={o.status} history={t.history} promisedAt={o.promised_at} />
-        <p className="mt-2 text-xs text-ink-4">Placed {formatDateTime(o.created_at)}</p>
-      </section>
+      <Fold id="qv-timeline" title="Timeline" icon="timeline" defaultOpen={!compact} summary={lastEvent ? `${events} recorded ${events === 1 ? "event" : "events"} · last: ${ORDER_STATUS_META[lastEvent.status].label}, ${formatDateTime(lastEvent.created_at)}` : "No events recorded"}>
+        <OrderEventLog history={t.history} events={timing?.events ?? []} />
+      </Fold>
+
+      <Fold id="qv-more" title="More details" icon="more" defaultOpen={!compact} summary={`Placed ${formatDateTime(o.created_at)} · pickup from ${t.pickup.name}`}>
+        <DetailList items={[
+          { label: "Placed", value: formatDateTime(o.created_at) },
+          { label: "Delivery type", value: <span className="capitalize">{o.delivery_type}{o.scheduled_slot_start ? ` · ${formatDateTime(o.scheduled_slot_start)}–${formatTime(o.scheduled_slot_end)}` : ""}</span> },
+          { label: "Pickup point", value: <span className="break-words">{[t.pickup.name, t.pickup.address_line1, t.pickup.area].filter(Boolean).join(", ")}</span> },
+          ...(timing?.sla ? [{ label: "Stage now", value: `${STAGE_LABEL[timing.sla.stage]}${timing.sla.target_minutes > 0 ? ` · target ${timing.sla.target_minutes} min` : " · not timed"}${timing.sla.on_hold ? " · on hold until its slot" : ""}` }] : []),
+          ...(!compact ? [{ label: "Rider earning", value: formatINR(o.rider_earning) }] : []),
+        ]} />
+      </Fold>
     </div>
   );
 }
