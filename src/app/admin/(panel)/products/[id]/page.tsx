@@ -5,7 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { getAllCategories, getAllBrands, adminRpc } from "@/lib/data/admin";
 import { env } from "@/lib/env";
 import type { ScanProduct } from "@/lib/scan/types";
-import { getCatalogueProduct } from "@/lib/data/admin-catalogue";
+import { getCatalogueProduct, getProductHistory } from "@/lib/data/admin-catalogue";
 import { ProductEditor } from "@/components/admin/catalogue/product-editor";
 import { ProductFlags } from "@/components/admin/product-flags";
 import { AdminPageHeader, ErrorBlock } from "@/components/admin/kit";
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Product" };
 export default async function AdminProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [{ data: detail, error }, categories, brands, scan] = await Promise.all([getCatalogueProduct(id), getAllCategories(), getAllBrands(), adminRpc<ScanProduct>("scan_product", { p_product_id: id })]);
+  const [{ data: detail, error }, categories, brands, scan, history] = await Promise.all([getCatalogueProduct(id), getAllCategories(), getAllBrands(), adminRpc<ScanProduct>("scan_product", { p_product_id: id }), getProductHistory(id)]);
   if (error) {
     return (
       <>
@@ -49,7 +49,7 @@ export default async function AdminProductPage({ params }: { params: Promise<{ i
         </>}
         actions={<ProductFlags id={product.id} name={product.name} isActive={product.is_active} />} />
 
-      <ProductEditor product={product} listing={listing} movements={movements} scan={scan.data} siteUrl={env.siteUrl} categories={categories} brands={brands} />
+      <ProductEditor product={product} listing={listing} movements={movements} scan={scan.data} siteUrl={env.siteUrl} categories={categories} brands={brands} history={history} />
     </>
   );
 }

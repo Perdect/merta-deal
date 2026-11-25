@@ -238,3 +238,50 @@ export function withSubcategories(categories: { id: string; parent_id: string | 
   if (!id) return undefined;
   return [id, ...categories.filter((c) => c.parent_id === id).map((c) => c.id)];
 }
+
+/**
+ * What a product has on record that must outlive it. Any of these means the product is archived
+ * (switched off: hidden from the shop, cannot be bought) instead of deleted:
+ *  - order lines (order history and bills; the database also refuses: order_items is ON DELETE RESTRICT),
+ *  - stock passbook entries and legacy stock movements (the stock ledger is never rewritten),
+ *  - purchase order and goods receipt lines (supplier and cost records),
+ *  - packing scans and customer reviews.
+ * A count that could not be read counts as history: when unsure, the product is kept.
+ */
+export type ProductHistory = {
+  orders: number; stockEntries: number; purchases: number; packing: number; reviews: number;
+  /** True when anything above exists, or could not be checked. */
+  protected: boolean;
+  /** A count could not be read, so deletion is not offered. */
+  unknown: boolean;
+};
+
+export async function getProductHistory(productId: string): Promise<ProductHistory> {
+  const supabase = await createClient();
+  const count = async (table: string, column: string, value: string | string[]) => {
+    const base = supabase.from(table as never).select("*", { count: "exact", head: true });
+    const { count: n, error } = Array.isArray(value) ? await base.in(column, value) : await base.eq(column, value);
+    return error ? null : n ?? 0;
+  };
+  const { data: listings, error: lErr } = await supabase.from("inventory").select("id").eq("product_id", productId);
+  const ids = (listings ?? []).map((l) => l.id);
+  const [orders, passbook, movements, poLines, grLines, packing, reviews] = await Promise.all([
+    count("order_items", "product_id", productId),
+    count("inventory_passbook", "product_id", productId),
+    ids.length ? count("inventory_movements", "inventory_id", ids) : Promise.resolve(0),
+    count("purchase_order_lines", "product_id", productId),
+    count("goods_receipt_lines", "product_id", productId),
+    count("order_pack_events", "product_id", productId),
+    count("reviews", "product_id", productId),
+  ]);
+  // Passbook rows on the product's own listings too (product_id can be blank on old rows).
+  const listingPassbook = ids.length ? await count("inventory_passbook", "inventory_id", ids) : 0;
+  const parts = [orders, passbook, movements, poLines, grLines, packing, reviews, listingPassbook];
+  const unknown = Boolean(lErr) || parts.some((n) => n === null);
+  const n = (v: number | null) => v ?? 0;
+  const history = {
+    orders: n(orders), stockEntries: Math.max(n(passbook), n(listingPassbook), n(movements)), purchases: n(poLines) + n(grLines),
+    packing: n(packing), reviews: n(reviews), unknown,
+  };
+  return { ...history, protected: unknown || history.orders + history.stockEntries + history.purchases + history.packing + history.reviews > 0 };
+}

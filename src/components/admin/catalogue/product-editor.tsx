@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Barcode, ExternalLink, History, Image as ImageIcon, Info, Ruler, ScanLine, Search, Tags, Trash2, X } from "lucide-react";
+import { Archive, Barcode, ExternalLink, History, Image as ImageIcon, Info, Ruler, ScanLine, Search, Tags, Trash2, X } from "lucide-react";
 import { Input, Select, Switch, Textarea } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/overlay";
 import { toast } from "@/components/ui/toast";
@@ -13,9 +13,9 @@ import { CollapsibleSection, FormActions, StatusPill, useUnsavedChanges, card, r
 import { btn, StockPill } from "./bits";
 import { WEIGHT_UNIT_OPTIONS } from "@/components/admin/constants";
 import { deleteProductAction, type ProductInput } from "@/lib/actions/admin";
-import { saveCatalogueProductAction, updateListingAction, createListingAction, type SellerInput } from "@/lib/actions/admin-catalogue";
+import { saveCatalogueProductAction, updateListingAction, createListingAction, setProductVisibilityAction, type SellerInput } from "@/lib/actions/admin-catalogue";
 import { setBarcodeAction } from "@/lib/actions/scan";
-import type { Listing, StockMovement } from "@/lib/data/admin-catalogue";
+import type { Listing, ProductHistory, StockMovement } from "@/lib/data/admin-catalogue";
 import type { ScanProduct } from "@/lib/scan/types";
 import type { Product } from "@/types/app";
 import { cn, formatDateTime, slugify, timeAgo } from "@/lib/utils";
@@ -120,8 +120,10 @@ const SECTION_OF: Record<string, SectionId | "essentials"> = {
  * `updateListingAction` / `createListingAction` for the price and stock — so stock still moves only
  * through `adjust_stock` with a reason, and a price under cost still needs an explicit confirmation.
  */
-export function ProductEditor({ product, listing, movements = [], scan = null, siteUrl, categories, brands, barcode }: {
+export function ProductEditor({ product, listing, movements = [], scan = null, siteUrl, categories, brands, barcode, history = null }: {
   product: Product | null; listing: Listing | null; movements?: StockMovement[]; scan?: ScanProduct | null; siteUrl?: string;
+  /** What the product has on record (getProductHistory): with any history it is archived, never deleted. */
+  history?: ProductHistory | null;
   categories: CategoryLike[]; brands: Opt[];
   /** Scanned packet barcode to attach once the product exists (from Scan › unknown code). */ barcode?: string;
 }) {
@@ -132,7 +134,8 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
   const [scanning, setScanning] = React.useState(false);
   const bcBase = product?.barcode ?? "";
   const bcValid = bc === "" || /^[0-9]{8,14}$/.test(bc);
-  const [busy, setBusy] = React.useState<"save" | "delete" | null>(null);
+  const [busy, setBusy] = React.useState<"save" | "delete" | "archive" | null>(null);
+  const [arch, setArch] = React.useState(false);
   const [del, setDel] = React.useState(false);
   const [slugTouched, setSlugTouched] = React.useState(Boolean(product));
   const [showErrors, setShowErrors] = React.useState(false);
@@ -292,9 +295,26 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
     setBusy("delete");
     const r = await deleteProductAction(product!.id);
     setBusy(null);
-    if (r.ok) { setBase(state); toast.success("Product deleted"); router.push("/admin/products"); }
-    else { toast.error("Couldn't delete the product", r.error); setDel(false); }
+    if (r.ok) { setBase(state); toast.success("Product deleted"); router.push("/admin/products"); router.refresh(); }
+    // History may have appeared since the page loaded: reload it, so the Archive option shows.
+    else { toast.error("Couldn't delete the product", r.error); setDel(false); router.refresh(); }
   };
+
+  const archive = async () => {
+    setBusy("archive");
+    const r = await setProductVisibilityAction(product!.id, { is_active: false });
+    setBusy(null); setArch(false);
+    if (r.ok) { setBase((b) => ({ ...b, f: { ...b.f, is_active: false } })); setState((st) => ({ ...st, f: { ...st.f, is_active: false } })); toast.success("Product archived", "Customers no longer see it and it can't be bought. Its history is kept."); router.refresh(); }
+    else toast.error("Couldn't archive the product", r.error);
+  };
+  const kept = history ? [
+    history.orders ? `${history.orders} order line${history.orders === 1 ? "" : "s"}` : null,
+    history.stockEntries ? `${history.stockEntries} stock record${history.stockEntries === 1 ? "" : "s"}` : null,
+    history.purchases ? `${history.purchases} purchase record${history.purchases === 1 ? "" : "s"}` : null,
+    history.packing ? `${history.packing} packing scan${history.packing === 1 ? "" : "s"}` : null,
+    history.reviews ? `${history.reviews} review${history.reviews === 1 ? "" : "s"}` : null,
+  ].filter(Boolean) as string[] : [];
+  const mustArchive = Boolean(history?.protected);
 
   /* ---- summaries shown on a shut section --------------------------------------------------- */
   const packSummary = [f.pack_label || `${f.weight_value} ${f.weight_unit}`, f.mrp === "" || f.mrp === null ? "no printed MRP" : `printed MRP ${rupees(Number(f.mrp))}`].filter(Boolean).join(" · ");
@@ -488,11 +508,26 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
             </CollapsibleSection>
           ) : null}
 
-          {/* ---------- Delete ---------- */}
-          {product ? (
-            <CollapsibleSection id="pe-danger" title="Delete product" icon={Trash2} open={open.danger} onOpenChange={toggle("danger")} summary="Products with past orders can't be deleted">
+          {/* ---------- Delete or archive ---------- */}
+          {product && mustArchive ? (
+            <CollapsibleSection id="pe-danger" title={f.is_active ? "Archive product" : "Archived"} icon={Archive} open={open.danger} onOpenChange={toggle("danger")}
+              summary={f.is_active ? "Has history, so it can be archived, not deleted" : "Hidden from customers; history kept"}>
               <div className="space-y-3">
-                <p className="text-sm text-ink-2">A product with past orders can&apos;t be deleted — deactivate it instead, which keeps its price, stock and history. Deleting removes its price and stock with it.</p>
+                <p className="text-sm text-ink-2">
+                  {history?.unknown && !kept.length
+                    ? "Its history could not be checked just now, so it can't be deleted. Archiving is always safe."
+                    : <>This product can&apos;t be deleted because its history is kept{kept.length ? <>: {kept.join(", ")}</> : null}.</>}
+                  {" "}Archiving hides it from the shop and stops new orders; past orders, stock records and bills stay exactly as they are.
+                </p>
+                {f.is_active
+                  ? <button type="button" className={btn.danger} onClick={() => setArch(true)} disabled={busy !== null}><Archive className="h-4 w-4" aria-hidden />Archive product</button>
+                  : <p className="text-sm font-medium text-ink">Archived: customers don&apos;t see it and can&apos;t buy it. Use Activate at the top of the page to sell it again.</p>}
+              </div>
+            </CollapsibleSection>
+          ) : product ? (
+            <CollapsibleSection id="pe-danger" title="Delete product" icon={Trash2} open={open.danger} onOpenChange={toggle("danger")} summary="No orders or stock history, so it can be deleted">
+              <div className="space-y-3">
+                <p className="text-sm text-ink-2">This product has never been ordered, stocked or bought from a supplier, so it can be deleted for good, with its price. To keep it for later, deactivate it instead.</p>
                 <button type="button" className={btn.danger} onClick={() => setDel(true)} disabled={busy !== null}><Trash2 className="h-4 w-4" aria-hidden />Delete product</button>
               </div>
             </CollapsibleSection>
@@ -503,8 +538,12 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
       <FormActions dirty={dirty} saving={busy === "save"} submitLabel={product ? "Save changes" : "Create product"} onCancel={() => { if (confirmDiscard()) leave(); }} />
 
       <ConfirmDialog open={del} onClose={() => setDel(false)} tone="danger" title={`Delete “${product?.name ?? "this product"}”?`}
-        description="This can't be undone. Products with past orders can't be deleted; deactivate them instead. Its price and stock will be removed."
+        description="This can't be undone. The product and its price are removed for good."
         confirmLabel="Delete product" loading={busy === "delete"} onConfirm={remove} />
+
+      <ConfirmDialog open={arch} onClose={() => setArch(false)} title={`Archive “${product?.name ?? "this product"}”?`}
+        description="Customers stop seeing it and can't order it. Its orders, stock records and price history are kept, and you can activate it again at any time."
+        confirmLabel="Archive product" loading={busy === "archive"} onConfirm={archive} />
 
       <ConfirmDialog open={belowCost !== null} onClose={() => setBelowCost(null)} tone="danger" title="Sell below cost?"
         description={`${belowCost ?? ""} The rest of the product is saved. This is recorded against your name in the price history.`}

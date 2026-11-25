@@ -148,20 +148,55 @@ ok("customers cannot read the passbook or the overview", /FORBIDDEN/.test((await
 ok("stock never went negative anywhere", (await one(`select count(*)::int n from inventory where stock_qty < 0 or reserved_qty < 0`)).n === 0);
 ok("every passbook row balances: before + delta = after", (await one(`select count(*)::int n from inventory_passbook where available_before + delta_available <> available_after or reserved_before + delta_reserved <> reserved_after`)).n === 0);
 
-console.log("Deleting a product (0064)");
+console.log("Deleting or archiving a product");
 await as(ADMIN);
 const cat = (await one(`select category_id from products where id = (select product_id from inventory where id = $1)`, [A])).category_id;
-const np = (await one(`insert into products (name, category_id, weight_value, weight_unit, mrp, is_active) values ('Never Sold Test Item', $1, 1, 'pcs', 50, true) returning id`, [cat])).id;
-const ni = (await one(`insert into inventory (product_id, selling_price, mrp, stock_qty, is_active) values ($1, 50, 50, 0, true) returning id`, [np])).id;
-await q(`select public.adjust_stock($1::uuid, 50, 'restock', 'Opening stock')`, [ni]);
-ok("a never-sold product has passbook history", (await pb(ni)).length === 1);
-const delErr = await err(`delete from products where id = $1`, [np]);
-ok("it can be deleted, and its listing and passbook rows go with it", delErr === null && (await one(`select count(*)::int n from products where id = $1`, [np])).n === 0 && (await one(`select count(*)::int n from inventory_passbook where inventory_id = $1 or product_id = $2`, [ni, np])).n === 0, delErr ?? "");
+const mk = async (name) => {
+  const id = (await one(`insert into products (name, category_id, weight_value, weight_unit, mrp, is_active) values ($1, $2, 1, 'pcs', 50, true) returning id`, [name, cat])).id;
+  const inv = (await one(`insert into inventory (product_id, selling_price, mrp, stock_qty, is_active) values ($1, 50, 50, 0, true) returning id`, [id])).id;
+  return { id, inv };
+};
+const fresh = await mk("Never Stocked Test Item");
+const freshErr = await err(`delete from products where id = $1`, [fresh.id]);
+ok("a product with no orders and no stock history deletes, listing and all", freshErr === null && (await one(`select count(*)::int n from products where id = $1`, [fresh.id])).n === 0 && (await one(`select count(*)::int n from inventory where id = $1`, [fresh.inv])).n === 0, freshErr ?? "");
+const stocked = await mk("Stocked Test Item");
+await q(`select public.adjust_stock($1::uuid, 50, 'restock', 'Opening stock')`, [stocked.inv]);
+const stockedErr = await err(`delete from products where id = $1`, [stocked.id]);
+ok("a product with stock history is refused by the database itself, and nothing is half-deleted", /PASSBOOK_IMMUTABLE/.test(stockedErr ?? "")
+  && (await one(`select count(*)::int n from products where id = $1`, [stocked.id])).n === 1 && (await one(`select count(*)::int n from inventory where id = $1`, [stocked.inv])).n === 1 && (await pb(stocked.inv)).length === 1, stockedErr ?? "");
 const soldProduct = (await one(`select product_id from inventory where id = $1`, [A])).product_id;
 const soldErr = await err(`delete from products where id = $1`, [soldProduct]);
-ok("a product with past orders still cannot be deleted (order lines keep it)", /foreign key|violates/i.test(soldErr ?? "") && (await pb(A)).length >= 4, soldErr ?? "");
+ok("a product with past orders is refused too, and keeps its order lines and passbook", /foreign key|violates|PASSBOOK_IMMUTABLE/i.test(soldErr ?? "") && (await one(`select count(*)::int n from order_items where product_id = $1`, [soldProduct])).n > 0 && (await pb(A)).length >= 4, soldErr ?? "");
+
+// Archive = switch the product off. A customer has it in the cart before it is archived.
+// Three of them clear the minimum order, so checkout reaches the line itself.
+await as(ADMIN); await q(`update inventory set max_order_qty = 10 where id = $1`, [stocked.inv]);
+await as(CUST); await q(`select public.clear_cart()`); await q(`select public.add_to_cart($1::uuid, 4)`, [stocked.inv]);
+await as(ADMIN);
+const pbBefore = (await pb(stocked.inv)).length;
+await q(`update products set is_active = false where id = $1`, [stocked.id]);
+ok("an archived product is gone from the shop's product view", (await one(`select count(*)::int n from v_product_cards where id = $1`, [stocked.id])).n === 0);
+await as(CUST);
+ok("it cannot be added to a cart", /UNAVAILABLE|not available|NOT_FOUND|inactive/i.test((await err(`select public.add_to_cart($1::uuid, 1)`, [stocked.inv])) ?? ""));
+const orderErr = await err(`select public.place_order($1::uuid, 'cod'::public.payment_method, 'standard', null)`, [addr]);
+ok("an order with it already in the cart is refused at checkout, and nothing is reserved", /ITEM_UNAVAILABLE|ITEMS_UNAVAILABLE/i.test(orderErr ?? "") && (await bal(stocked.inv)).reserved === 0 && (await bal(stocked.inv)).available === 50, orderErr ?? "");
+ok("the customer can still take it out of the cart", (await err(`select public.add_to_cart($1::uuid, 0)`, [stocked.inv])) === null);
+await q(`select public.clear_cart()`);
+await as(ADMIN);
+ok("archiving kept its stock history and listing", (await pb(stocked.inv)).length === pbBefore && (await one(`select count(*)::int n from inventory where id = $1`, [stocked.inv])).n === 1);
+const histProduct = (await one(`select product_id from inventory where id = $1`, [A])).product_id;
+await q(`update products set is_active = false where id = $1`, [histProduct]);
+ok("an archived product that was sold keeps every order line", (await one(`select count(*)::int n from order_items where product_id = $1`, [histProduct])).n > 0);
+await q(`update products set is_active = true where id = $1`, [histProduct]);
+
+// Only admins: through the API role a customer can neither delete nor archive.
+await as(CUST); await db.exec(`set role authenticated`);
+const custDel = await err(`delete from products where id = $1`, [stocked.id]);
+const custArch = await err(`update products set is_active = true where id = $1`, [stocked.id]);
+await db.exec(`reset role`);
+ok("a customer cannot delete or un-archive a product", (await one(`select is_active from products where id = $1`, [stocked.id])).is_active === false && (await one(`select count(*)::int n from products where id = $1`, [stocked.id])).n === 1, `${custDel ?? ""} ${custArch ?? ""}`);
 const someRow = (await q(`select id from inventory_passbook order by id desc limit 1`))[0];
-ok("a statement aimed at the passbook is still refused, update and delete", /PASSBOOK_IMMUTABLE/.test((await err(`update inventory_passbook set product_id = null where id = $1`, [someRow.id])) ?? "") && /PASSBOOK_IMMUTABLE/.test((await err(`delete from inventory_passbook where id = $1`, [someRow.id])) ?? ""));
+ok("the passbook still refuses any change, update and delete", /PASSBOOK_IMMUTABLE/.test((await err(`update inventory_passbook set product_id = null where id = $1`, [someRow.id])) ?? "") && /PASSBOOK_IMMUTABLE/.test((await err(`delete from inventory_passbook where id = $1`, [someRow.id])) ?? ""));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
