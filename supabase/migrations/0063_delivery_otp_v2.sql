@@ -134,6 +134,7 @@ alter table public.delivery_otp_events enable row level security;
 drop policy if exists delivery_otp_events_admin_read on public.delivery_otp_events;
 create policy delivery_otp_events_admin_read on public.delivery_otp_events for select using (public.is_admin());
 revoke insert, update, delete, truncate on public.delivery_otp_events from public, anon, authenticated;
+revoke select on public.delivery_otp_events from anon;  -- admins read it through RLS; a signed-out visitor never needs it
 
 create or replace function public._delivery_otp_events_immutable()
 returns trigger language plpgsql as $$
