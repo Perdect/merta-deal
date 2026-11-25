@@ -10,7 +10,7 @@ export const SERVICE_LINKS: { slug: ServiceSlug; href: string; label: string; bl
   { slug: "sweets-delivery-merta-city", href: "/sweets-delivery-merta-city", label: "Sweets delivery", blurb: "Mithai ordered online and delivered locally" },
   { slug: "food-delivery-merta-city", href: "/food-delivery-merta-city", label: "Food delivery", blurb: "Meals from local kitchens, confirmed before you pay" },
   { slug: "fast-food-delivery-merta-city", href: "/fast-food-delivery-merta-city", label: "Fast food delivery", blurb: "Snacks and quick bites, delivered hot where possible" },
-  { slug: "pizza-delivery-merta-city", href: "/pizza-delivery-merta-city", label: "Pizza delivery", blurb: "Ask what can be made today; price and time confirmed first" },
+  { slug: "pizza-delivery-merta-city", href: "/pizza-delivery-merta-city", label: "Pizza delivery", blurb: "Pizza King menu: veg pizzas in Medium and King Size" },
   { slug: "cake-delivery-merta-city", href: "/cake-delivery-merta-city", label: "Cake delivery", blurb: "Ready cakes and custom cakes with confirmed timing" },
   { slug: "bulk-gifts-sweets-merta-city", href: "/bulk-gifts-sweets-merta-city", label: "Bulk gifts & sweets", blurb: "Weddings, festivals and offices, by quotation" },
   { slug: "urgent-delivery-merta-city", href: "/urgent-delivery-merta-city", label: "Urgent delivery", blurb: "Eligible orders, with a delivery time target" },
@@ -59,6 +59,12 @@ export type ServiceCopy = {
   shopLinks?: { href: string; label: string }[];
   /** Category shown once it exists with products (Admin → Categories); the order button then opens it. */
   category?: { slug: string; label: string };
+  /**
+   * Products listed on the page itself, by brand and/or search inside a line (the pizza page lists the
+   * Pizza King menu, which is filed under Snacks & Drinks). When it finds products the order button
+   * scrolls to them; when it finds none the page falls back to `order` and the request form.
+   */
+  listing?: { brands?: string[]; q?: string; category?: string; title: string; label: string };
   related: ServiceSlug[];
 };
 
@@ -312,7 +318,7 @@ export function serviceCopy(slug: ServiceSlug, c: ServiceContext): ServiceCopy {
           { q: "Can you deliver to my hotel or office?", a: "Yes, if it is in our delivery area. Give us the hotel name and room number, or the office name and floor." },
           { q: "How much is the delivery charge?", a: "We tell you the total, including delivery, before you confirm." },
           { q: "How do I pay?", a: payLine(c) },
-          { q: "Do you deliver pizza and fast food too?", a: "Both are taken by request as well. See the pizza delivery and fast food delivery pages for how each works." },
+          { q: "Do you deliver pizza and fast food too?", a: "Pizza can be ordered online from the Pizza King menu on our pizza delivery page. Fast food is taken by request; see the fast food delivery page for how it works." },
         ],
         form: { kind: "food_order", title: "Tell us what you'd like to eat", hindi: "क्या खाना चाहिए, किस समय और कहाँ, यहाँ लिखें।", submit: "Send food request" },
         category: { slug: "food", label: "Browse food" },
@@ -355,7 +361,7 @@ export function serviceCopy(slug: ServiceSlug, c: ServiceContext): ServiceCopy {
           { q: "Will it still be hot?", a: "We keep the trip as short as we can, but we cannot promise a temperature. Distance and traffic matter." },
           { q: "Is there a minimum order?", a: "For a request we confirm any minimum, along with the total, before you order. Shop orders follow the charges shown in your cart." },
           { q: "How do I pay?", a: payLine(c) },
-          { q: `Do you deliver pizza in ${city}?`, a: "Pizza is taken by request in the same way. See our pizza delivery page for how it works." },
+          { q: `Do you deliver pizza in ${city}?`, a: "Yes: pizzas can be ordered online from the Pizza King menu on our pizza delivery page." },
         ],
         form: { kind: "food_order", title: "What are you craving?", hindi: "क्या चाहिए और कहाँ भेजना है, यहाँ लिखें।", submit: "Send request" },
         category: { slug: "fast-food", label: "Browse fast food" },
@@ -364,49 +370,49 @@ export function serviceCopy(slug: ServiceSlug, c: ServiceContext): ServiceCopy {
       };
     case "pizza-delivery-merta-city":
       return {
-        title: `Pizza Delivery in ${city}: Order Pizza Online by Request`,
-        description: `Pizza delivery in ${city}, Rajasthan with ${site.seoName}. Pizza is not on our online menu yet: send a request and we tell you whether it can be arranged today, with the price and time, before you pay.`,
+        title: `Pizza Delivery in ${city}: Order Pizza Online`,
+        description: `Order pizza online in ${city}, Rajasthan from the Pizza King menu on ${site.seoName}: Medium and King Size veg pizzas and burgers at listed prices, delivered to your door.`,
         h1: `Pizza delivery in ${city}`, crumb: "Pizza delivery", serviceType: "Pizza delivery",
-        hindi: `${site.cityHindi} में पिज़्ज़ा की होम डिलीवरी। पिज़्ज़ा अभी हमारी ऑनलाइन दुकान में नहीं है; अनुरोध भेजें, हम बताएँगे कि आज मिल सकता है या नहीं, दाम और समय के साथ।`,
+        hindi: `${site.cityHindi} में पिज़्ज़ा की होम डिलीवरी। नीचे Pizza King का मेन्यू है: साइज़ चुनें, कार्ट में डालें और ऑर्डर करें।`,
         intro: [
-          `Want to order pizza online in ${city}? ${site.seoName} does not list pizzas in the online shop yet, so we will not show you a menu or a price we cannot stand behind.`,
-          `What we can do is take your request. Tell us the kind of pizza you would like, the size and how many, and where it should go. We check whether it can be arranged today and reply with what is possible, the full amount and an honest estimate of the time. You decide after that.`,
+          `Order pizza online in ${city} from the Pizza King menu below. Every pizza is vegetarian and comes in Medium or King Size; pick the size, add it to your cart and check out like any other order.`,
+          `The price on each pizza is the price you pay for it; any delivery charge is shown at checkout before you place the order. Want something that is not on the menu, or a large party order? Send us a request at the bottom of this page.`,
         ],
-        notice: "Pizza is not on our online menu yet. A request is not a confirmed order: we first tell you whether it can be arranged today, the price and the time.",
+        notice: "Pizzas are made fresh after you order, so baking time is added to the delivery time.",
         order: { label: "Request a pizza", href: "#request" },
-        whatsappText: `Hi ${site.seoName}, can you deliver pizza in ${city} today?`,
-        offersTitle: "What to tell us in your pizza request",
+        whatsappText: `Hi ${site.seoName}, I would like to order pizza in ${city}.`,
+        offersTitle: "How to order your pizza",
         offers: [
-          { t: "The pizza", s: "The topping or style you want. Say if it must be pure vegetarian or Jain, so we only check options that fit." },
-          { t: "Size and number", s: "How many pizzas and what size, or simply how many people are eating." },
-          { t: "When you need it", s: "As soon as possible, or a time later today. A birthday or party order is easier to arrange with notice." },
+          { t: "Pick a pizza", s: "Choose from the menu above. Every pizza on it is vegetarian." },
+          { t: "Choose the size", s: "Medium or King Size; the price changes with the size you pick." },
+          { t: "Add to cart and check out", s: "Pizzas go in the same cart as everything else from the shop, so you can add cold drinks or a cake to the same delivery." },
           { t: "Where it goes", s: "Your home, a hotel room or an office, with a landmark and a mobile number the delivery partner can call." },
         ],
         stepsTitle: `How pizza delivery works in ${city}`,
         steps: [
-          { t: "Send the request", s: "Use the form below, WhatsApp or a call." },
-          { t: "We check today's availability", s: "We find out whether the pizza you asked for can be made and delivered to your address." },
-          { t: "We reply with price and time", s: "You get the items, the total and an estimated time. If it cannot be arranged, we say so." },
-          { t: "You confirm, we deliver", s: `Only then is it ordered and brought to you. ${payLine(c)}` },
+          { t: "Order from the menu", s: "Pick the pizza and size, add it to your cart and place the order." },
+          { t: "We make it fresh", s: "Your pizza is baked after the order is placed." },
+          { t: "A delivery partner brings it", s: "You can follow the order on its tracking page." },
+          { t: "Receive and pay", s: `Check your order at the door, then share your delivery OTP. ${payLine(c)}` },
         ],
-        conditionsTitle: "Good to know before you ask",
+        conditionsTitle: "Good to know before you order",
         conditions: [
           coverageLine(c), hoursLine(c),
-          "Pizza is made to order, so baking time is added to the delivery time. We give an estimate, not a guarantee.",
-          "Availability depends on the day and the hour. Sometimes the answer will be no, and we will tell you quickly.",
+          "Pizza is made to order, so baking time is added to the delivery time. The time shown is an estimate, not a guarantee.",
+          "A pizza marked sold out cannot be ordered at the moment; you can still send a request for it.",
           payLine(c),
         ],
         faqs: [
-          { q: `Can I order pizza online in ${city} right now?`, a: `You can send a pizza request right now. Pizza is not listed in our shop with fixed prices yet, so the order is only confirmed after we reply with what is available, the total and the time.` },
-          { q: "Which pizzas and sizes do you have?", a: "We do not publish a pizza menu at the moment, because we cannot promise the same items every day. Tell us what you would like and we will tell you what can be arranged." },
-          { q: "How much does a pizza cost?", a: "There is no fixed price list yet. You get the full amount, including any delivery charge, in our reply, before you agree to anything." },
-          { q: "How long does pizza delivery take?", a: `A pizza has to be baked first, so it takes longer than the ${c.target}-minute target we use for ready items from the shop. We give you an estimate with the price.` },
+          { q: `Can I order pizza online in ${city}?`, a: `Yes. Pick a pizza and its size from the Pizza King menu on this page, add it to your cart and place the order like any other ${site.seoName} order.` },
+          { q: "Which pizzas and sizes do you have?", a: "The menu above lists every pizza you can order right now, each in Medium and King Size. All of them are vegetarian." },
+          { q: "How much does a pizza cost?", a: "Each pizza shows its price for the size you pick. Any delivery charge is shown at checkout before you place the order." },
+          { q: "How long does pizza delivery take?", a: `A pizza is baked after you order, so it takes longer than the ${c.target}-minute target we use for ready items from the shop.` },
           { q: "Which areas do you deliver to?", a: coverageLine(c) },
           { q: "How do I pay?", a: payLine(c) },
-          { q: "Can you deliver pizza for a birthday or a party?", a: "Yes, ask us. For several pizzas, send the request a few hours ahead so it can be planned; you can order a cake from us for the same delivery." },
+          { q: "Can you deliver pizza for a birthday or a party?", a: "Yes. For many pizzas, send a request a few hours ahead using the form on this page so it can be planned; you can order a cake from us for the same delivery." },
         ],
-        form: { kind: "food_order", title: "Which pizza would you like?", hindi: "कौन सा पिज़्ज़ा, कितने और कहाँ भेजना है, यहाँ लिखें।", submit: "Send pizza request" },
-        category: { slug: "pizza", label: "Browse pizzas" },
+        form: { kind: "food_order", title: "Something not on the menu, or a party order?", hindi: "मेन्यू के बाहर कुछ चाहिए या पार्टी ऑर्डर है? यहाँ लिखें।", submit: "Send pizza request" },
+        listing: { brands: ["pizza-king"], title: "Pizza King menu", label: "See the menu" },
         shopLinks: [{ href: "/c/snacks", label: "Snacks & cold drinks to go with it" }, ...directoryLinks.slice(0, 1)],
         related: ["fast-food-delivery-merta-city", "food-delivery-merta-city", "cake-delivery-merta-city", "urgent-delivery-merta-city"],
       };

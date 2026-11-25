@@ -102,10 +102,17 @@ const h2 = "font-display text-lg font-bold text-ink";
 export async function ServicePage({ slug }: { slug: ServiceSlug }) {
   const { settings, facts, ctx, pincodes } = await loadContext();
   const copy = serviceCopy(slug, ctx);
-  const [user, listing] = await Promise.all([getSessionUser(), copy.category ? searchProducts({ category: copy.category.slug, pageSize: 8 }) : Promise.resolve(null)]);
-  // The catalogue decides: until a category with products exists, ordering runs through the request form.
-  const products = listing?.items ?? [];
-  const order = copy.category && products.length ? { label: copy.category.label, href: `/c/${copy.category.slug}` } : copy.order;
+  const search = copy.listing ? searchProducts({ brands: copy.listing.brands, q: copy.listing.q, category: copy.listing.category, pageSize: 60 })
+    : copy.category ? searchProducts({ category: copy.category.slug, pageSize: 8 }) : Promise.resolve(null);
+  const [user, listing] = await Promise.all([getSessionUser(), search]);
+  // The catalogue decides: until there are products to list, ordering runs through the request form.
+  // A listing keeps the menu order a customer expects: pizzas first, then what goes with them, cheapest first.
+  const products = copy.listing
+    ? [...(listing?.items ?? [])].sort((a, b) => Number(/pizza/i.test(b.name)) - Number(/pizza/i.test(a.name)) || Number(a.selling_price) - Number(b.selling_price) || a.name.localeCompare(b.name))
+    : listing?.items ?? [];
+  const order = !products.length ? copy.order
+    : copy.listing ? { label: copy.listing.label, href: "#products" }
+    : copy.category ? { label: copy.category.label, href: `/c/${copy.category.slug}` } : copy.order;
   const contact: Contact = { tel: facts.tel, phone: facts.phone, whatsapp: waDigits(settings.support_whatsapp), whatsappText: copy.whatsappText };
   const pickupDrop = slug === "delivery-boy-merta-city";
   const charge = slug === "bulk-gifts-sweets-merta-city" ? "Stated in your quotation" : pickupDrop ? (ctx.pickupFrom ? `Starts ${ctx.pickupFrom}, confirmed before booking` : "Confirmed before booking") : "Shown before you confirm";
@@ -134,7 +141,7 @@ export async function ServicePage({ slug }: { slug: ServiceSlug }) {
       </header>
 
       {products.length ? (
-        <section className="mt-7" aria-labelledby="products"><h2 id="products" className={`${h2} mb-3`}>Available now</h2><ProductGrid products={products} signedIn={Boolean(user)} priorityCount={0} /></section>
+        <section className="mt-7 scroll-mt-20" aria-labelledby="products"><h2 id="products" className={`${h2} mb-3`}>{copy.listing?.title ?? "Available now"}</h2><ProductGrid products={products} signedIn={Boolean(user)} priorityCount={0} /></section>
       ) : null}
 
       {/* 2. The request itself. */}
@@ -192,7 +199,7 @@ export async function ServicePage({ slug }: { slug: ServiceSlug }) {
           <a href={contact.tel} className="inline-flex items-center gap-2 font-medium text-brand-700 hover:underline"><Phone className="h-4 w-4 shrink-0" aria-hidden />{contact.phone}</a>
           <a href={`mailto:${facts.email}`} className="inline-flex items-center gap-2 font-medium text-brand-700 hover:underline"><Mail className="h-4 w-4 shrink-0" aria-hidden />{facts.email}</a>
           <span className="inline-flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" aria-hidden />{facts.street ? `${facts.street}, ` : ""}{site.city}, {site.state} {site.defaultPincode}</span>
-          {facts.fssai && (copy.category || slug === "bulk-gifts-sweets-merta-city") ? <span className="text-xs text-ink-3">FSSAI licence no. {facts.fssai}</span> : null}
+          {facts.fssai && (copy.category || copy.listing || slug === "bulk-gifts-sweets-merta-city") ? <span className="text-xs text-ink-3">FSSAI licence no. {facts.fssai}</span> : null}
         </div>
         <p lang="hi" className="mt-2 text-xs text-ink-3">कॉल या WhatsApp करें, हम हिंदी में बात करते हैं।</p>
       </section>
