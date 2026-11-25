@@ -74,6 +74,7 @@ export default async function HomePage() {
           tabs={railTabs}
           lead={<><BannerCarousel key="banner" banners={banners} art={bannerArt} /><DealZone key="deals" deals={home.deals} /><LateNight key="night" tiles={home.night} hours={settings.business_hours as { open?: string; close?: string } | null} /></>}
           items={home.sections.map((s, i) => ({ key: s.key, node: <ProductSection key={s.key} section={s} first={i === 0} /> }))}
+          lines={home.lines.filter((l) => l.section.products.length).map((l) => ({ key: l.slug, node: <ProductSection key={l.section.key} section={l.section} /> }))}
         />
       ) : (
         <>

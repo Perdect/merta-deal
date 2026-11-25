@@ -32,7 +32,9 @@ export type DealGroup = { key: string; name: string; href: string; pct: number; 
  * search it opens. Built from the live catalogue, so a tile exists only while something in it can be ordered.
  */
 export type NightTile = { key: string; label: string; href: string; images: string[]; count: number };
-export type HomeData = { categories: HomeCategory[]; sections: HomeSection[]; offers: WelcomeOffer[]; deals: DealGroup[]; night: NightTile[] };
+/** Everything one line of the shop sells, for the home's category chips: no row limit and no "See all". */
+export type HomeLine = { slug: string; section: HomeSection };
+export type HomeData = { categories: HomeCategory[]; sections: HomeSection[]; lines: HomeLine[]; offers: WelcomeOffer[]; deals: DealGroup[]; night: NightTile[] };
 /**
  * What the Late Night block offers. The catalogue has no shelves under its four lines, so each tile is a
  * search: `q` is the word the tile opens (`/search?q=…`, kept inside `line` when that line exists) and
@@ -61,7 +63,7 @@ const cachedHomeData = unstable_cache(async (essentialSlugs: string[], welcomeCo
   const nowIso = new Date().toISOString();
   const [cats, cards, coupon] = await Promise.all([
     supabase.from("categories").select("id, name, slug, color, image_url, parent_id, sort_order").eq("is_active", true).order("sort_order"),
-    supabase.from("v_product_cards").select("*").not("inventory_id", "is", null).order("popularity_score", { ascending: false }).limit(150),
+    supabase.from("v_product_cards").select("*").not("inventory_id", "is", null).order("popularity_score", { ascending: false }).limit(400),
     // Every live coupon (the welcome code is shown first).
     supabase.from("coupons").select("code, title, type, value, min_order_amount, max_discount, expires_at, usage_limit, used_count")
       .eq("is_active", true).lte("starts_at", nowIso).order("min_order_amount").limit(10),
@@ -113,6 +115,16 @@ const cachedHomeData = unstable_cache(async (essentialSlugs: string[], welcomeCo
     { key: "grocery", title: "Grocery essentials", href: "/c/grocery", products: take(inTop("grocery")) },
   ].filter((s) => s.products.length);
 
+  // A chosen chip shows the whole line: what can be ordered first (photos before plain tiles), then what is
+  // sold out, one card per product name (sizes of the same product are picked on the card).
+  const lines: HomeLine[] = top.map((c) => {
+    const all = products.filter((p) => topSlugOf(p) === c.slug)
+      .sort((a, b) => Number(sellable(b)) - Number(sellable(a)) || Number(Boolean(b.image_url)) - Number(Boolean(a.image_url)));
+    const seen = new Set<string>();
+    const list = all.filter((p) => { const k = p.name.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    return { slug: c.slug, section: { key: `line-${c.slug}`, title: c.name, href: null, products: list } };
+  });
+
   const offers: WelcomeOffer[] = (coupon.data ?? [])
     .filter((k) => (!k.expires_at || k.expires_at > nowIso) && (k.usage_limit == null || (k.used_count ?? 0) < k.usage_limit))
     .map((k) => ({ code: k.code, title: k.title, discount: Number(k.value), isPercent: k.type === "percentage", minOrder: Number(k.min_order_amount ?? 0), maxDiscount: k.max_discount == null ? null : Number(k.max_discount), expiresAt: k.expires_at }))
@@ -135,7 +147,7 @@ const cachedHomeData = unstable_cache(async (essentialSlugs: string[], welcomeCo
     return { key: g.key, label: g.label, href: `/search?q=${encodeURIComponent(g.q)}${line ? `&category=${line}` : ""}`, images: [...new Set(images)].slice(0, 2), count: list.length };
   }).filter((t) => t.images.length > 0);
 
-  return { categories, sections, offers, deals, night };
+  return { categories, sections, lines, offers, deals, night };
 }, ["home-data"], { tags: [CATALOGUE_TAG, "coupons"], revalidate: 60 });
 /** Served from the data cache for a minute: the home screen is the same for every visitor. */
 export const getHomeData = cache((essentialSlugs: string[], welcomeCode: string) => cachedHomeData(essentialSlugs, welcomeCode));

@@ -15,9 +15,9 @@ import { haptic } from "@/lib/haptics";
  * lines in the catalogue's `sort_order` with the picture set in Admin → Categories — there is no slug list
  * in here, so adding or reordering a line is still an admin change.
  *
- * Under "All" the home leads with the banner and the Deal Zone (`lead`), then every row. Picking a line
- * hides the lead and the rows that belong to the others; "All" brings them back. On a phone the row
- * scrolls sideways.
+ * Under "All" the home leads with the banner and the Deal Zone (`lead`), then every row (a few products
+ * each, with "See all"). Picking a line hides all of that and shows the line's whole range instead
+ * (`lines`: every product, no "See all"); "All" brings the rows back. On a phone the chips scroll sideways.
  *
  * The lead and the sections are rendered on the server and handed in as nodes, so switching costs no
  * fetch and no re-render of the product grids: what is not chosen is `hidden`, still in the document, still
@@ -28,9 +28,11 @@ export type BrowseItem = { key: string; node: React.ReactNode };
 
 const ALL = "__all__";
 
-export function HomeBrowse({ tabs, items, lead }: {
+export function HomeBrowse({ tabs, items, lines, lead }: {
   tabs: CategoryTab[];
   items: BrowseItem[];
+  /** One block per line (key = the line's slug) with everything it sells: shown when that chip is chosen. */
+  lines?: BrowseItem[];
   /** Banner and offers: shown under "All" only. */
   lead?: React.ReactNode;
 }) {
@@ -40,7 +42,8 @@ export function HomeBrowse({ tabs, items, lead }: {
   const options = React.useMemo(() => [{ slug: ALL, name: "All", image: null as string | null }, ...tabs.map((t) => ({ slug: t.slug, name: t.name, image: t.image }))], [tabs]);
 
   // A line the customer picked but that has no row of its own (nothing listed yet) still gets an answer.
-  const shown = active === ALL ? items : items.filter((i) => i.key === active);
+  const shown = active === ALL ? items : lines ? [] : items.filter((i) => i.key === active);
+  const fullLine = active === ALL ? undefined : lines?.find((l) => l.key === active);
   const activeTab = tabs.find((t) => t.slug === active);
 
   /** Choose a tab and keep its pill in view: on a phone the track scrolls, and the choice must not sit off-screen. */
@@ -97,7 +100,13 @@ export function HomeBrowse({ tabs, items, lead }: {
           </div>
         ))}
 
-        {active !== ALL && shown.length === 0 ? (
+        {lines?.map((l) => (
+          <div key={`line-${l.key}`} hidden={l !== fullLine} className={cn(l !== fullLine && "hidden")}>
+            {l.node}
+          </div>
+        ))}
+
+        {active !== ALL && shown.length === 0 && !fullLine ? (
           <section className="px-4 sm:px-0">
             <div className="rounded-lg border border-line bg-card p-6 text-center shadow-card">
               <p className="font-display text-base font-bold text-ink">{activeTab?.name ?? "This category"} is coming soon</p>
