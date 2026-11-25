@@ -148,5 +148,20 @@ ok("customers cannot read the passbook or the overview", /FORBIDDEN/.test((await
 ok("stock never went negative anywhere", (await one(`select count(*)::int n from inventory where stock_qty < 0 or reserved_qty < 0`)).n === 0);
 ok("every passbook row balances: before + delta = after", (await one(`select count(*)::int n from inventory_passbook where available_before + delta_available <> available_after or reserved_before + delta_reserved <> reserved_after`)).n === 0);
 
+console.log("Deleting a product (0064)");
+await as(ADMIN);
+const cat = (await one(`select category_id from products where id = (select product_id from inventory where id = $1)`, [A])).category_id;
+const np = (await one(`insert into products (name, category_id, weight_value, weight_unit, mrp, is_active) values ('Never Sold Test Item', $1, 1, 'pcs', 50, true) returning id`, [cat])).id;
+const ni = (await one(`insert into inventory (product_id, selling_price, mrp, stock_qty, is_active) values ($1, 50, 50, 0, true) returning id`, [np])).id;
+await q(`select public.adjust_stock($1::uuid, 50, 'restock', 'Opening stock')`, [ni]);
+ok("a never-sold product has passbook history", (await pb(ni)).length === 1);
+const delErr = await err(`delete from products where id = $1`, [np]);
+ok("it can be deleted, and its listing and passbook rows go with it", delErr === null && (await one(`select count(*)::int n from products where id = $1`, [np])).n === 0 && (await one(`select count(*)::int n from inventory_passbook where inventory_id = $1 or product_id = $2`, [ni, np])).n === 0, delErr ?? "");
+const soldProduct = (await one(`select product_id from inventory where id = $1`, [A])).product_id;
+const soldErr = await err(`delete from products where id = $1`, [soldProduct]);
+ok("a product with past orders still cannot be deleted (order lines keep it)", /foreign key|violates/i.test(soldErr ?? "") && (await pb(A)).length >= 4, soldErr ?? "");
+const someRow = (await q(`select id from inventory_passbook order by id desc limit 1`))[0];
+ok("a statement aimed at the passbook is still refused, update and delete", /PASSBOOK_IMMUTABLE/.test((await err(`update inventory_passbook set product_id = null where id = $1`, [someRow.id])) ?? "") && /PASSBOOK_IMMUTABLE/.test((await err(`delete from inventory_passbook where id = $1`, [someRow.id])) ?? ""));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
