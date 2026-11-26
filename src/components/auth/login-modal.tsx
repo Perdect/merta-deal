@@ -9,20 +9,17 @@ import { sendPhoneOtpAction, verifyPhoneOtpAction } from "@/lib/actions/auth";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/states";
-import { LogoMark } from "@/components/ui/misc";
 import { InstallButtons } from "@/components/pwa/install-buttons";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useDialog } from "@/components/ui/overlay";
-import { LoginArt } from "./login-art";
 import { OtpInput } from "./otp-input";
 
 /**
  * Sign-in over the current page: mobile number → the 6-digit code sent to it, and nothing else. A number
  * seen for the first time gets its account when the code is checked, so there is no sign-up, no PIN and no
- * guest button. Two panels on larger screens (illustration + form); a bottom sheet with a short illustration
- * banner on phones. Used from the cart panel so nobody loses their place: a guest session's id is sent along
+ * guest button. One compact card (a bottom sheet on phones): the headline names the delivery time from the
+ * settings, then the number, Continue, the terms and the app links; no photo and no logo. Used from the cart panel so nobody loses their place: a guest session's id is sent along
  * and the server carries its cart and addresses over to the account (merge_guest_cart). Errors are the
  * server's own and stay on the card.
  */
@@ -71,54 +68,50 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
   if (!open || !hydrated) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-ink/50 animate-fade-in motion-reduce:animate-none" onClick={onClose} aria-hidden="true" />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="login-modal-title" tabIndex={-1} className="relative grid w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-3xl sm:grid-cols-[1fr_1.05fr] sm:overflow-hidden sm:rounded-2xl">
-        <button type="button" onClick={onClose} aria-label="Close" className="tap absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-ink-2 shadow-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600 sm:shadow-none"><X className="h-5 w-5" aria-hidden /></button>
-        {/* Illustration: a short banner on phones, a full panel beside the form from sm up. The words sit in
-            their own strip in the ground band's green, so they are never drawn over the scooter. */}
-        {/* From sm up the photo covers the whole panel (as tall as the form beside it) and the words sit over its
-            lower edge on a green fade, so no white band is left between the photo and the caption. */}
-        <div className="relative flex flex-col overflow-hidden bg-[#329537] sm:min-h-[460px]">
-          <div className="relative h-[46vw] max-h-52 sm:absolute sm:inset-0 sm:h-auto sm:max-h-none"><LoginArt className="absolute inset-0 h-full w-full" /></div>
-          <div className="relative bg-[#329537] px-4 pb-3 pt-1 text-center text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:bg-transparent sm:bg-gradient-to-t sm:from-[#2b8a30] sm:via-[#329537]/90 sm:to-transparent sm:pb-6 sm:pt-14">
-            <p lang="hi" className="font-display text-base font-bold leading-snug sm:text-2xl">मेड़ता की शॉपिंग, अब ऑनलाइन</p>
-            <p className="text-xs font-medium text-white/90 sm:mt-1 sm:text-[15px]">Fresh groceries at your door in {eta}</p>
-          </div>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="login-modal-title" aria-describedby={title ? "login-modal-purpose" : undefined} tabIndex={-1}
+        className="relative w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card px-5 pb-[calc(1.25rem+var(--safe-bottom))] pt-5 shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-[400px] sm:rounded-3xl sm:px-7 sm:pb-6 sm:pt-6">
+        <div className="flex justify-end">
+          <button type="button" onClick={onClose} aria-label="Close" className="tap -mr-1 -mt-1 flex h-11 w-11 items-center justify-center rounded-full border border-line-2 text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600"><X className="h-5 w-5" aria-hidden /></button>
         </div>
 
-        <div className="relative px-5 pb-[calc(1.5rem+var(--safe-bottom))] pt-5 sm:px-8 sm:py-8">
-          <div className="flex justify-center"><LogoMark size={52} /></div>
-          <p className="mt-3 text-center text-xs font-bold uppercase tracking-wide text-brand-700 sm:mt-4">Customer login</p>
-          <h2 id="login-modal-title" className="mt-1 text-center font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{step === "otp" ? "OTP Verification" : title}</h2>
+        {/* One plain headline, the delivery time from the settings picked out in the brand colour. */}
+        <h2 id="login-modal-title" className="-mt-2 text-center font-display text-[26px] font-extrabold leading-tight tracking-tight text-ink">
+          {step === "otp" ? "Enter the code" : <>Groceries delivered in<br /><span className="text-brand-600">{eta}</span></>}
+        </h2>
+        {title ? <p id="login-modal-purpose" className="sr-only">{title}</p> : null}
 
-          {step === "mobile" ? (
-            <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); void sendOtp(); }} noValidate>
-              <Input name="mobile" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={mobile} onChange={(e) => { setMobile(e.target.value.replace(/\D/g, "").slice(0, 10)); setError(null); }} autoFocus
-                leftIcon={<span className="inline-flex items-center gap-1 text-sm font-bold text-ink"><span aria-hidden>🇮🇳</span>+91</span>} className="h-14 pl-20 text-base" placeholder="Enter Phone Number" aria-label="Mobile number" disabled={!env.phoneAuthEnabled} />
-              {env.phoneAuthEnabled ? null : <Alert tone="warning">Sign-in by OTP is not switched on for this site yet.</Alert>}
-              {error ? <Alert tone="danger">{error}</Alert> : null}
-              <Button type="submit" size="lg" fullWidth className="h-13 rounded-xl text-base" disabled={mobile.length !== 10 || !env.phoneAuthEnabled} loading={busy}>Continue</Button>
-            </form>
-          ) : (
-            <div className="mt-6 space-y-4">
-              <p className="flex flex-wrap items-center justify-center gap-1 text-sm text-ink-2">OTP has been sent to <span className="font-semibold text-ink">+91 {mobile}</span>
-                <button type="button" onClick={() => { setStep("mobile"); setOtp(""); setError(null); }} aria-label="Change mobile number" className="tap inline-flex h-9 w-9 items-center justify-center rounded-full text-brand-700 hover:bg-surface-2"><Pencil className="h-4 w-4" aria-hidden /></button></p>
-              <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(null); if (v.length === 6) void verifyOtp(v); }} autoFocus disabled={busy} />
-              {error ? <Alert tone="danger">{error}</Alert> : null}
-              <Button type="button" size="lg" fullWidth className="h-13 rounded-xl text-base" disabled={otp.length !== 6} loading={busy} onClick={() => void verifyOtp()}>Verify &amp; continue</Button>
-              <p className="text-center text-sm text-ink-3" aria-live="polite">
-                {cooldown > 0 ? <>Resend OTP in <span className="font-semibold tabular-nums text-ink">{cooldown}s</span></> : <button type="button" onClick={() => void sendOtp()} disabled={busy} className="tap min-h-11 font-semibold text-brand-700">Resend OTP</button>}
-              </p>
-            </div>
-          )}
-
-          <p className="mt-4 text-center text-xs leading-relaxed text-ink-3">By continuing, you agree to our <Link href="/terms" target="_blank" className="font-semibold text-brand-700 underline underline-offset-2">Terms and Conditions</Link> and <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 underline underline-offset-2">Privacy Policy</Link>.</p>
-          <p className="mt-2 text-center text-xs text-ink-3">New here? The same step creates your account.</p>
-          <div className="mt-5 border-t border-line pt-4">
-            <p className="text-center text-sm font-bold text-ink">Get the app for a better experience</p>
-            <InstallButtons className="mt-3 flex flex-wrap justify-center gap-2 space-y-0 [&>p]:hidden" />
+        {step === "mobile" ? (
+          <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); void sendOtp(); }} noValidate>
+            <label className="flex h-14 items-center gap-3 rounded-xl border-[1.5px] border-ink bg-card px-3.5 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
+              <span className="flex shrink-0 items-center gap-1.5 border-r border-line-2 pr-3 text-base font-semibold text-ink"><span aria-hidden>🇮🇳</span>+91</span>
+              <input name="mobile" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={mobile} autoFocus disabled={!env.phoneAuthEnabled}
+                onChange={(e) => { setMobile(e.target.value.replace(/\D/g, "").slice(0, 10)); setError(null); }}
+                placeholder="Enter Phone Number" aria-label="Mobile number" className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-4 disabled:opacity-60" />
+            </label>
+            {env.phoneAuthEnabled ? null : <Alert tone="warning">Sign-in by OTP is not switched on for this site yet.</Alert>}
+            {error ? <Alert tone="danger">{error}</Alert> : null}
+            <Button type="submit" size="lg" fullWidth className="h-13 rounded-xl text-base" disabled={mobile.length !== 10 || !env.phoneAuthEnabled} loading={busy}>Continue</Button>
+          </form>
+        ) : (
+          <div className="mt-5 space-y-4">
+            <p className="flex flex-wrap items-center justify-center gap-1 text-sm text-ink-2">Sent to <span className="font-semibold text-ink">+91 {mobile}</span>
+              <button type="button" onClick={() => { setStep("mobile"); setOtp(""); setError(null); }} aria-label="Change mobile number" className="tap inline-flex h-9 w-9 items-center justify-center rounded-full text-brand-700 hover:bg-surface-2"><Pencil className="h-4 w-4" aria-hidden /></button></p>
+            <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(null); if (v.length === 6) void verifyOtp(v); }} autoFocus disabled={busy} />
+            {error ? <Alert tone="danger">{error}</Alert> : null}
+            <Button type="button" size="lg" fullWidth className="h-13 rounded-xl text-base" disabled={otp.length !== 6} loading={busy} onClick={() => void verifyOtp()}>Verify &amp; continue</Button>
+            <p className="text-center text-sm text-ink-3" aria-live="polite">
+              {cooldown > 0 ? <>Resend code in <span className="font-semibold tabular-nums text-ink">{cooldown}s</span></> : <button type="button" onClick={() => void sendOtp()} disabled={busy} className="tap min-h-11 font-semibold text-brand-700">Resend code</button>}
+            </p>
           </div>
+        )}
+
+        <p className="mt-4 text-center text-[13px] leading-relaxed text-ink-3">By continuing, you agree to our<br /><Link href="/terms" target="_blank" className="font-semibold text-brand-700 hover:underline">Terms of Use</Link> &amp; <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 hover:underline">Privacy Policy</Link></p>
+
+        <div className="mt-6 rounded-2xl bg-surface-2 px-4 py-4">
+          <p className="text-center text-[13px] text-ink-2">Order faster and easier every time with the Merta Deal app</p>
+          <InstallButtons className="mt-3 flex flex-nowrap justify-center gap-2 space-y-0 [&>p]:hidden [&_a]:max-w-[calc(50%-4px)]!" />
         </div>
       </div>
     </div>,
