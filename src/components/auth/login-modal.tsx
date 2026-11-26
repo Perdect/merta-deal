@@ -25,15 +25,15 @@ import { OtpInput } from "./otp-input";
  * and the server carries its cart and addresses over to the account (merge_guest_cart). Errors are the
  * server's own and stay on the card.
  */
-export function LoginModal({ open, onClose, onVerified, eta, title = "Login to start ordering", defaultMobile }: { open: boolean; onClose: () => void; /** Called instead of `onClose` once the code is accepted, for hosts that carry on with what the customer was doing. */ onVerified?: () => void; eta: string; /** Heading, e.g. "Login to place your order" from the cart. */ title?: string; /** Mobile number already given with the delivery address: pre-filled so it is not typed twice. Pass it as `key` too so a new address refreshes it. */ defaultMobile?: string | null }) {
+export function LoginModal({ open, onClose, onVerified, eta, title = "Login to start ordering", defaultMobile, previewStep }: { open: boolean; onClose: () => void; /** Called instead of `onClose` once the code is accepted, for hosts that carry on with what the customer was doing. */ onVerified?: () => void; eta: string; /** Heading, e.g. "Login to place your order" from the cart. */ title?: string; /** Mobile number already given with the delivery address: pre-filled so it is not typed twice. Pass it as `key` too so a new address refreshes it. */ defaultMobile?: string | null; /** Development preview only: open on the code step without sending anything. */ previewStep?: "otp" }) {
   const hydrated = useHydrated();
   const router = useRouter();
   const [mobile, setMobile] = React.useState(() => { const d = (defaultMobile ?? "").replace(/\D/g, "").slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : ""; });
-  const [step, setStep] = React.useState<"mobile" | "otp">("mobile");
+  const [step, setStep] = React.useState<"mobile" | "otp">(previewStep ?? "mobile");
   const [otp, setOtp] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [cooldown, setCooldown] = React.useState(0);
+  const [cooldown, setCooldown] = React.useState(previewStep ? 24 : 0);
   const [guestId, setGuestId] = React.useState("");
   React.useEffect(() => {
     if (cooldown <= 0) return;
@@ -83,8 +83,8 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
 
         {/* One plain headline, the delivery time from the settings picked out in the brand colour. */}
         {step === "mobile" ? <p className="-mt-2 flex justify-center"><span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">Best Offers • Daily Savings</span></p> : null}
-        <h2 id="login-modal-title" className={cn("text-center font-display text-[24px] font-extrabold leading-tight tracking-tight text-ink sm:text-[26px]", step === "otp" ? "-mt-2" : "mt-3")}>
-          {step === "otp" ? "Enter the code" : <>Your daily Kirana delivered in <span className="whitespace-nowrap text-brand-600">{eta}</span></>}
+        <h2 id="login-modal-title" className={cn("font-display font-extrabold leading-tight tracking-tight text-ink", step === "otp" ? "-mt-4 pr-12 text-left text-[24px]" : "mt-3 text-center text-[24px] sm:text-[26px]")}>
+          {step === "otp" ? "OTP Verification" : <>Your daily Kirana delivered in <span className="whitespace-nowrap text-brand-600">{eta}</span></>}
         </h2>
         {step === "mobile" ? <p className="mt-1.5 text-center text-sm text-ink-2">Shop smarter with great deals and fast delivery.</p> : null}
         {title ? <p id="login-modal-purpose" className="sr-only">{title}</p> : null}
@@ -102,21 +102,22 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
             <Button type="submit" size="lg" fullWidth className="h-13 rounded-xl text-base" disabled={mobile.length !== 10 || !env.phoneAuthEnabled} loading={busy}>Continue</Button>
           </form>
         ) : (
-          <div className="mt-5 space-y-4">
-            <p className="flex flex-wrap items-center justify-center gap-1 text-sm text-ink-2">Sent to <span className="font-semibold text-ink">+91 {mobile}</span>
-              <button type="button" onClick={() => { setStep("mobile"); setOtp(""); setError(null); }} aria-label="Change mobile number" className="tap inline-flex h-9 w-9 items-center justify-center rounded-full text-brand-700 hover:bg-surface-2"><Pencil className="h-4 w-4" aria-hidden /></button></p>
-            <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(null); if (v.length === 6) void verifyOtp(v); }} autoFocus disabled={busy} />
+          <div className="mt-2 space-y-4">
+            <p className="flex flex-wrap items-center gap-1 text-[15px] text-ink-2">OTP has been sent to <span className="font-medium text-ink">+91 {mobile}</span>
+              <button type="button" onClick={() => { setStep("mobile"); setOtp(""); setError(null); }} aria-label="Change mobile number" className="tap -my-2 inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink pointer-coarse:h-11 pointer-coarse:w-11"><Pencil className="h-4 w-4" aria-hidden /></button></p>
+            {/* The code is checked as soon as the sixth digit is in; a wrong one clears the boxes and says why. */}
+            <OtpInput look="plain" value={otp} onChange={(v) => { setOtp(v); setError(null); if (v.length === 6) void verifyOtp(v); }} autoFocus disabled={busy} className="pt-2" />
+            {busy ? <p className="flex items-center gap-2 text-sm text-ink-2" role="status"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600 motion-reduce:animate-none" aria-hidden />Checking the code…</p> : null}
             {error ? <Alert tone="danger">{error}</Alert> : null}
-            <Button type="button" size="lg" fullWidth className="h-13 rounded-xl text-base" disabled={otp.length !== 6} loading={busy} onClick={() => void verifyOtp()}>Verify &amp; continue</Button>
-            <p className="text-center text-sm text-ink-3" aria-live="polite">
-              {cooldown > 0 ? <>Resend code in <span className="font-semibold tabular-nums text-ink">{cooldown}s</span></> : <button type="button" onClick={() => void sendOtp()} disabled={busy} className="tap min-h-11 font-semibold text-brand-700">Resend code</button>}
+            <p className="text-[15px] text-ink-2" aria-live="polite">
+              {cooldown > 0 ? <>Resend OTP in <span className="font-bold tabular-nums text-ink">{cooldown}s</span></> : <button type="button" onClick={() => void sendOtp()} disabled={busy} className="tap -ml-1 min-h-11 px-1 font-semibold text-brand-700 hover:underline">Resend OTP</button>}
             </p>
           </div>
         )}
 
-        <p className="mt-4 text-center text-[13px] leading-relaxed text-ink-3">By continuing, you agree to our<br /><Link href="/terms" target="_blank" className="font-semibold text-brand-700 hover:underline">Terms of Use</Link> &amp; <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 hover:underline">Privacy Policy</Link></p>
+        {step === "mobile" ? <p className="mt-4 text-center text-[13px] leading-relaxed text-ink-3">By continuing, you agree to our<br /><Link href="/terms" target="_blank" className="font-semibold text-brand-700 hover:underline">Terms of Use</Link> &amp; <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 hover:underline">Privacy Policy</Link></p> : null}
 
-        <div className="mt-6 rounded-2xl bg-surface-2 px-4 py-4">
+        <div className={cn("rounded-2xl bg-surface-2 px-4 py-4", step === "otp" ? "mt-10" : "mt-6")}>
           <p className="text-center text-[13px] text-ink-2">Order faster and easier every time with the Merta Deal app</p>
           <InstallButtons className="mt-3 flex flex-nowrap justify-center gap-2 space-y-0 [&>p]:hidden [&_a]:max-w-[calc(50%-4px)]!" />
         </div>
