@@ -50,6 +50,13 @@ async function audit(action: string, entity: string, entityId: string | null, be
 
 // Admin edits also clear the shared catalogue/settings cache so the shop shows them at once.
 function revalidate(...paths: string[]) { for (const p of paths) revalidatePath(p); revalidateTag("catalogue", { expire: 0 }); revalidateTag("settings", { expire: 0 }); }
+/**
+ * For actions that change orders, users, riders, notifications or tickets: never the shop's catalogue or
+ * settings cache (expiring those on every Accept / Packed rebuilt the shop's pages for nothing and spent the
+ * Vercel Hobby allowance). Only the listed pages; order buttons pass none, because revalidatePath made the
+ * action re-render the whole page before answering (the long spinner) and their buttons refresh anyway.
+ */
+function revalidateOps(...paths: string[]) { for (const p of paths) revalidatePath(p); }
 
 /* ------------------------------------------------------------------------------------------------
  * Users
@@ -87,7 +94,7 @@ export async function setUserRoleAction(userId: string, role: Enums<"user_role">
     }
     const { error } = await supabase.rpc("admin_set_user_role", { p_user_id: parsed.data.userId, p_role: parsed.data.role });
     if (error) return fail(error);
-    revalidate("/admin/users", `/admin/users/${userId}`);
+    revalidateOps("/admin/users", `/admin/users/${userId}`);
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
@@ -103,7 +110,7 @@ export async function setUserActiveAction(userId: string, isActive: boolean): Pr
     const { error } = await supabase.from("profiles").update({ is_active: isActive }).eq("id", userId);
     if (error) return fail(error);
     await audit(isActive ? "user.activate" : "user.deactivate", "profiles", userId, before, { is_active: isActive });
-    revalidate("/admin/users", `/admin/users/${userId}`);
+    revalidateOps("/admin/users", `/admin/users/${userId}`);
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
@@ -115,7 +122,7 @@ export async function creditWalletAction(userId: string, amount: number, descrip
     await requireAdmin();
     const { data, error } = await adminRpc<{ balance: number }>("admin_credit_wallet", { p_user_id: parsed.data.userId, p_amount: parsed.data.amount, p_description: parsed.data.description });
     if (error) return fail(error);
-    revalidate(`/admin/users/${userId}`);
+    revalidateOps(`/admin/users/${userId}`);
     return { ok: true, data: { balance: Number(data?.balance ?? 0) } };
   } catch (e) { return fail(e); }
 }
@@ -331,7 +338,7 @@ export async function assignRiderAction(orderId: string, riderId: string): Promi
     if (error) return fail(error);
     // The chosen rider's push / SMS, and the "request closed" notice for riders whose open request this replaced (0058).
     after(() => deliverRiderAlerts({ orderId }).catch(() => undefined));
-    revalidate(`/admin/orders/${orderId}`, "/admin/orders", "/admin");
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: { assignmentId: String(data) } };
   } catch (e) { return fail(e); }
 }
@@ -346,7 +353,7 @@ export async function unassignRiderAction(orderId: string, note?: string): Promi
       const m = /^(PICKED_UP|NO_RIDER):\s*(.+)$/.exec(error.message);
       return { ok: false, error: m ? m[2] : friendlyError(error) };
     }
-    revalidate(`/admin/orders/${orderId}`, "/admin/orders", "/admin");
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     // The unassigned rider's "no longer yours" notice and the next riders' requests (0058).
     after(() => deliverRiderAlerts({ orderId }).catch(() => undefined));
     const res = data as { reassigned_to?: string | null } | null;
@@ -362,7 +369,7 @@ export async function redispatchAction(orderId: string): Promise<ActionResult<{ 
     if (error) return fail(error);
     await audit("dispatch.rerun", "orders", orderId, null, { assignment_id: data ?? null });
     after(() => deliverRiderAlerts({ orderId }).catch(() => undefined));
-    revalidate(`/admin/orders/${orderId}`, "/admin");
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: { assignmentId: (data as string | null) ?? null } };
   } catch (e) { return fail(e); }
 }
@@ -374,7 +381,7 @@ export async function adminCancelOrderAction(orderId: string, reason: string): P
     const supabase = await requireAdmin();
     const { error } = await supabase.rpc("cancel_order", { p_order_id: orderId, p_reason: `Cancelled by admin: ${parsed.data.reason}` });
     if (error) return fail(error);
-    revalidate(`/admin/orders/${orderId}`, "/admin/orders", "/admin", `/orders/${orderId}`);
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
@@ -390,7 +397,7 @@ export async function fulfilOrderAction(orderId: string, action: FulfilAction, n
     const { data, error } = await supabase.rpc("fulfil_order", { p_order_id: orderId, p_action: parsed.data.action, p_note: parsed.data.note ?? undefined });
     if (error) return fail(error);
     const r = data as { status: Enums<"order_status">; assignment_id: string | null };
-    revalidate("/admin/orders", `/admin/orders/${orderId}`, "/admin", `/orders/${orderId}`);
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: { status: r.status, assignment_id: r.assignment_id ?? null } };
   } catch (e) { return fail(e); }
 }
@@ -406,7 +413,7 @@ export async function resolveOrderReviewAction(orderId: string, note?: string): 
     await requireAdmin();
     const { data, error } = await adminRpc<{ ok: boolean; already: boolean }>("admin_resolve_order_review", { p_order_id: orderId, p_note: parsed.data.note || null });
     if (error) return { ok: false, error: /could not find the function|schema cache/i.test(error.message) ? "Order timing is not switched on yet (migration 0062 has not been applied)." : friendlyError(error) };
-    revalidate("/admin/orders", `/admin/orders/${orderId}`, "/admin");
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: { already: Boolean(data?.already) } };
   } catch (e) { return fail(e); }
 }
@@ -423,7 +430,7 @@ export async function issueRefundAction(orderId: string, amount?: number): Promi
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; refundId?: string; amount?: number; error?: string };
     if (!res.ok || !body.ok) return { ok: false, error: body.error ?? (res.status === 503 ? "Razorpay is not configured on this deployment (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, SUPABASE_SERVICE_ROLE_KEY). Mark the refund manually after paying out." : `Refund failed (${res.status})`) };
     await audit("payment.refund", "payments", orderId, null, { refund_id: body.refundId, amount: body.amount, via: "razorpay" });
-    revalidate(`/admin/orders/${orderId}`, "/admin/payments", "/admin");
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: { refundId: body.refundId!, amount: body.amount! } };
   } catch (e) { return fail(e); }
 }
@@ -436,7 +443,7 @@ export async function markRefundManualAction(orderId: string, reference: string,
     const { error } = await supabase.rpc("mark_refund_processed", { p_order_id: orderId, p_refund_id: `manual:${parsed.data.reference}`, p_amount: parsed.data.amount, p_raw: { manual: true, reference: parsed.data.reference } });
     if (error) return fail(error);
     await audit("payment.refund_manual", "payments", orderId, null, { reference: parsed.data.reference, amount: parsed.data.amount });
-    revalidate(`/admin/orders/${orderId}`, "/admin/payments", "/admin");
+    // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
@@ -546,7 +553,7 @@ export async function setRiderStatusAction(riderId: string, status: Enums<"rider
     };
     const [title, body] = msg[parsed.data.status];
     await supabase.rpc("admin_notify_user", { p_user_id: rider.user_id, p_type: "rider_status", p_title: title, p_body: body, p_data: { status: parsed.data.status } });
-    revalidate("/admin/riders", `/admin/riders/${riderId}`, "/admin");
+    revalidateOps("/admin/riders", `/admin/riders/${riderId}`, "/admin");
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
@@ -558,7 +565,7 @@ export async function updateRiderAdminAction(riderId: string, input: { vehicle_t
     const supabase = await requireAdmin();
     const { error } = await supabase.from("delivery_partners").update(parsed.data).eq("id", riderId);
     if (error) return fail(error);
-    revalidate(`/admin/riders/${riderId}`);
+    revalidateOps(`/admin/riders/${riderId}`);
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
@@ -699,7 +706,7 @@ export async function broadcastAction(input: { audience: "all" | "customers" | "
     await requireAdmin();
     const { data, error } = await adminRpc<number>("admin_broadcast_notification", { p_audience: parsed.data.audience, p_title: parsed.data.title, p_body: parsed.data.body, p_user_email: parsed.data.email || null });
     if (error) return fail(error);
-    revalidate("/admin/notifications");
+    revalidateOps("/admin/notifications");
     return { ok: true, data: { recipients: Number(data ?? 0) } };
   } catch (e) { return fail(e); }
 }
@@ -709,7 +716,7 @@ export async function markAdminNotificationsReadAction(ids?: string[]): Promise<
     const supabase = await requireAdmin();
     const { data, error } = await supabase.rpc("mark_notifications_read", { p_ids: ids });
     if (error) return fail(error);
-    revalidate("/admin/notifications");
+    revalidateOps("/admin/notifications");
     return { ok: true, data: Number(data ?? 0) };
   } catch (e) { return fail(e); }
 }
@@ -737,7 +744,7 @@ export async function updateTicketAction(ticketId: string, input: { status?: Enu
     if (parsed.data.status && parsed.data.status !== before.status && (parsed.data.status === "resolved" || parsed.data.status === "closed")) {
       await supabase.rpc("admin_notify_user", { p_user_id: before.user_id, p_type: "ticket_status", p_title: `Ticket ${before.ticket_number} ${parsed.data.status}`, p_body: "Our support team has updated your ticket. Reply if you still need help.", p_data: { ticket_id: ticketId } });
     }
-    revalidate("/admin/support", `/admin/support/${ticketId}`, `/account/support/${ticketId}`);
+    revalidateOps("/admin/support", `/admin/support/${ticketId}`, `/account/support/${ticketId}`);
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
