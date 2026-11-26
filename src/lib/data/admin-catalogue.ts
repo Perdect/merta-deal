@@ -30,11 +30,18 @@ export type ProductFilters = {
   stock?: string; sort?: string;
 };
 
+/**
+ * The list's own default (no `sort` in the URL) is "sizes": name, then brand, then price, so the sizes
+ * of one product (same name + brand, e.g. Medium / King Size) sit next to each other. `name` is the
+ * same order (older links). With no `sort` at all, `listCatalogueProducts` keeps newest first for
+ * its other callers (the scan search).
+ */
 export const PRODUCT_SORTS = [
-  { value: "name", label: "Name (A–Z)" },
+  { value: "newest", label: "Newest first" },
   { value: "popular", label: "Most popular" },
   { value: "updated", label: "Recently updated" },
 ] as const;
+export const PRODUCT_DEFAULT_SORT_LABEL = "Name, sizes together";
 
 export type Listing = Pick<Tables<"inventory">, "id" | "product_id" | "selling_price" | "mrp" | "stock_qty" | "low_stock_threshold" | "max_order_qty" | "status" | "is_active" | "sold_count" | "updated_at">;
 const LISTING_COLS = "id, product_id, selling_price, mrp, stock_qty, low_stock_threshold, max_order_qty, status, is_active, sold_count, updated_at";
@@ -85,14 +92,65 @@ export async function listCatalogueProducts(f: ProductFilters & { page?: number 
   const page = f.page ?? 1;
   const select = PRODUCT_COLS + offerEmbed(Boolean(f.stock) && f.stock !== "unlisted");
   let base = supabase.from("products").select(select, { count: "exact" });
+  const sizes = f.sort === "sizes" || f.sort === "name";
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  base = (f.sort === "name" ? base.order("name") : f.sort === "popular" ? base.order("popularity_score", { ascending: false }).order("name") : f.sort === "updated" ? base.order("updated_at", { ascending: false }) : base.order("created_at", { ascending: false })) as any;
+  base = (sizes ? base.order("name").order("brand_id", { nullsFirst: true }).order("id") : f.sort === "popular" ? base.order("popularity_score", { ascending: false }).order("name") : f.sort === "updated" ? base.order("updated_at", { ascending: false }) : base.order("created_at", { ascending: false })) as any;
   let q = applyProductFilters(base.range(...pageRange(page)), f);
   if (f.stock === "unlisted") q = q.is("offer", null);
   const { data, count, error } = await q;
   if (error) return { items: [], total: 0, page, pageSize: PAGE_SIZE, error: error.message };
   const rows = (data ?? []) as unknown as (Omit<CatalogueProductRow, "offer"> & { offer: unknown })[];
-  return { items: rows.map((p) => ({ ...p, offer: unwrapOffer(p.offer) })), total: count ?? 0, page, pageSize: PAGE_SIZE, error: null };
+  const items = rows.map((p) => ({ ...p, offer: unwrapOffer(p.offer) }));
+  return { items: sizes ? orderSizesTogether(items) : items, total: count ?? 0, page, pageSize: PAGE_SIZE, error: null };
+}
+
+/** Rows with the same name and brand are sizes of one product (sibling products). */
+export const sizeGroupKey = (p: Pick<CatalogueProductRow, "name" | "brand">) => `${p.name.trim().toLowerCase()}|${(p.brand?.name ?? "").trim().toLowerCase()}`;
+
+/**
+ * The database already returns the page by name then brand id, so sizes are adjacent; within each run
+ * of one name this puts brands in alphabetical order and each product's sizes cheapest first (a size
+ * with no price yet goes last). Nothing is dropped: it only reorders rows inside a run of one name.
+ */
+export function orderSizesTogether<T extends Pick<CatalogueProductRow, "name" | "brand"> & { offer: Pick<Listing, "selling_price"> | null }>(rows: T[]): T[] {
+  const out: T[] = [];
+  const price = (r: T) => (r.offer ? Number(r.offer.selling_price) : Number.POSITIVE_INFINITY);
+  const brand = (r: T) => (r.brand?.name ?? "").toLowerCase();
+  for (let i = 0; i < rows.length;) {
+    const name = rows[i].name.trim().toLowerCase();
+    let j = i + 1;
+    while (j < rows.length && rows[j].name.trim().toLowerCase() === name) j++;
+    out.push(...rows.slice(i, j).map((r, n) => ({ r, n })).sort((a, b) => brand(a.r).localeCompare(brand(b.r)) || price(a.r) - price(b.r) || a.n - b.n).map((x) => x.r));
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * The summary strip over the list: how many live (switched-on) products are out of stock, low, paused,
+ * without a price or without a photo. Head-only counts, honouring the search, category and brand
+ * filters (not the tab, stock or photo filter, which the strip's own links set). A count that could
+ * not be read is null, never 0.
+ */
+export type ProductSummaryKey = "live" | "out_of_stock" | "low_stock" | "paused" | "unlisted" | "no_photo";
+export async function countProductSummary(f: ProductFilters): Promise<Record<ProductSummaryKey, number | null>> {
+  const supabase = await createClient();
+  const base: ProductFilters = { q: f.q, categoryIds: f.categoryIds, brand: f.brand, status: "" };
+  const parts: [ProductSummaryKey, ProductFilters][] = [
+    ["live", base],
+    ["out_of_stock", { ...base, stock: "out_of_stock" }],
+    ["low_stock", { ...base, stock: "low_stock" }],
+    ["paused", { ...base, stock: "paused" }],
+    ["unlisted", { ...base, stock: "unlisted" }],
+    ["no_photo", { ...base, photo: "0" }],
+  ];
+  const res = await Promise.all(parts.map(async ([key, pf]) => {
+    let q = applyProductFilters(supabase.from("products").select("id" + stockJoin(pf), { count: "exact", head: true }), pf);
+    if (pf.stock === "unlisted") q = q.is("offer", null);
+    const r = await q;
+    return [key, r.error ? null : r.count ?? 0] as const;
+  }));
+  return Object.fromEntries(res) as Record<ProductSummaryKey, number | null>;
 }
 
 /** Head-only counts per status tab, honouring search and the other filters. */

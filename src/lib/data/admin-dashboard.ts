@@ -26,6 +26,8 @@ export type Today = {
   /** Same IST clock time yesterday (null when yesterday had no orders by that time, so no comparison is shown). */
   ordersSameTimeYesterday: number | null; salesSameTimeYesterday: number | null;
   activeDeliveries: number; awaitingRider: number; onlineRiders: number;
+  /** Today's orders that were delivered: how many, and the average minutes from placing to delivery (null when none). */
+  deliveredToday: number; avgDeliveryMinutes: number | null;
 };
 
 /** Live counters for the top row. Today vs. the same time yesterday, so a partial day is compared fairly. */
@@ -37,7 +39,7 @@ export const getToday = cache(async (): Promise<Today> => {
   const yStart = new Date(todayStart.getTime() - 86400000);
   const ySameTime = new Date(now.getTime() - 86400000);
   const [today, yesterday, delivering, ready, riders] = await Promise.all([
-    supabase.from("orders").select("total, status").gte("created_at", todayStart.toISOString()),
+    supabase.from("orders").select("total, status, created_at, delivered_at").gte("created_at", todayStart.toISOString()),
     supabase.from("orders").select("total, status").gte("created_at", yStart.toISOString()).lt("created_at", ySameTime.toISOString()),
     supabase.from("orders").select("id", { count: "exact", head: true }).in("status", ["rider_assigned", "out_for_delivery"]),
     supabase.from("orders").select("id", { count: "exact", head: true }).eq("status", "ready_for_pickup"),
@@ -45,7 +47,11 @@ export const getToday = cache(async (): Promise<Today> => {
   ]);
   const sum = (rows: { total: number; status: string }[] | null) => (rows ?? []).filter((r) => r.status !== "cancelled" && r.status !== "rejected").reduce((a, r) => a + Number(r.total), 0);
   const yRows = yesterday.data ?? [];
+  // Measured, not estimated: only orders placed today that really have a delivery time.
+  const delivered = ((today.data ?? []) as { status: string; created_at: string; delivered_at: string | null }[]).filter((r) => r.status === "delivered" && r.delivered_at);
+  const avg = delivered.length ? Math.round(delivered.reduce((a, r) => a + (new Date(r.delivered_at!).getTime() - new Date(r.created_at).getTime()) / 60000, 0) / delivered.length) : null;
   return {
+    deliveredToday: delivered.length, avgDeliveryMinutes: avg,
     orders: today.data?.length ?? 0,
     sales: sum(today.data),
     ordersSameTimeYesterday: yRows.length ? yRows.length : null,

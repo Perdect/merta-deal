@@ -243,7 +243,7 @@ export function StatusTabs({ param = "status", items, defaultValue = "", classNa
       {items.map((t) => {
         const active = t.value === value;
         return (
-          <button key={t.value || "all"} type="button" role="tab" aria-selected={active} onClick={() => set({ [param]: t.value === defaultValue ? null : t.value })}
+          <button key={`tab-${t.value}`} type="button" role="tab" aria-selected={active} onClick={() => set({ [param]: t.value === defaultValue ? null : t.value })}
             className={cn("-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm pointer-coarse:min-h-11 transition-colors duration-150", active ? "border-brand-600 font-semibold text-brand-800" : "border-transparent font-medium text-ink-3 hover:border-line-2 hover:text-ink")}>
             {t.label}
             {typeof t.count === "number" ? <span className={cn("min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-[18px] tabular transition-colors duration-150", active ? "bg-brand-600 text-white" : "bg-surface-2 text-ink-3")}>{t.count}</span> : null}

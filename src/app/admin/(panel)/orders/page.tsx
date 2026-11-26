@@ -2,16 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ShoppingBag, SearchX } from "lucide-react";
 import { listOrders, countOrdersByTab, getOrderAdmin, getLiveRiders, spGet, spPage, PAGE_SIZE, type SP, type OrderFilters } from "@/lib/data/admin";
-import { getOrderQueue, getOrderTiming, getSlaSnapshot, slaIds, withAttention, type QueueRow, type SlaRead } from "@/lib/data/order-sla";
-import { GROUP_LABEL, minutesWords, type AttentionGroup } from "@/lib/orders/attention";
+import { getOrderQueue, getOrderTiming, getSlaSnapshot, slaIds, withAttention, type SlaRead } from "@/lib/data/order-sla";
+import { GROUP_LABEL, type AttentionGroup } from "@/lib/orders/attention";
 import { serverEnv } from "@/lib/env";
-import { AdminPageHeader, DataTable, EmptyBlock, ListToolbar, ListPagination, QuickView, OrderStatusPill, PaymentStatusPill, paymentMethodLabel, StatusPill, rupees, LiveList, type Column } from "@/components/admin/kit";
+import { AdminPageHeader, DataTable, EmptyBlock, ListToolbar, ListPagination, QuickView, LiveList } from "@/components/admin/kit";
 import { OrderFacts } from "@/components/admin/order-summary";
 import { OrderAdminActions } from "@/components/admin/order-actions";
-import { OrderRowAction } from "@/components/admin/orders-sla/row-action";
-import { ReasonPills, TimingStatus } from "@/components/admin/orders-sla/attention-ui";
+import { AttentionQueue, TimingStatus, orderListColumns, type QueueGroup } from "@/components/admin/orders-sla/attention-ui";
 import { PAYMENT_STATUS_OPTIONS, PAYMENT_METHOD_OPTIONS } from "@/components/admin/constants";
-import { cn, formatDateTime, formatTime, minutesUntil, timeAgo } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Orders" };
 
@@ -41,7 +40,6 @@ const STAGES: { value: string; label: string; needs?: "sla" }[] = [
   { value: "old", label: "Old · still open", needs: "sla" },
 ];
 const STAGE_VALUES = STAGES.map((s) => s.value);
-const TERMINAL = ["delivered", "completed", "cancelled", "rejected"];
 const QUEUE_SHOWN = 100;
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -92,48 +90,15 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const tabIsKnown = TABS.some((t) => t.value === tabValue);
   const tabCounts: Record<string, number | null> = { "": queue.ok ? queue.rows.length : null, active: counts.active ?? null, done: counts.done ?? null, cancelled_all: counts.cancelled_all ?? null, all: counts[""] ?? null };
 
-  const columns = (why: boolean): Column<QueueRow>[] => [
-    { key: "order", header: "Order", render: ({ order: o, attention: a }) => {
-      const name = (o.address_snapshot as { full_name?: string } | null)?.full_name ?? o.customer?.full_name ?? null;
-      const pills = a.reasons.filter((r) => r.kind !== "late" && r.kind !== "new");
-      const top = a.reasons.find((r) => r.kind !== "new") ?? a.reasons[0];
-      return (
-        <span className="block min-w-0 @max-lg:max-w-full">
-          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <Link href={viewHref(o.id)} scroll={false} className="font-medium text-ink hover:text-brand-700 hover:underline pointer-coarse:-my-3 pointer-coarse:py-3">{o.order_number}</Link>
-            <ReasonPills reasons={pills} max={2} />
-          </span>
-          <span className="block truncate text-xs text-ink-3">{[name, o.short_code ? `Code ${o.short_code}` : null, `${o.item_count} ${o.item_count === 1 ? "item" : "items"}`].filter(Boolean).join(" · ")}</span>
-          {why && top ? <span className="mt-0.5 block max-w-prose text-xs text-ink-2 @lg:line-clamp-2">{top.why}</span> : null}
-        </span>
-      );
-    } },
-    { key: "status", width: "150px", header: "Status", render: ({ order: o, attention: a }) => (
-      <span className="flex flex-col items-start gap-1 @max-lg:items-end">
-        <OrderStatusPill status={o.status} />
-        {a.lateMinutes != null ? <StatusPill tone="red">{minutesWords(a.lateMinutes)} late</StatusPill> : a.onHold ? <StatusPill tone="neutral">Scheduled · not due yet</StatusPill> : null}
-      </span>
-    ) },
-    { key: "paystatus", width: "170px", header: "Payment", render: ({ order: o }) => <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 @max-lg:justify-end"><span className="text-xs text-ink-2">{paymentMethodLabel(o.payment_method)}</span><PaymentStatusPill status={o.payment_status} /></span> },
-    { key: "promised", width: "120px", header: "Promised", hideBelow: "lg", render: ({ order: o, attention: a }) => {
-      if (TERMINAL.includes(o.status)) return <span className="whitespace-nowrap text-xs text-ink-3">{o.delivered_at ? `Delivered ${formatDateTime(o.delivered_at)}` : "—"}</span>;
-      if (!o.promised_at) return <span className="text-xs text-ink-4">No promise time</span>;
-      const eta = minutesUntil(o.promised_at);
-      const far = eta != null && Math.abs(eta) > 12 * 60;
-      return <span className="whitespace-nowrap text-xs tabular text-ink-2">{far ? formatDateTime(o.promised_at) : formatTime(o.promised_at)}{a.lateMinutes == null && eta != null && eta >= 0 && !far ? <span className="block text-ink-3">{eta === 0 ? "due now" : `${minutesWords(eta)} left`}</span> : null}</span>;
-    } },
-    { key: "total", width: "110px", header: "Total", align: "right", render: ({ order: o }) => <span className="font-semibold tabular">{rupees(o.total)}</span> },
-    { key: "placed", width: "110px", header: "Placed", hideBelow: "xl", render: ({ order: o }) => <span className="whitespace-nowrap text-xs text-ink-3" title={formatDateTime(o.created_at)}>{timeAgo(o.created_at)}{o.delivery_type !== "standard" ? <span className="block capitalize">{o.delivery_type}</span> : null}</span> },
-    { key: "act", width: "190px", header: <span className="sr-only">Next step</span>, align: "right", render: ({ order: o, attention: a }) => <OrderRowAction orderId={o.id} orderNumber={o.order_number} step={a.next} viewHref={viewHref(o.id)} /> },
-  ];
+  const columns = orderListColumns(viewHref);
 
-  const groups = (["decide", "delivery", "payment", "late", "new"] as AttentionGroup[])
+  const groups: QueueGroup[] = (["decide", "delivery", "payment", "late", "new"] as AttentionGroup[])
     .map((g) => ({ key: g, label: GROUP_LABEL[g], rows: queue.rows.slice(0, QUEUE_SHOWN).filter((r) => r.group === g) }))
     .filter((g) => g.rows.length);
 
   return (
     <>
-      <AdminPageHeader title="Orders" description="What needs you comes first, with the reason and the next step on each order. New orders and changes appear on their own."
+      <AdminPageHeader title="Orders" description="Orders that need you are at the top, each with its next step. The list updates on its own."
         actions={<LiveList topic="admin-orders" tables={[{ table: "orders" }, { table: "delivery_assignments" }]} />} />
 
       {/* Links rather than the kit's StatusTabs: a stage chosen below keeps "In progress" selected. */}
@@ -184,14 +149,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                 ? <EmptyBlock icon={SearchX} title="Nothing needs attention in this search" description="Clear the search or a filter chip to see the whole queue." />
                 : <EmptyBlock icon={CheckCircle2} title="Nothing needs you right now" description={queue.open ? `${queue.open} open ${queue.open === 1 ? "order is" : "orders are"} moving on time. See In progress.` : "There are no open orders. New ones appear here the moment a customer checks out."} />}
             </div>
-          ) : groups.map((g) => (
-            <section key={g.key} aria-label={g.label} className="mb-4">
-              <h2 className="mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-[0.06em] text-ink-3">{g.label}<span className="rounded-full bg-surface-2 px-1.5 text-[11px] leading-[18px] tabular text-ink-2">{g.rows.length}</span></h2>
-              <DataTable caption={g.label} rows={g.rows} rowKey={(r) => r.order.id} selectedKey={validView ? viewId : null} maxHeight={null} columns={columns(true)} />
-            </section>
-          ))}
-          {queue.rows.length > QUEUE_SHOWN ? <p className="text-xs text-ink-3">Showing the {QUEUE_SHOWN} most urgent of {queue.rows.length}. The rest are under In progress.</p> : null}
-          {queue.truncated ? <p className="text-xs text-ink-3">More than {queue.open} orders are open; this queue reads the oldest {queue.open}.</p> : null}
+          ) : <AttentionQueue groups={groups} viewHref={viewHref} selectedId={validView ? viewId : null} />}
+          {queue.rows.length > QUEUE_SHOWN ? <p className="mt-3 text-xs text-ink-3">Showing the {QUEUE_SHOWN} most urgent of {queue.rows.length}. The rest are under In progress.</p> : null}
+          {queue.truncated ? <p className="mt-1 text-xs text-ink-3">More than {queue.open} orders are open; this queue reads the oldest {queue.open}.</p> : null}
         </>
       ) : (
         <>
@@ -199,7 +159,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
             empty={filtered || status !== "all"
               ? <EmptyBlock icon={SearchX} title="No orders match" description="Try another tab or stage, clear a filter chip, or search by a different order number or phone." />
               : <EmptyBlock icon={ShoppingBag} title="No orders yet" description="Orders appear here the moment a customer checks out." />}
-            columns={columns(false)} />
+            columns={columns} />
           <ListPagination page={list?.page ?? 1} pageSize={list?.pageSize ?? PAGE_SIZE} total={list?.total ?? 0} />
         </>
       )}
