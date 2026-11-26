@@ -18,17 +18,25 @@ export function pushUrlFor(type: string, data: Record<string, unknown>): string 
 }
 
 /**
- * Delivers rows in `notifications` with 'push' in channels and sent_push = false, oldest first. Marks a
+ * Delivers rows in `notifications` with 'push' in channels and sent_push = false, from the last 30 minutes
+ * (older ones are never pushed), oldest first. Marks a
  * row sent when the push went out or the user has no subscription; leaves it pending when push is not
  * configured or the push service errored, so the next run retries. Shared by the cron and the staff apps.
  */
+/** Pushes are sent only for notifications younger than this. */
+export const PUSH_MAX_AGE_MS = 30 * 60_000;
+
 export async function deliverPendingPush(limit = 100, opts: { /** Types another sender owns (rider alerts once 0058 is applied): left alone here, so they are never sent without their own checks. */ excludeTypes?: readonly string[] } = {}): Promise<DeliverSummary> {
   const empty = { processed: 0, sent: 0, skipped_no_subscription: 0, failed: 0, failures: [] };
   const admin = createAdminClient();
   if (!admin) return { ok: false, reason: "not_configured", detail: "SUPABASE_SERVICE_ROLE_KEY missing", ...empty };
   if (!pushProvider.isConfigured()) return { ok: false, reason: "not_configured", detail: "Web Push needs NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT. Rows stay pending.", ...empty };
 
-  let query = admin.from("notifications").select("id, user_id, type, title, body, data").contains("channels", ["push"]).eq("sent_push", false);
+  // A phone alert about something older than this is noise (an offer long gone, an order already moving):
+  // such rows stay in the app's notification list and are simply never pushed. This also keeps a backlog
+  // from the days before push was set up from reaching a phone in one burst.
+  const freshSince = new Date(Date.now() - PUSH_MAX_AGE_MS).toISOString();
+  let query = admin.from("notifications").select("id, user_id, type, title, body, data").contains("channels", ["push"]).eq("sent_push", false).gte("created_at", freshSince);
   if (opts.excludeTypes?.length) query = query.not("type", "in", `(${opts.excludeTypes.join(",")})`);
   const { data: rows, error } = await query.order("created_at", { ascending: true }).limit(limit);
   if (error) return { ok: false, reason: "error", detail: error.message, ...empty };
