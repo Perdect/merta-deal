@@ -116,7 +116,6 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
   const notice = useCartStore((st) => st.notice);
   const setNotice = useCartStore((st) => st.setNotice);
   const placingRef = React.useRef(false);
-  const [code, setCode] = React.useState("");
   const [couponBusy, setCouponBusy] = React.useState(false);
   const [placing, setPlacing] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
@@ -180,7 +179,7 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
     if (qty === lim.max && qty > (pending[line.inventory_id] ?? line.quantity)) toast.info(lim.message, "That's the most you can add of this item.");
     void setLineQuantity(line.inventory_id, qty);
   };
-  const applyCoupon = async (c = code) => { if (!c.trim()) return; setCouponBusy(true); const r = await applyCouponAction(c); if (r.ok) { haptic("success"); toast.success(`Coupon applied — you save ${formatINR(r.data.discount)}`); setCode(""); } else { haptic("warn"); toast.error(r.error); } await refresh(); setCouponBusy(false); };
+  const applyCoupon = async (c: string) => { if (!c.trim()) return; setCouponBusy(true); const r = await applyCouponAction(c); if (r.ok) { haptic("success"); toast.success(`Coupon applied — you save ${formatINR(r.data.discount)}`); } else { haptic("warn"); toast.error(r.error); } await refresh(); setCouponBusy(false); };
   const removeCoupon = async () => { setCouponBusy(true); await removeCouponAction(); await refresh(); setCouponBusy(false); };
 
   const empty = !s || s.empty || !items.length;
@@ -310,6 +309,8 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                 </div>
               ) : null}
               {gate.unserved ? <Alert tone="danger">{gate.serviceMessage ?? "We don't deliver to this address yet."} <button type="button" onClick={() => openSheet("address")} className="font-bold underline underline-offset-2">Change address</button></Alert> : null}
+              {/* Offers listed for this customer only (no typed-code box, at the owner's request); no offers = no card. */}
+              {gate.mustVerify || s.coupon || coupons.length > 0 ? (
               <Card className="p-4">
                 <h3 className="font-display text-base font-bold text-ink">Coupons & offers</h3>
                 {gate.mustVerify ? (
@@ -334,14 +335,11 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                         <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-ink">{c.title} with {c.code}</span><span className={cn("block text-xs", ok ? "text-brand-700" : "text-saffron-700")}>{ok ? "Tap apply to use this offer" : <>Shop for <b>{formatINR(gap)}</b> more to apply</>}</span></span>
                         <Button size="sm" variant={ok ? "outline" : "ghost"} disabled={!ok || couponBusy} onClick={() => applyCoupon(c.code)} className={cn("rounded-lg", !ok && "border border-line text-ink-3")}>{ok ? "Apply" : "Locked"}</Button>
                       </li>); })}
-                    <li className="flex gap-2 pt-3">
-                      <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Have a coupon code?" aria-label="Coupon code" wrapperClassName="flex-1" />
-                      <Button variant="secondary" onClick={() => applyCoupon()} loading={couponBusy} disabled={!code.trim()}>Apply</Button>
-                    </li>
                   </ul>
                 )}
                 {s.coupon && !s.coupon.valid ? <p className="mt-2 text-xs text-danger">{s.coupon.reason}</p> : null}
               </Card>
+              ) : null}
 
               {/* While the shop is open the cart shows one thing: the quick delivery time. Scheduling appears once it
                   has closed (then a slot is the only way to order), or when a slot was already chosen, so it can be changed. */}

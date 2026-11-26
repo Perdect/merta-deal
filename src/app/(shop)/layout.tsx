@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/shop/bottom-nav";
 import { BuyBarSpacer, ChromePart, NavHistory, NavSpacer } from "@/components/shop/app-view";
 import { MeProvider } from "@/components/shop/me-provider";
 import { StickyCartBar } from "@/components/shop/sticky-cart-bar";
+import { FreeDeliveryToast } from "@/components/shop/free-delivery-toast";
 import { CartDrawerLazy } from "@/components/shop/cart-drawer-lazy";
 import { Footer } from "@/components/shop/footer";
 import { socialLinks } from "@/lib/social";
@@ -33,6 +34,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <ChromePart part="footer"><Footer social={socialLinks(settings)} categories={[...activeCategories]} /></ChromePart>
       <BuyBarSpacer />
       <ChromePart part="cartBar"><StickyCartBar /></ChromePart>
+      <FreeDeliveryToast />
       <NavSpacer />
       <CartDrawerLazy razorpayEnabled={isRazorpayConfigured() && settings.online_payments_enabled !== false} codEnabled={settings.cod_enabled !== false} verifyMobile={settings.order_mobile_otp_required === true} hours={settings.business_open === false ? null : (settings.business_hours as { open: string; close: string } | undefined) ?? null} slots={slots} slotRules={{ leadMinutes: num("scheduled_slot_lead_minutes", 30), daysAhead: num("scheduled_days_ahead", 2) }} eta={defaultEta} />
       <ChromePart part="bottomNav"><BottomNav /></ChromePart>
