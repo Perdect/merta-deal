@@ -15,11 +15,13 @@ const TYPE_ICON = { home: Home, work: Briefcase, other: MapPin } as const;
  * the map + details wizard. With no saved address the wizard opens straight away. Works for guests
  * too — their address rows move to the account when they sign in (merge_guest_cart).
  */
-export function AddressSheet({ open, onClose, addresses, selectedId, onPick, defaultName, defaultPhone }: {
+export function AddressSheet({ open, onClose, addresses, selectedId, onPick, defaultName, defaultPhone, startAdding = false }: {
   open: boolean; onClose: () => void; addresses: Address[]; selectedId: string | null;
   /** A saved address was chosen, or a new one saved (`isNew`). */
   onPick: (a: Address, isNew: boolean) => void;
   defaultName?: string | null; defaultPhone?: string | null;
+  /** Open straight on the new-address map (e.g. "Add exact location" for an address saved without a pin). */
+  startAdding?: boolean;
 }) {
   const [adding, setAdding] = React.useState(false);
   // A new address starts on the map ("Location information"), then the details ("Add address details").
@@ -27,7 +29,7 @@ export function AddressSheet({ open, onClose, addresses, selectedId, onPick, def
   const wizard = open && (adding || addresses.length === 0);
   // Reset the inner step whenever the sheet closes so it reopens on the list.
   const [wasOpen, setWasOpen] = React.useState(open);
-  if (wasOpen !== open) { setWasOpen(open); if (!open) { setAdding(false); setMapStep(true); } }
+  if (wasOpen !== open) { setWasOpen(open); if (!open) { setAdding(false); setMapStep(true); } else if (startAdding) { setAdding(true); setMapStep(true); } }
 
   return (
     <>

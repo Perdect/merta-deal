@@ -119,6 +119,8 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
   const slotKey = useCheckoutStore((st) => st.slotKey);
   const setSlotKey = useCheckoutStore((st) => st.setSlotKey);
   const [payment, setPayment] = React.useState<PaymentMethod>(codEnabled ? "cod" : "upi");
+  /** "Add exact location": the address list opens straight on the map for a new, pinned address. */
+  const [pinFix, setPinFix] = React.useState(false);
   const pending = useCartStore((st) => st.pending);
   const notice = useCartStore((st) => st.notice);
   const setNotice = useCartStore((st) => st.setNotice);
@@ -264,8 +266,8 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
           current={chosenSlot ? { type: "scheduled", key: chosenSlot } : { type: "standard" }}
           onConfirm={(c) => { if (c.type === "scheduled") { setSlotKey(c.key); setDeliveryType("scheduled"); } else if (deliveryType === "scheduled") setDeliveryType("standard"); closeSheet(); }} />
       ) : null}
-      <AddressSheet open={sheet === "address"} onClose={closeSheet} addresses={addresses} selectedId={addressId} defaultName={user.name} defaultPhone={user.phone}
-        onPick={(a, isNew) => { if (isNew) { addAddress(a); notifySessionChanged(); router.refresh(); } setAddressId(a.id); void adoptAddress(a); closeSheet(); }} />
+      <AddressSheet open={sheet === "address"} startAdding={pinFix} onClose={() => { setPinFix(false); closeSheet(); }} addresses={addresses} selectedId={addressId} defaultName={user.name} defaultPhone={user.phone}
+        onPick={(a, isNew) => { if (isNew) { addAddress(a); notifySessionChanged(); router.refresh(); } setAddressId(a.id); void adoptAddress(a); setPinFix(false); closeSheet(); }} />
       <LoginModal key={selectedAddress?.phone ?? ""} defaultMobile={selectedAddress?.phone} open={sheet === "login" && !account} onClose={() => { closeSheet(); setResume(null); }} onVerified={closeSheet} eta={`${eta.min}–${eta.max} minutes`} title={resume === "pay" ? "Login to place your order" : undefined} />
     </>
   );
@@ -463,6 +465,14 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                   <button type="button" onClick={() => openSheet("address")} className="tap shrink-0 rounded-lg border border-line-2 px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{selectedAddress ? "Change" : "Add"}</button>
                 </div>
                 {addressId && !s.serviceable ? <Alert tone="danger" className="mt-3">{s.service_message ?? "Sorry, Merta Deal is not available in your area yet."}</Alert> : null}
+                {/* An address saved without a map pin: the rider gets no route and the customer no distance. */}
+                {selectedAddress && selectedAddress.lat == null ? (
+                  <div className="mt-3 flex items-center gap-3 rounded-xl bg-saffron-50 px-3 py-2.5">
+                    <MapPin className="h-4 w-4 shrink-0 text-saffron-700" aria-hidden />
+                    <p className="min-w-0 flex-1 text-xs leading-snug text-ink-2">This address has no map pin, so the rider can&rsquo;t see the route to you.</p>
+                    <button type="button" onClick={() => { setPinFix(true); openSheet("address"); }} className="tap shrink-0 text-xs font-bold text-brand-700 underline-offset-2 hover:underline">Add exact location</button>
+                  </div>
+                ) : null}
                 {(() => {
                   // Express is offered only where the zone supports it (admins switch it per zone); otherwise it is not shown at all.
                   // Scheduled appears only once the shop has closed for the day (or a slot is already chosen, so it can be changed).

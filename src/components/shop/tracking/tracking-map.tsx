@@ -58,7 +58,7 @@ function watchKeyRefusal(onRefused: () => void) {
 }
 
 /** What the caption under the map says. Every line is read from the points and the fix we actually hold. */
-function caption({ store, customer, rider, riderAssigned, pickedUp, stage = "packed", now, route = null }: Pick<Props, "store" | "customer" | "rider" | "riderAssigned" | "pickedUp" | "stage" | "now"> & { route?: RoadRoute | null }) {
+function caption({ store, customer, rider, riderAssigned, pickedUp, stage = "packed", now, route = null, toShop = false }: Pick<Props, "store" | "customer" | "rider" | "riderAssigned" | "pickedUp" | "stage" | "now"> & { route?: RoadRoute | null; toShop?: boolean }) {
   if (!riderAssigned) {
     const km = store && customer ? haversineKm(store.lat, store.lng, customer.lat, customer.lng) : null;
     const apart = route ? `About ${distance(route.km)} by road. ` : km != null ? `About ${distance(km)} apart in a straight line. ` : "";
@@ -72,6 +72,10 @@ function caption({ store, customer, rider, riderAssigned, pickedUp, stage = "pac
   const stale = age > STALE_MS;
   const km = customer ? haversineKm(rider.lat, rider.lng, customer.lat, customer.lng) : null;
   if (stale) return { title: `Rider's last known location · ${ago(age)}`, note: "Their phone has not reported since. The map moves again when it does.", stale, rider: true };
+  // On the way to the shop for the bag: how far the rider is from the store by road.
+  if (toShop && route) return { title: `Rider is ${distance(route.km)} from the store`, note: `About ${route.minutes} min to pick up your order (Google's estimate) · updated ${ago(age)}`, stale, rider: true };
+  // With the bag but the address has no map pin: say so instead of a distance we cannot know.
+  if (pickedUp && !customer) return { title: "Rider is on the way to you", note: `Your address has no map pin, so the distance can't be shown · updated ${ago(age)}`, stale, rider: true };
   // On the way with the bag: the road distance and Google's time for the rest of the trip.
   if (pickedUp && route) return { title: `Rider is ${distance(route.km)} away`, note: `About ${route.minutes} min by road (Google's estimate) · updated ${ago(age)}`, stale, rider: true };
   return { title: km != null ? `Rider is about ${distance(km)} away` : "Rider's location is live", note: km != null ? `Straight-line distance · updated ${ago(age)}` : `Updated ${ago(age)}`, stale, rider: true };
@@ -132,10 +136,15 @@ export function TrackingMap(props: Props) {
 
 function Loaded(props: Props) {
   const { store, customer, rider, trail, riderAssigned, pickedUp, stage, now, offline, className } = props;
-  // The road route: store → address until the rider has the bag, then rider → address. Only a route
-  // Google really returned is drawn; until then (or if it never comes) the dashed straight link stays.
-  const routeFrom = pickedUp && rider ? { lat: rider.lat, lng: rider.lng } : store;
-  const route = useRoadRoute(routeFrom ? { lat: routeFrom.lat, lng: routeFrom.lng } : null, customer);
+  // The road routes, as delivery apps draw them. Before a rider: store → address. Rider on the way to
+  // the shop: rider → store (bold) and store → address (light). Rider has the bag: rider → address.
+  // Only routes Google really returned are drawn; without one the dashed straight link stays.
+  const riderPt = rider ? { lat: rider.lat, lng: rider.lng } : null;
+  const toShop = riderAssigned && !pickedUp && riderPt && store;
+  const leadFrom = pickedUp ? riderPt : toShop ? riderPt : store;
+  const leadTo = pickedUp ? customer : toShop ? store : customer;
+  const route = useRoadRoute(leadFrom, leadTo);
+  const onward = useRoadRoute(toShop && store ? store : null, toShop ? customer : null);
   const status = useApiLoadingStatus();
   const [tiles, setTiles] = React.useState(false);
   const [refit, setRefit] = React.useState(0);
@@ -159,7 +168,7 @@ function Loaded(props: Props) {
   }, [tiles, offline]);
   if (refused || status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) return <MapUnavailable {...props} reason="unavailable" />;
 
-  const c = caption({ store, customer, rider, riderAssigned, pickedUp, stage, now, route });
+  const c = caption({ store, customer, rider, riderAssigned, pickedUp, stage, now, route, toShop: Boolean(toShop) });
   const centre = customer ?? store ?? (rider ? { lat: rider.lat, lng: rider.lng } : { lat: 0, lng: 0 });
   return (
     <section ref={wrap} aria-label="Delivery map" className={cn("overflow-hidden rounded-xl border border-line bg-card shadow-card", className)}>
@@ -172,6 +181,7 @@ function Loaded(props: Props) {
               with it; a map with nothing on it can be swapped for the notice safely. */}
           {tiles ? (
             <>
+              {onward ? <RoadRouteLine route={onward} muted /> : null}
               {route ? <RoadRouteLine route={route} /> : store && customer && !riderAssigned ? <StraightLink from={store} to={customer} /> : null}
               {store ? <AdvancedMarker position={store} title={store.name}><Pin icon={<StoreIcon className="h-4 w-4" />} color={COLORS.store} /></AdvancedMarker> : null}
               {customer ? <AdvancedMarker position={customer} title="Your delivery address"><Pin icon={<Home className="h-4 w-4" />} color={COLORS.customer} /></AdvancedMarker> : null}

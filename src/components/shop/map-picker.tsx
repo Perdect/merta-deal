@@ -233,7 +233,7 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
                 <Button size="lg" variant="outline" className="h-12 rounded-xl border-brand-600 text-base text-brand-700" onClick={() => { setQuery(""); setResults(null); setSearchOpen(true); }}><Search className="h-4 w-4" aria-hidden />Search Location</Button>
                 <Button size="lg" className="h-12 rounded-xl text-base" loading={locating} onClick={locate}><LocateFixed className="h-4 w-4" aria-hidden />Current Location</Button>
               </div>
-              {onManual ? <button type="button" onClick={onManual} className="tap mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand-700 underline-offset-2 hover:underline">Enter address manually</button> : null}
+              {onManual && failed ? <button type="button" onClick={onManual} className="tap mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand-700 underline-offset-2 hover:underline">Enter address manually</button> : null}
             </div>
           ) : (
           <div className="rounded-t-2xl bg-card px-4 pb-[calc(1rem+var(--safe-bottom))] pt-4 shadow-sheet">
@@ -242,8 +242,8 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
             {away != null && !moving ? (
               <p className={cn("mt-0.5 text-xs", away > 2000 ? "font-semibold text-danger" : "text-ink-3")}>{distanceLabel(away) ? `Pin is ${distanceLabel(away)} from your current location` : "Pin is where you are standing"}</p>
             ) : null}
-            <Button size="lg" fullWidth className="mt-3 h-12 rounded-xl text-base" disabled={!failed && (!place || moving || (requireServiceable && serviceable !== true))} onClick={() => onConfirm(place ?? { ...(initial ?? site.center) })}>{confirmLabel}</Button>
-            {onManual ? <button type="button" onClick={onManual} className="tap mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand-700 underline-offset-2 hover:underline">Can&rsquo;t find it? Enter address manually</button> : null}
+            <Button size="lg" fullWidth className="mt-3 h-12 rounded-xl text-base" disabled={failed || !place || moving || (requireServiceable && serviceable !== true)} onClick={() => { if (place) onConfirm(place); }}>{confirmLabel}</Button>
+            {onManual && failed ? <button type="button" onClick={onManual} className="tap mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand-700 underline-offset-2 hover:underline">Can&rsquo;t find it? Enter address manually</button> : null}
           </div>
           )}
         </div>
