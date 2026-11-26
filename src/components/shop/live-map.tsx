@@ -5,6 +5,7 @@ import { Bike, Store as StoreIcon, Home, Navigation, MapPinOff } from "lucide-re
 import { env, isMapsConfigured } from "@/lib/env";
 import type { TrackingLocation } from "@/types/app";
 import { cn, haversineKm, timeAgo } from "@/lib/utils";
+import { useRoadRoute } from "@/components/shop/tracking/road-route";
 
 type Point = { lat: number; lng: number };
 type Props = { store: Point & { name: string }; customer: Point | null; rider: TrackingLocation | null; trail: Point[]; className?: string; showRoute?: boolean };
@@ -36,13 +37,12 @@ export function Pin({ icon, color, pulse }: { icon: React.ReactNode; color: stri
 
 /**
  * Keeps the points in view and draws what is real: the trail of GPS fixes received, and Google's road
- * route when the Directions call answers. `store` may be missing (a pickup point without coordinates):
+ * route when the Routes call answers. `store` may be missing (a pickup point without coordinates):
  * it is then simply left out, never replaced by a made-up position. `refit` re-runs the fit on demand.
  */
 export function FitAndTrail({ store, customer, rider, trail, showRoute, padding = 60, refit = 0 }: Omit<Props, "className" | "store"> & { store: Point | null; padding?: number | google.maps.Padding; refit?: number }) {
   const map = useMap();
   const polyRef = React.useRef<google.maps.Polyline | null>(null);
-  const routeRef = React.useRef<google.maps.DirectionsRenderer | null>(null);
   React.useEffect(() => {
     if (!map) return;
     const pts: Point[] = [store, customer, rider ? { lat: rider.lat, lng: rider.lng } : null].filter((x): x is Point => Boolean(x));
@@ -57,16 +57,16 @@ export function FitAndTrail({ store, customer, rider, trail, showRoute, padding 
     if (trail.length > 1) { polyRef.current = new google.maps.Polyline({ path: trail, strokeColor: "#F2A93B", strokeOpacity: 0.9, strokeWeight: 4, map }); }
     return () => polyRef.current?.setMap(null);
   }, [map, trail]);
+  // Google's road route (Routes API through /api/maps/eta; the older Directions service is not enabled on
+  // this key, so it never drew anything): from the rider when there is a fix, else from the store.
+  const origin = rider ? { lat: rider.lat, lng: rider.lng } : store;
+  const route = useRoadRoute(showRoute ? origin : null, showRoute ? customer : null);
   React.useEffect(() => {
-    if (!map || !showRoute || !customer) return;
-    const origin = rider ? { lat: rider.lat, lng: rider.lng } : store;
-    if (!origin) return;
-    const svc = new google.maps.DirectionsService();
-    routeRef.current?.setMap(null);
-    routeRef.current = new google.maps.DirectionsRenderer({ map, suppressMarkers: true, polylineOptions: { strokeColor: "#329537", strokeWeight: 4, strokeOpacity: 0.7 } });
-    svc.route({ origin, destination: customer, travelMode: google.maps.TravelMode.DRIVING }, (res, status) => { if (status === "OK" && res) routeRef.current?.setDirections(res); });
-    return () => routeRef.current?.setMap(null);
-  }, [map, showRoute, customer?.lat, customer?.lng, rider?.lat, rider?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!map || !route || route.path.length < 2) return;
+    const casing = new google.maps.Polyline({ map, path: route.path, clickable: false, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeWeight: 9, zIndex: 2 });
+    const line = new google.maps.Polyline({ map, path: route.path, clickable: false, strokeColor: "#15803d", strokeOpacity: 1, strokeWeight: 5, zIndex: 3 });
+    return () => { casing.setMap(null); line.setMap(null); };
+  }, [map, route]);
   return null;
 }
 

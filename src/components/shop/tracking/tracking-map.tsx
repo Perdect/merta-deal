@@ -6,6 +6,7 @@ import { env, isMapsConfigured } from "@/lib/env";
 import type { TrackingLocation } from "@/types/app";
 import { FitAndTrail, Pin } from "@/components/shop/live-map";
 import { cn, haversineKm } from "@/lib/utils";
+import { RoadRouteLine, useRoadRoute, type RoadRoute } from "./road-route";
 
 type Point = { lat: number; lng: number };
 /** Where the order is before a rider has it: just placed, being packed, or packed and waiting. */
@@ -19,6 +20,8 @@ type Props = {
   trail: Point[];
   /** True once a rider has accepted: the caption then talks about them, not about the packed order. */
   riderAssigned: boolean;
+  /** True once the rider has collected the bag: the road route then runs from the rider to the address. */
+  pickedUp?: boolean;
   /** What the caption says until then. */
   stage?: MapStage;
   /** The page's clock, so "updated … ago" moves without a timer of its own. */
@@ -55,19 +58,22 @@ function watchKeyRefusal(onRefused: () => void) {
 }
 
 /** What the caption under the map says. Every line is read from the points and the fix we actually hold. */
-function caption({ store, customer, rider, riderAssigned, stage = "packed", now }: Pick<Props, "store" | "customer" | "rider" | "riderAssigned" | "stage" | "now">) {
+function caption({ store, customer, rider, riderAssigned, pickedUp, stage = "packed", now, route = null }: Pick<Props, "store" | "customer" | "rider" | "riderAssigned" | "pickedUp" | "stage" | "now"> & { route?: RoadRoute | null }) {
   if (!riderAssigned) {
     const km = store && customer ? haversineKm(store.lat, store.lng, customer.lat, customer.lng) : null;
+    const apart = route ? `About ${distance(route.km)} by road. ` : km != null ? `About ${distance(km)} apart in a straight line. ` : "";
     const title = stage === "packed" ? (store ? `Packed at ${store.name}` : "Your order is packed")
       : stage === "packing" ? (store ? `Being packed at ${store.name}` : "Your order is being packed")
       : store && customer ? `From ${store.name} to your address` : customer ? "Your delivery address" : store ? store.name : "Your order";
-    return { title, note: `${km != null ? `About ${distance(km)} apart in a straight line. ` : ""}The rider's location appears here once one accepts your order.`, stale: false, rider: false };
+    return { title, note: `${apart}The rider's location appears here once one accepts your order.`, stale: false, rider: false };
   }
   if (!rider) return { title: "Waiting for the rider's location", note: "It shows as soon as their phone shares it.", stale: false, rider: true };
   const age = Math.max(0, now - new Date(rider.recorded_at).getTime());
   const stale = age > STALE_MS;
   const km = customer ? haversineKm(rider.lat, rider.lng, customer.lat, customer.lng) : null;
   if (stale) return { title: `Rider's last known location · ${ago(age)}`, note: "Their phone has not reported since. The map moves again when it does.", stale, rider: true };
+  // On the way with the bag: the road distance and Google's time for the rest of the trip.
+  if (pickedUp && route) return { title: `Rider is ${distance(route.km)} away`, note: `About ${route.minutes} min by road (Google's estimate) · updated ${ago(age)}`, stale, rider: true };
   return { title: km != null ? `Rider is about ${distance(km)} away` : "Rider's location is live", note: km != null ? `Straight-line distance · updated ${ago(age)}` : `Updated ${ago(age)}`, stale, rider: true };
 }
 type Caption = ReturnType<typeof caption>;
@@ -88,10 +94,9 @@ function CaptionRow({ c, className }: { c: Caption; className?: string }) {
 }
 
 /**
- * A dashed straight line from the pickup point to the address, shown until a rider has the order. It
- * links the two pins and nothing more: it is not a road route and no time is read from it (the caption
- * calls the distance straight-line). Once a rider accepts, Google's road route and the trail of real
- * fixes take its place.
+ * A dashed straight line from the pickup point to the address, shown only while there is no road route
+ * from Google (not answered yet, or declined). It links the two pins and nothing more: no time is read
+ * from it and the caption calls the distance straight-line.
  */
 function StraightLink({ from, to }: { from: Point; to: Point }) {
   const map = useMap();
@@ -110,8 +115,9 @@ function StraightLink({ from, to }: { from: Point; to: Point }) {
  * The customer's delivery map, shown from the moment the order is placed: the shop, the address and —
  * once one has the order and their phone has reported — the rider's real position, with the caption in
  * a row under the map. It never draws anything it was not given: no rider pin without a fix, no shop
- * pin without coordinates, no route unless Google returns one (the dashed line before a rider accepts
- * is a straight link between the two pins, and is labelled as such). When the map itself cannot load
+ * pin without coordinates, no road route unless Google Routes returns one (store → address until the
+ * rider has the bag, then rider → address, drawn like the delivery apps draw it; without one, a dashed
+ * straight link between the pins, labelled as such). When the map itself cannot load
  * it says so and still gives the distance and the last update from the fix it holds.
  */
 export function TrackingMap(props: Props) {
@@ -125,7 +131,11 @@ export function TrackingMap(props: Props) {
 }
 
 function Loaded(props: Props) {
-  const { store, customer, rider, trail, riderAssigned, stage, now, offline, className } = props;
+  const { store, customer, rider, trail, riderAssigned, pickedUp, stage, now, offline, className } = props;
+  // The road route: store → address until the rider has the bag, then rider → address. Only a route
+  // Google really returned is drawn; until then (or if it never comes) the dashed straight link stays.
+  const routeFrom = pickedUp && rider ? { lat: rider.lat, lng: rider.lng } : store;
+  const route = useRoadRoute(routeFrom ? { lat: routeFrom.lat, lng: routeFrom.lng } : null, customer);
   const status = useApiLoadingStatus();
   const [tiles, setTiles] = React.useState(false);
   const [refit, setRefit] = React.useState(0);
@@ -149,7 +159,7 @@ function Loaded(props: Props) {
   }, [tiles, offline]);
   if (refused || status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) return <MapUnavailable {...props} reason="unavailable" />;
 
-  const c = caption({ store, customer, rider, riderAssigned, stage, now });
+  const c = caption({ store, customer, rider, riderAssigned, pickedUp, stage, now, route });
   const centre = customer ?? store ?? (rider ? { lat: rider.lat, lng: rider.lng } : { lat: 0, lng: 0 });
   return (
     <section ref={wrap} aria-label="Delivery map" className={cn("overflow-hidden rounded-xl border border-line bg-card shadow-card", className)}>
@@ -162,11 +172,11 @@ function Loaded(props: Props) {
               with it; a map with nothing on it can be swapped for the notice safely. */}
           {tiles ? (
             <>
-              {store && customer && !riderAssigned ? <StraightLink from={store} to={customer} /> : null}
+              {route ? <RoadRouteLine route={route} /> : store && customer && !riderAssigned ? <StraightLink from={store} to={customer} /> : null}
               {store ? <AdvancedMarker position={store} title={store.name}><Pin icon={<StoreIcon className="h-4 w-4" />} color={COLORS.store} /></AdvancedMarker> : null}
               {customer ? <AdvancedMarker position={customer} title="Your delivery address"><Pin icon={<Home className="h-4 w-4" />} color={COLORS.customer} /></AdvancedMarker> : null}
               {rider ? <AdvancedMarker position={{ lat: rider.lat, lng: rider.lng }} title="Rider" zIndex={10}><Pin icon={<Bike className="h-4 w-4" />} color={COLORS.rider} pulse={!c.stale} /></AdvancedMarker> : null}
-              <FitAndTrail store={store} customer={customer} rider={rider} trail={trail} showRoute={riderAssigned} refit={refit} padding={{ top: 60, bottom: 40, left: 44, right: 44 }} />
+              <FitAndTrail store={store} customer={customer} rider={rider} trail={trail} showRoute={false} refit={refit} padding={{ top: 60, bottom: 40, left: 44, right: 44 }} />
             </>
           ) : null}
         </Map>

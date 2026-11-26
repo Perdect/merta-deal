@@ -5,6 +5,7 @@ import { integrationStatus } from "@/lib/env";
 import { SettingsForm, type SettingsGroup } from "@/components/admin/settings-editor";
 import { AdminPageHeader, Panel, ErrorBlock, StatusPill } from "@/components/admin/kit";
 import { TimingPolicyPanel } from "@/components/admin/orders-sla/timing-policy";
+import { StoreLocationPanel } from "@/components/admin/store-location";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -39,6 +40,7 @@ export default async function AdminSettingsPage() {
 
   const aside = (
     <>
+    <StoreLocationPanel value={settings.find((s) => s.key === "pickup_point")?.value} />
     <TimingPolicyPanel settings={settings} />
     <Panel title="Integrations" description="Read-only. Set the environment variables and redeploy." actions={<Link href="/setup" className="text-xs font-semibold text-brand-700 hover:underline">Setup guide</Link>} flush>
       <ul className="divide-y divide-line border-t border-line">

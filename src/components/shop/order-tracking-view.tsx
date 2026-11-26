@@ -194,7 +194,7 @@ export function TrackingScreen({ t, rider, trail, now, connected, offline, synce
         {active ? (
           <TrackingMap
             store={t.pickup.lat != null && t.pickup.lng != null ? { lat: t.pickup.lat, lng: t.pickup.lng, name: t.pickup.name } : null}
-            customer={pin} rider={live ? rider : null} trail={live ? trail : []} riderAssigned={live} stage={stage} now={now} offline={offline} />
+            customer={pin} rider={live ? rider : null} trail={live ? trail : []} riderAssigned={live} pickedUp={live && o.status === "out_for_delivery"} stage={stage} now={now} offline={offline} />
         ) : null}
 
         {/* The delivery OTP card reads its own state, for this customer's own order (0059/0063); `syncedAt` moves on every refresh. */}

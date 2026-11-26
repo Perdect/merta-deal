@@ -2,6 +2,7 @@
 import * as React from "react";
 import { BottomNav } from "@/components/shop/bottom-nav";
 import { TrackingScreen } from "@/components/shop/order-tracking-view";
+import { ReviewSheet } from "@/components/shop/review-sheet";
 import type { DeliveryCodePreview } from "@/components/shop/delivery-otp-strip";
 import type { CustomerDeliveryCode, DeliveryCodeSmsStatus, OrderTracking, TrackingLocation } from "@/types/app";
 
@@ -73,6 +74,8 @@ function fixture(state: string, now: number): { t: OrderTracking; rider: Trackin
 export function TrackPreview({ state }: { state: string }) {
   // The clock is read after mount so the server render and the first client render agree.
   const [now, setNow] = React.useState<number | null>(null);
+  // Opens the rating sheet over the fixture; nothing is submitted from a preview (the order id is made up).
+  const [rating, setRating] = React.useState(false);
   React.useEffect(() => { const t = setTimeout(() => setNow(Date.now()), 0); return () => clearTimeout(t); }, []);
   if (now == null) return null;
   const f = fixture(state, now);
@@ -81,7 +84,8 @@ export function TrackPreview({ state }: { state: string }) {
     // The same frame the shop layout gives the real page: no page bar of its own, the screen brings its header.
     <div className="mx-auto w-full max-w-6xl pb-24 sm:px-6 lg:pt-4">
       <TrackingScreen t={f.t} rider={f.rider} trail={f.rider ? [STORE, { lat: 26.6497, lng: 74.0349 }, RIDER] : []} now={now} connected={f.connected} offline={f.offline} syncedAt={now - 90_000}
-        upi={state === "upi-on-delivery" ? { id: "fixture@upi", name: "Fixture (dev preview)", payNow: false } : null} busy={false} codePreview={f.code} onChanged={noop} onCancel={noop} onReview={noop} onComplete={noop} />
+        upi={state === "upi-on-delivery" ? { id: "fixture@upi", name: "Fixture (dev preview)", payNow: false } : null} busy={false} codePreview={f.code} onChanged={noop} onCancel={noop} onReview={() => setRating(true)} onComplete={noop} />
+      <ReviewSheet open={rating} onClose={() => setRating(false)} tracking={f.t} onDone={noop} />
       <BottomNav />
     </div>
   );

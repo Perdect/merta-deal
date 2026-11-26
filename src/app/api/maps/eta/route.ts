@@ -9,17 +9,20 @@ export const dynamic = "force-dynamic";
  * Route ETA between two points. Uses the Google Routes API (computeRoutes, two-wheeler, traffic-aware)
  * when a server key exists — Distance Matrix is a legacy API Google no longer enables for new projects.
  * Otherwise, or when Google declines, a straight-line estimate clearly flagged as `estimate: true`.
+ * `path=1` also returns the road route as Google's encoded polyline (`polyline`), drawn on the delivery
+ * maps; it is absent whenever the answer is a straight-line estimate, so no road is ever drawn at a guess.
  */
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   const [olat, olng, dlat, dlng] = ["olat", "olng", "dlat", "dlng"].map((k) => Number(p.get(k)));
   if ([olat, olng, dlat, dlng].some((n) => Number.isNaN(n))) return NextResponse.json({ error: "olat, olng, dlat, dlng required" }, { status: 400 });
+  const withPath = p.get("path") === "1";
   const key = serverEnv().mapsServerKey;
   if (key) {
     try {
       const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "routes.duration,routes.distanceMeters", Referer: `${site.url}/` },
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": withPath ? "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline" : "routes.duration,routes.distanceMeters", Referer: `${site.url}/` },
         body: JSON.stringify({
           origin: { location: { latLng: { latitude: olat, longitude: olng } } },
           destination: { location: { latLng: { latitude: dlat, longitude: dlng } } },
@@ -27,10 +30,10 @@ export async function GET(req: NextRequest) {
         }),
         cache: "no-store",
       });
-      const d = await r.json() as { routes?: { duration?: string; distanceMeters?: number }[]; error?: { status?: string; message?: string } };
+      const d = await r.json() as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string } }[]; error?: { status?: string; message?: string } };
       const route = d.routes?.[0];
       if (r.ok && route?.duration && route.distanceMeters != null) {
-        return NextResponse.json({ estimate: false, distance_km: route.distanceMeters / 1000, duration_min: Math.max(1, Math.round(parseFloat(route.duration) / 60)), source: "google_routes" });
+        return NextResponse.json({ estimate: false, distance_km: route.distanceMeters / 1000, duration_min: Math.max(1, Math.round(parseFloat(route.duration) / 60)), source: "google_routes", ...(withPath && route.polyline?.encodedPolyline ? { polyline: route.polyline.encodedPolyline } : {}) });
       }
       console.warn("maps/eta: Google Routes returned", r.status, d.error?.status ?? "", (d.error?.message ?? "").slice(0, 200));
     } catch (e) { console.warn("maps/eta: Google Routes failed", (e as Error).message); }
