@@ -187,8 +187,11 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
   const deliveryWaived = Number(s?.delivery_fee_waived ?? 0);
   const savings = s ? s.item_savings + s.coupon_discount + deliveryWaived : 0;
   // A delivery time is only promised for a served address (cart_summary) or a served picked location.
-  const etaLabel = selectedAddress && s?.serviceable ? etaText(s.eta_min_minutes, s.eta_max_minutes) : !selectedAddress && hydrated && location?.serviceable ? etaText(location.etaMin, location.etaMax) : null;
-  void eta;
+  // With an address: that address's zone. Without one (a guest, or nobody signed in): the chosen location's
+  // zone, else the shop's own delivery time from settings, so the cart never hides the promise behind a login.
+  const etaLabel = selectedAddress && s?.serviceable ? etaText(s.eta_min_minutes, s.eta_max_minutes)
+    : !selectedAddress && hydrated && location?.serviceable ? etaText(location.etaMin, location.etaMax)
+    : !selectedAddress ? etaText(eta.min, eta.max) : null;
   const headerLine = selectedAddress ? `${addressTitle(selectedAddress)} · ${addressLine(selectedAddress)}` : hydrated && location ? location.label : `Delivering across ${site.city}`;
   const walletOk = walletBalance >= (s?.total ?? 0);
   // The wallet is offered only to someone who has money in it; nobody is shown a ₹0 option they cannot use.
@@ -340,7 +343,9 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                 {s.coupon && !s.coupon.valid ? <p className="mt-2 text-xs text-danger">{s.coupon.reason}</p> : null}
               </Card>
 
-              {slots.length > 0 ? (
+              {/* While the shop is open the cart shows one thing: the quick delivery time. Scheduling appears once it
+                  has closed (then a slot is the only way to order), or when a slot was already chosen, so it can be changed. */}
+              {slots.length > 0 && (!instantOk || chosenSlot) ? (
                 <Card className={cn("flex items-center gap-3 p-4", !instantOk && !chosenSlot && "border-saffron-300 bg-saffron-50")}>
                   <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-md border", chosenSlot ? "border-brand-200 bg-brand-50 text-brand-700" : "border-line bg-card text-ink")}><CalendarClock className="h-5 w-5" aria-hidden /></span>
                   <div className="min-w-0 flex-1">

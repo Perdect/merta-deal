@@ -156,7 +156,7 @@ const headerText = (c: { header: React.ReactNode; label?: string }) => c.label ?
  * visible). On phones it turns into a list of cards. Server-safe: render functions run where the
  * table is rendered.
  */
-export function DataTable<T>({ columns, rows, rowKey, empty, caption, className, maxHeight = "calc(100dvh - 260px)", selectedKey }: {
+export function DataTable<T>({ columns, rows, rowKey, empty, caption, className, maxHeight = null, selectedKey }: {
   columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; empty?: React.ReactNode; caption?: string; className?: string;
   maxHeight?: string | null; selectedKey?: string | null;
 }) {
