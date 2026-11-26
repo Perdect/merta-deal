@@ -73,7 +73,7 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-ink/50 animate-fade-in motion-reduce:animate-none" onClick={onClose} aria-hidden="true" />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="login-modal-title" aria-describedby={title ? "login-modal-purpose" : undefined} tabIndex={-1}
-        className="relative grid w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-[400px] sm:rounded-3xl md:max-w-[780px] md:grid-cols-[minmax(0,1fr)_400px] md:overflow-hidden">
+        className="relative grid w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-[400px] sm:rounded-3xl md:max-w-[840px] md:grid-cols-[minmax(0,1fr)_400px] md:overflow-hidden">
         {/* The photo sits beside the form from md up and fills its side; phones keep the compact sheet. */}
         <div className="relative hidden md:block" aria-hidden><LoginArt className="absolute inset-0 h-full w-full" /></div>
         <div className="min-w-0 px-5 pb-[calc(1.25rem+var(--safe-bottom))] pt-5 sm:px-7 sm:pb-6 sm:pt-6 md:max-h-[92dvh] md:overflow-y-auto">

@@ -9,5 +9,5 @@ import { cn } from "@/lib/utils";
  * the box of products both stay in view in a short banner and in a tall side panel.
  */
 export function LoginArt({ className }: { className?: string }) {
-  return <Image src="/brand/login-hero.jpg" alt="" aria-hidden fill priority sizes="(max-width: 640px) 100vw, 460px" className={cn("object-cover object-[50%_28%]", className)} />;
+  return <Image src="/brand/login-hero-2.jpg" alt="" aria-hidden fill priority sizes="(max-width: 640px) 100vw, 480px" className={cn("object-cover object-[50%_45%]", className)} />;
 }
