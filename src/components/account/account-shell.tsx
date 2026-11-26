@@ -55,9 +55,16 @@ export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, w
           <Avatar name={name} src={avatarUrl} size={64} className="shrink-0" />
           <div className="min-w-0">
             <p className="truncate font-display text-2xl font-bold text-ink">{name || (isGuest ? "Guest" : "Add your name")}</p>
-            <p className="text-[15px] text-ink-3">{phone ? `+91 ${phone}` : "No mobile number yet"}</p>
+            <p className="text-[15px] text-ink-3">{phone ? `+91 ${phone}` : isGuest ? "Not logged in yet" : "No mobile number yet"}</p>
           </div>
         </div>
+        {/* A guest has a cart and maybe an address but no account: one clear way in. /login carries both over. */}
+        {isGuest ? (
+          <div className="px-5 pb-2">
+            <Link href={`/login?next=${encodeURIComponent(pathname || "/account")}`} className="tap flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-600 px-4 text-[15px] font-bold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">Login with mobile number</Link>
+            <p className="mt-2 text-center text-xs text-ink-3">Your cart and saved address stay with you.</p>
+          </div>
+        ) : null}
 
 
 
@@ -73,7 +80,8 @@ export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, w
         </nav>
 
         <div className="flex flex-col items-center gap-6 px-6 py-8">
-          <SignOutForm><button type="submit" className="min-h-11 rounded-xl border-2 border-danger/70 px-8 py-2.5 text-sm font-bold text-danger transition-colors hover:bg-danger-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger">Log Out</button></SignOutForm>
+          {/* Logging out of a guest session would only throw its cart away, so a guest gets no Log Out. */}
+          {isGuest ? null : <SignOutForm><button type="submit" className="min-h-11 rounded-xl border-2 border-danger/70 px-8 py-2.5 text-sm font-bold text-danger transition-colors hover:bg-danger-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger">Log Out</button></SignOutForm>}
           <Logo size="md" className="opacity-40 grayscale" />
         </div>
       </aside>
