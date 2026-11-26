@@ -8,7 +8,8 @@ import { toast } from "@/components/ui/toast";
  * The one sign-out form: the shop's "Log Out", the admin's menu item and the rider profile's row all put
  * their own button inside it (a submit button; `useFormStatus` works as before).
  *
- * In order: the server ends this browser's session, everything personal this browser was keeping is
+ * In order: the server ends this browser's session for this app (the shop and the staff apps keep separate
+ * sign-ins, see `src/lib/supabase/realm.ts`), everything personal this browser was keeping is
  * cleared (`forgetIdentity`: cart copy, checkout choices, a saved-address delivery location, and other
  * open tabs are told), and the page is REPLACED rather than softly redirected. A full load is the point:
  * nothing drawn or held in memory for the account that just left is still there for whoever uses this
@@ -23,7 +24,8 @@ export function SignOutForm({ portal, className, children }: { portal?: StaffPor
       toast.error("Couldn't sign out", "Check your internet connection and try again.");
       return;
     }
-    forgetIdentity();
+    // What this browser keeps for the shop belongs to the shop's sign-in; a staff sign-out leaves it alone.
+    if (!portal) forgetIdentity();
     window.location.replace(to);
     // Keep the button busy until the new page takes over.
     await new Promise(() => {});

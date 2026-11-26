@@ -15,7 +15,7 @@
  *     (the difference this stub exists to show);
  *   - `GET /user` refuses a token whose session has ended (403), as the real service does;
  *   - mobile + OTP sign-in creates the account at the first verify; anonymous sign-up makes a guest.
- * Tokens are HS256 with a throwaway secret, so the app's `getClaims()` falls back to asking `/user`.
+ * Tokens carry `amr` (password / otp / anonymous) like the real ones. Tokens are HS256 with a throwaway secret, so the app's `getClaims()` falls back to asking `/user`.
  *
  * Control endpoints for tests (never present on the real service):
  *   GET  /__stub/state                       sessions per account and the log of auth calls
@@ -66,12 +66,12 @@ const publicUser = (u) => ({
   app_metadata: { provider: u.anonymous ? "anonymous" : u.email ? "email" : "phone" }, user_metadata: { full_name: u.name ?? null },
   phone_confirmed_at: u.phone ? "2026-01-01T00:00:00Z" : null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 });
-function issue(user, sessionId = crypto.randomUUID()) {
-  sessions.set(sessionId, { userId: user.id });
+function issue(user, sessionId = crypto.randomUUID(), method = sessions.get(sessionId)?.method ?? "password") {
+  sessions.set(sessionId, { userId: user.id, method });
   const now = Math.floor(Date.now() / 1000);
   const refresh = crypto.randomBytes(9).toString("base64url");
   refreshTokens.set(refresh, { sessionId, used: false });
-  const access_token = sign({ sub: user.id, session_id: sessionId, role: "authenticated", aud: "authenticated", email: user.email ?? "", phone: user.phone ?? "", is_anonymous: user.anonymous, user_metadata: { full_name: user.name ?? null }, iat: now, exp: now + accessTtl });
+  const access_token = sign({ sub: user.id, session_id: sessionId, role: "authenticated", aud: "authenticated", email: user.email ?? "", phone: user.phone ?? "", is_anonymous: user.anonymous, amr: [{ method, timestamp: now }], user_metadata: { full_name: user.name ?? null }, iat: now, exp: now + accessTtl });
   return { access_token, token_type: "bearer", expires_in: accessTtl, expires_at: now + accessTtl, refresh_token: refresh, user: publicUser(user) };
 }
 function endSessions(match) {
@@ -106,7 +106,7 @@ async function auth(req, res, url) {
     const user = [...users.values()].find((u) => u.password && ((body.email && u.email === String(body.email).toLowerCase()) || (body.phone && u.phone === last10(body.phone).padStart(12, "91"))));
     if (!user || user.password !== body.password) { note("login_refused"); return send(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }); }
     note("login", { account: user.name });
-    return send(res, 200, issue(user));
+    return send(res, 200, issue(user, undefined, "password"));
   }
   if (path === "/token" && url.searchParams.get("grant_type") === "refresh_token") {
     const row = refreshTokens.get(body.refresh_token);
@@ -114,7 +114,7 @@ async function auth(req, res, url) {
     row.used = true; // the real service keeps the previous token usable for a short while; so does this
     const user = users.get(sessions.get(row.sessionId).userId);
     note("token_refreshed", { account: user.name });
-    return send(res, 200, issue(user, row.sessionId));
+    return send(res, 200, issue(user, row.sessionId, sessions.get(row.sessionId).method));
   }
   if (path === "/otp") { note("otp_requested"); return send(res, 200, {}); }
   if (path === "/verify") {
@@ -123,12 +123,12 @@ async function auth(req, res, url) {
     let user = [...users.values()].find((u) => u.phone === phone);
     if (!user) { user = { id: uid(++seq), phone, role: "customer", name: null, profilePhone: last10(phone), anonymous: false }; users.set(user.id, user); note("user_signedup", { via: "phone" }); }
     note("login", { account: user.name ?? "(new phone account)", via: "otp" });
-    return send(res, 200, issue(user));
+    return send(res, 200, issue(user, undefined, "otp"));
   }
   if (path === "/signup" && !body.email && !body.phone) {
     const user = { id: uid(++seq), role: "customer", name: "Guest", anonymous: true }; users.set(user.id, user);
     note("guest_created");
-    return send(res, 200, issue(user));
+    return send(res, 200, issue(user, undefined, "anonymous"));
   }
   if (path === "/logout") {
     const who = caller(req);

@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
-import { adoptIdentity, announceSession, onSessionAnnounced } from "@/lib/session-identity";
+import { onSessionAnnounced } from "@/lib/session-identity";
 
 const LAST_RELOAD = "md-guard-reload";
 
@@ -9,9 +9,11 @@ const LAST_RELOAD = "md-guard-reload";
  * Keeps a staff screen (admin, rider app) from outliving the sign-in it was drawn for.
  *
  * The frame of these apps is drawn once by the server for `userId` and then stays on screen while pages
- * change inside it. The session cookie is shared with the shop and with every other tab, so signing out,
+ * change inside it. The staff session cookie is shared by every admin and rider tab, so signing out,
  * or signing in as someone else, anywhere in this browser leaves this tab showing the previous person's
- * name over requests that now run as someone else (or as nobody). Whenever the tab is used again — shown,
+ * name over requests that now run as someone else (or as nobody). Since 26 Nov 2026 the staff apps keep
+ * their own sign-in (`realm.ts`), so the shop's sign-ins no longer touch it and what the shop keeps in this
+ * browser is not this frame's to clear. Whenever the tab is used again — shown,
  * focused, restored by the Back button, or told by another tab — the id in the cookie is compared with the
  * id this frame was drawn for, and on a difference the page is loaded again: the server then decides, as
  * it does for any request (the right frame, the sign-in page, or "this account has no access").
@@ -21,11 +23,6 @@ const LAST_RELOAD = "md-guard-reload";
  */
 export function SessionGuard({ userId }: { userId: string }) {
   React.useEffect(() => {
-    // The frame was drawn for this account, so it is who this browser is signed in as: clear anything kept
-    // for another account and let the other tabs know.
-    const change = adoptIdentity({ id: userId, guest: false });
-    if (change.kind !== "same") announceSession();
-
     let checking = false;
     const check = async () => {
       if (checking) return;

@@ -1,17 +1,21 @@
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { isTransientAuthError as isTransient } from "@/lib/supabase/auth-errors";
 import type { Database } from "@/types/database";
 import { env } from "@/lib/env";
+import { REALM_HEADER, realmCookieOptions, type Realm } from "@/lib/supabase/realm";
 
 /**
  * Server Supabase client bound to the request cookies (Server Components, Route Handlers, Server Actions).
  * Built once per request: every data helper in a render shares the same client.
  */
 export const createClient = cache(async () => {
-  const cookieStore = await cookies();
+  const [cookieStore, headerList] = await Promise.all([cookies(), headers()]);
+  // The shop and the staff apps keep separate sign-ins; the proxy says which one this request is for.
+  const realm: Realm = headerList.get(REALM_HEADER) === "staff" ? "staff" : "shop";
   return createServerClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {
+    cookieOptions: realmCookieOptions(realm, env.supabaseUrl),
     cookies: {
       getAll() {
         return cookieStore.getAll();
