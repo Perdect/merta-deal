@@ -181,7 +181,7 @@ export function TrackingScreen({ t, rider, trail, now, connected, offline, synce
 
   return (
     <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:px-0 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-5">
-      {placed && active ? <OrderPlacedSplash orderId={o.id} orderNumber={o.order_number} confirmed={paid && o.status !== "placed"} label={addr.label ?? null} addressLine={[addr.house, addr.street, addr.area, addr.city].filter(Boolean).join(", ")} etaLabel={o.promised_at ? formatTime(o.promised_at) : null} codNote={o.payment_method === "cod" ? `Keep ${formatINR(o.total, { precise: true })} cash ready for the rider` : null} /> : null}
+      {placed && active ? <OrderPlacedSplash orderId={o.id} orderNumber={o.order_number} confirmed={paid && o.status !== "placed"} label={addr.label ?? null} addressLine={[addr.house, addr.street, addr.area, addr.city].filter(Boolean).join(", ")} promisedAt={o.promised_at} total={Number(o.total)} paymentMethod={o.payment_method} paid={paid} items={t.items.map((it) => ({ name: it.product_name, image_url: it.image_url, quantity: it.quantity }))} itemCount={o.item_count ?? t.items.length} savings={Number(o.item_discount ?? 0) + Number(o.coupon_discount ?? 0)} /> : null}
 
       <div className={COLUMN}>
         <StatusHero status={o.status} eyebrow={hero.eyebrow} title={hero.title} note={hero.note} orderNumber={o.order_number} active={active} connected={connected} offline={offline} syncedAt={syncedAt} />
