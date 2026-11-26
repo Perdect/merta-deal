@@ -2,12 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { StaffLogin } from "@/components/auth/staff-login";
 import { RiderFrame } from "@/components/rider/rider-frame";
 import { getSessionUser } from "@/lib/supabase/server";
-import { riderAppMetadata, riderAppViewport } from "@/components/pwa/rider-app";
+import { riderAppMetadata, riderLoginViewport } from "@/components/pwa/rider-app";
 
 /** The rider app's own manifest, name and orange icons: someone who installs from the sign-in screen gets the rider app, not the shop. */
 export const metadata: Metadata = { title: "Delivery partner login", robots: { index: false, follow: false }, ...riderAppMetadata };
 /** Same orange status bar as the rider app, so the sign-in screen already looks like it. */
-export const viewport: Viewport = riderAppViewport;
+export const viewport: Viewport = riderLoginViewport;
 export const dynamic = "force-dynamic";
 
 /** Delivery partner sign-in. proxy.ts sends signed-out (or guest) visits to /rider/* here with ?next=. */

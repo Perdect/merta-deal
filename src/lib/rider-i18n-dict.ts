@@ -441,6 +441,18 @@ export const EN = {
   "addr.note": "Customer's note",
   "step.notAtShop": "Not at the shop yet? Go back",
   "step.notAtCustomer": "Not at the customer yet? Go back",
+  // App look (26 Nov 2026)
+  "home.completedToday": "Completed today",
+  "home.cashNothing": "Nothing to hand over",
+  "home.view": "View",
+  "req.left": "left",
+  "req.paidChip": "Paid online",
+  "req.earnLabel": "Your earning",
+  "req.cashLabel": "To collect",
+  "done.cashLabel": "Cash collected",
+  "done.cashKeep": "Keep it safe until you hand it over.",
+  "history.list": "Deliveries on {day}",
+  "profile.rating": "Rating",
 } as const;
 
 export type TKey = keyof typeof EN;
@@ -868,4 +880,15 @@ export const HI: Record<TKey, string> = {
   "addr.note": "ग्राहक का संदेश",
   "step.notAtShop": "अभी दुकान नहीं पहुँचे? वापस जाएँ",
   "step.notAtCustomer": "अभी ग्राहक के पास नहीं पहुँचे? वापस जाएँ",
+  "home.completedToday": "आज पूरी हुईं",
+  "home.cashNothing": "जमा करने को कुछ नहीं",
+  "home.view": "देखें",
+  "req.left": "बाकी",
+  "req.paidChip": "ऑनलाइन पेमेंट",
+  "req.earnLabel": "आपकी कमाई",
+  "req.cashLabel": "ग्राहक से लेना",
+  "done.cashLabel": "कैश लिया",
+  "done.cashKeep": "जमा करने तक संभालकर रखें।",
+  "history.list": "{day} की डिलीवरी",
+  "profile.rating": "रेटिंग",
 };

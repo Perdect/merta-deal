@@ -1,6 +1,6 @@
 /* Merta Deal service worker: offline page for navigations, static build assets kept for offline, web push.
    One worker serves the three installed apps (shop "/", rider "/rider", admin "/admin"). */
-const VERSION = "md-v14";
+const VERSION = "md-v15";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 /* The admin app's own offline page (blue, no data in it): shown when an /admin page cannot be loaded. */

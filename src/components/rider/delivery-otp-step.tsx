@@ -184,7 +184,7 @@ function ResendButton({ send, online, disabled }: { send: ResendHook; online: bo
 function SupportLink({ className }: { className?: string }) {
   const { t } = useT();
   return (
-    <a href={supportHref} className={cn("flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-card px-3 text-[16px] font-bold text-ink ring-1 ring-line-2 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600", className)}>
+    <a href={supportHref} className={cn("flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-card px-3 text-[16px] font-bold text-ink shadow-sm ring-1 ring-line active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600", className)}>
       <Phone className="h-5 w-5 text-brand-700" aria-hidden />{t("otp.callSupport")}
     </a>
   );
@@ -340,7 +340,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     <form onSubmit={submit} noValidate>
       {/* Who and what: order, customer, the masked number the SMS went to, and the one instruction. */}
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
+        <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-ink-3">{t("req.order", { number: a.order.order_number })}</p>
           <p className="break-words text-[18px] font-extrabold leading-snug text-ink">{c.name}</p>
@@ -351,7 +351,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
       <div aria-live="polite"><SendLine {...line} /></div>
 
       {cod ? (
-        <div role="group" aria-labelledby={`${fieldId}-collect`} className="mt-4 rounded-2xl bg-saffron-50 p-3">
+        <div role="group" aria-labelledby={`${fieldId}-collect`} className="mt-4 rounded-[20px] bg-saffron-50 p-3.5">
           <div className="flex items-center justify-between gap-3">
             <p id={`${fieldId}-collect`} className="flex items-center gap-2 text-[17px] font-extrabold text-saffron-700"><Banknote className="h-5 w-5 shrink-0" aria-hidden /><span className="tabular">{t("otp.collect", { amount: formatINR(a.cod_amount) })}</span></p>
             {upi ? (
@@ -368,7 +368,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           </label>
         </div>
       ) : (
-        <p className="mt-3 flex items-center gap-2 text-[15px] font-semibold text-success"><Banknote className="h-5 w-5 shrink-0" aria-hidden />{t("req.prepaid")}</p>
+        <p className="mt-3 flex items-center gap-2 rounded-[18px] bg-success-50 px-3.5 py-3 text-[15px] font-semibold text-success"><Banknote className="h-5 w-5 shrink-0" aria-hidden />{t("req.prepaid")}</p>
       )}
 
       <div ref={groupRef} className="scroll-mb-4">
@@ -384,7 +384,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           aria-invalid={invalid || undefined} aria-describedby={`${fieldId}-len ${fieldId}-msg`}
           readOnly={busy} disabled={locked} autoFocus={!cod && !demo}
           placeholder={"•".repeat(len)}
-          className={cn("mt-1.5 block h-16 w-full rounded-2xl border-2 bg-card px-3 text-center font-mono text-[30px] font-bold tracking-[0.45em] text-ink tabular caret-brand-600 outline-none transition-colors duration-150 placeholder:text-ink-4 motion-reduce:transition-none",
+          className={cn("mt-1.5 block h-16 w-full rounded-[20px] border-2 bg-surface-2 px-3 focus:bg-card text-center font-mono text-[30px] font-bold tracking-[0.45em] text-ink tabular caret-brand-600 outline-none transition-colors duration-150 placeholder:text-ink-4 motion-reduce:transition-none",
             "focus:border-brand-600 focus:ring-4 focus:ring-brand-100",
             invalid ? "border-danger bg-danger-50" : value.length === len ? "border-brand-600" : "border-line-2",
             busy && "opacity-70", locked && "cursor-not-allowed opacity-50")} />
@@ -400,7 +400,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           ) : null}
         </div>
 
-        <Button type="submit" size="lg" fullWidth className="mt-3 h-14 rounded-2xl text-[18px]" loading={busy} disabled={!ready || busy}>
+        <Button type="submit" size="lg" fullWidth className="mt-3 h-14 rounded-2xl text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-brand-600)]" loading={busy} disabled={!ready || busy}>
           {busy ? t("otp.verifying") : <><Check className="h-6 w-6" aria-hidden /> {t("otp.verify")}</>}
         </Button>
         {waitingFor ? <p className="mt-1.5 text-center text-[14px] text-ink-3">{waitingFor}</p> : null}

@@ -62,17 +62,18 @@ export function useOnlineToggle() {
   return { isOnline, busy, enabled, status, toggle, error };
 }
 
-/** The header's online switch with its word beside it: one tap, 48 px tall, white when online. */
+/** The app bar's online switch: a compact white pill with a dot, the word and a toggle; 44 px tall, green when online. */
 export function OnlineSwitch({ className }: { className?: string }) {
   const { t } = useT();
   const { isOnline, busy, enabled, toggle } = useOnlineToggle();
   return (
     <button type="button" role="switch" aria-checked={isOnline} aria-busy={busy} disabled={!enabled} onClick={toggle} aria-label={isOnline ? t("online.youAreOnline") : t("online.youAreOffline")}
-      className={cn("inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full pl-4 pr-2 text-[15px] font-bold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60",
-        isOnline ? "bg-white text-brand-800" : "bg-white/15 text-white ring-1 ring-inset ring-white/40", className)}>
+      className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-card pl-3 pr-1.5 text-[14px] font-bold shadow-card transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60",
+        isOnline ? "text-success" : "text-ink-2", className)}>
+      <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", isOnline ? "bg-success" : "bg-ink-4")} />
       <span aria-hidden>{busy ? "…" : isOnline ? t("status.online") : t("status.offline")}</span>
-      <span aria-hidden className={cn("relative inline-flex h-8 w-[52px] items-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isOnline ? "bg-brand-600" : "bg-white/30")}>
-        <span className={cn("inline-block h-6 w-6 rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none", isOnline ? "translate-x-6" : "translate-x-1", busy && "motion-safe:animate-pulse-soft")} />
+      <span aria-hidden className={cn("relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isOnline ? "bg-success" : "bg-line-2")}>
+        <span className={cn("inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none", isOnline ? "translate-x-6" : "translate-x-1", busy && "motion-safe:animate-pulse-soft")} />
       </span>
     </button>
   );
@@ -84,10 +85,10 @@ export function GoOnlineButton({ className }: { className?: string }) {
   const { busy, enabled, toggle, error } = useOnlineToggle();
   return (
     <div className={className}>
-      <Button size="lg" fullWidth className="h-16 rounded-2xl text-[19px]" loading={busy} disabled={!enabled} onClick={toggle}>
+      <Button size="lg" fullWidth className="h-14 rounded-2xl text-[18px] shadow-[0_10px_24px_-12px_var(--color-brand-600)]" loading={busy} disabled={!enabled} onClick={toggle}>
         {busy ? t("online.gettingLocation") : <><Power className="h-6 w-6" aria-hidden /> {t("home.goOnline")}</>}
       </Button>
-      {error ? <p role="alert" className="mt-3 rounded-xl bg-danger-50 px-3.5 py-3 text-left text-[15px] font-semibold text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="mt-3 rounded-2xl bg-danger-50 px-3.5 py-3 text-left text-[15px] font-semibold text-danger">{error}</p> : null}
     </div>
   );
 }

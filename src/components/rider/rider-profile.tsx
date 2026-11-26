@@ -41,7 +41,7 @@ const VEHICLES: { value: Enums<"vehicle_type">; label: TKey }[] = [
  * Every save still goes through updateRiderProfileAction (own row, RLS).
  */
 const SMS_UNKNOWN: RiderSmsState = { configured: false, enabled: true, optedIn: false, phone: null };
-const CARD = "overflow-hidden rounded-[20px] bg-card shadow-card ring-1 ring-line";
+const CARD = "overflow-hidden rounded-[24px] bg-card shadow-card";
 type Panel = "vehicle" | "location" | "install" | "notifications" | null;
 
 export function RiderProfile({ user, rider: initialRider, notifications, push, sms = SMS_UNKNOWN }: { user: ProfileUser; rider: DeliveryPartner; notifications: Notification[]; push: PushConfig; /** Left out (fixture previews): shown as not set up, which is what an unconfigured server is. */ sms?: RiderSmsState }) {
@@ -60,12 +60,16 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
     <div className="space-y-4">
       <section className={cn(CARD, "p-4")} aria-label={t("profile.account")}>
         <div className="flex items-center gap-3.5">
-          <Avatar name={user.name} src={user.avatarUrl} size={60} />
+          <span className="shrink-0 rounded-full bg-[linear-gradient(135deg,var(--color-brand-400),var(--color-brand-700))] p-[3px]"><span className="block rounded-full bg-card p-[2px]"><Avatar name={user.name} src={user.avatarUrl} size={60} /></span></span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><h1 className="min-w-0 break-words font-display text-[20px] font-extrabold leading-tight text-ink">{user.name ?? t("rider.partner")}</h1><Badge tone={STATUS_TONE[rider.status]} size="sm">{t(STATUS_KEY[rider.status])}</Badge></div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[14px] text-ink-2"><StarRating value={rider.rating_avg} count={rider.rating_count} /><span>{formatNumber(rider.total_deliveries)} {t("profile.deliveries")}</span></p>
+            <h1 className="min-w-0 break-words font-display text-[20px] font-extrabold leading-tight text-ink">{user.name ?? t("rider.partner")}</h1>
+            <div className="mt-1.5"><Badge tone={STATUS_TONE[rider.status]} size="sm">{t(STATUS_KEY[rider.status])}</Badge></div>
           </div>
         </div>
+        <dl className="mt-4 grid grid-cols-2 gap-2.5">
+          <div className="rounded-[18px] bg-saffron-50 px-3.5 py-3"><dt className="text-[13px] font-semibold text-ink-2">{t("profile.rating")}</dt><dd className="mt-1"><StarRating value={rider.rating_avg} count={rider.rating_count} size={16} className="text-[16px] font-extrabold text-ink" /></dd></div>
+          <div className="rounded-[18px] bg-brand-50 px-3.5 py-3"><dt className="text-[13px] font-semibold text-ink-2">{t("nav.deliveries")}</dt><dd className="mt-0.5 font-display text-[20px] font-extrabold leading-tight tabular text-ink">{formatNumber(rider.total_deliveries)}</dd></div>
+        </dl>
         {user.phone || user.email ? (
           <dl className="mt-3 space-y-1.5 text-[15px]">
             {user.phone ? <div className="flex items-center gap-2.5"><dt><Phone className="h-4.5 w-4.5 text-ink-3" aria-hidden /><span className="sr-only">{t("profile.phone")}</span></dt><dd className="font-semibold text-ink">{user.phone}</dd></div> : null}
@@ -75,7 +79,7 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
       </section>
 
       <section id="alerts" className={cn(CARD, "scroll-mt-28 p-4")} aria-labelledby="rider-alerts-title">
-        <h2 id="rider-alerts-title" className="flex items-center gap-2 font-display text-[18px] font-extrabold text-ink"><Bell className="h-5 w-5 text-brand-700" aria-hidden />{t("alerts.title")}</h2>
+        <h2 id="rider-alerts-title" className="flex items-center gap-2.5 font-display text-[18px] font-extrabold text-ink"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700" aria-hidden><Bell className="h-5 w-5" /></span>{t("alerts.title")}</h2>
         <p className="mb-3 mt-0.5 text-[14px] text-ink-3">{t("alerts.body")}</p>
         <AlertSetup portal="rider" push={push} compact moreLabel={t("alerts.more")} copy={alertCopy} />
         <SmsAlerts sms={sms} />
@@ -117,7 +121,7 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
 }
 
 function RowIcon({ children, danger }: { children: React.ReactNode; danger?: boolean }) {
-  return <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", danger ? "bg-danger-50 text-danger" : "bg-brand-50 text-brand-700")} aria-hidden>{children}</span>;
+  return <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", danger ? "bg-danger-50 text-danger" : "bg-brand-50 text-brand-700")} aria-hidden>{children}</span>;
 }
 
 /** One large touch row of the settings list: icon, title, a short current value, and a chevron. A link when it leads to a page. */
@@ -162,7 +166,7 @@ function SmsAlerts({ sms }: { sms: RiderSmsState }) {
     finally { setBusy(false); }
   };
   return (
-    <div className="mt-4 rounded-2xl bg-surface-2 px-3.5 py-3">
+    <div className="mt-4 rounded-[18px] bg-surface-2 px-3.5 py-3">
       <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><MessageSquareText className="h-4.5 w-4.5 text-brand-700" aria-hidden />{t("sms.title")}</p>
       <Switch className="mt-1" checked={available && on} onChange={change} disabled={busy || !available} label={t("sms.switch")} description={why} />
     </div>

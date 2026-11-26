@@ -202,11 +202,13 @@
   --color-brand-700: #a5420a;
   --color-brand-800: #853509;
   --color-brand-900: #652808;
+  /* App canvas (26 Nov 2026): a cool light grey behind white cards, like a phone app; surface stays white. */
   --color-surface: #ffffff;
-  --color-surface-2: #f8f4ef;
-  --color-line: #efe8df;
-  --color-line-2: #e0d5c7;
-  --shadow-card: 0 2px 10px rgb(133 53 9 / 0.07);
+  --color-surface-2: #eef0f3;
+  --color-line: #e6e8ec;
+  --color-line-2: #d5d9e0;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -12px rgb(16 24 40 / 0.14);
+  --shadow-float: 0 12px 32px -12px rgb(16 24 40 / 0.28);
 }
 
 :root {

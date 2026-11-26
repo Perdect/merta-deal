@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Satellite, SatelliteDish, ShieldAlert, Clock, Wifi, WifiOff, MapPinOff, Home, Bike, Wallet, User, RefreshCw } from "lucide-react";
+import { Satellite, SatelliteDish, ShieldAlert, Clock, Wifi, WifiOff, MapPin, MapPinOff, Home, Bike, Wallet, User, RefreshCw } from "lucide-react";
 import type { ComponentProps } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { refreshRiderStatsAction, setRiderLanguageAction } from "@/lib/actions/rider";
@@ -125,10 +125,10 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
 
   const pathname = usePathname();
   return (
-    <RiderFrame lang={lang === "hi" ? "hi" : "en-IN"} className={cn("flex min-h-dvh flex-col bg-surface", lang === "hi" && "font-hindi")} style={{ "--bottom-nav-h": "66px" } as React.CSSProperties}>
+    <RiderFrame lang={lang === "hi" ? "hi" : "en-IN"} className={cn("flex min-h-dvh flex-col bg-surface-2", lang === "hi" && "font-hindi")} style={{ "--bottom-nav-h": "68px" } as React.CSSProperties}>
       <RequestsProvider push={push} enabled={current.status === "active"} {...demo}>
         <RiderTopBar name={user.name} rider={current} gpsOn={gpsOn} />
-        <main className="w-full flex-1 px-4 pt-4" style={{ paddingBottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 28px)" }}>
+        <main className="w-full flex-1 px-4 pt-2" style={{ paddingBottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 28px)" }}>
           <OfflineBanner />
           <UpdatedBanner />
           <RiderStatusBanner status={current.status} />
@@ -144,18 +144,23 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
   );
 }
 
-/** Compact green app bar: "Hello Kayyum" and the online switch on one row, the connection and GPS state under it. */
+/**
+ * The app bar on the grey canvas: a location pin and "Hello Kayyum" on the left, the compact Online switch on
+ * the right, and under the name the honest connection + GPS line. Light, so the screen below leads; it stays
+ * at the top while the screen scrolls.
+ */
 function RiderTopBar({ name, rider, gpsOn }: { name: string | null; rider: DeliveryPartner; gpsOn: boolean }) {
   const { t } = useT();
   const first = (name ?? "").trim().split(/\s+/)[0] || t("rider.partner");
   return (
-    <header className="sticky top-0 z-30 bg-brand-700 text-white shadow-[0_4px_16px_rgb(23_32_28/0.16)]" style={{ paddingTop: "var(--safe-top)" }}>
-      <div className="px-4 pb-2.5 pt-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate font-display text-[22px] font-extrabold leading-tight">{t("home.hello", { name: first })}</h1>
-          {rider.status === "active" ? <OnlineSwitch /> : <span className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-[14px] font-bold">{rider.status === "pending" ? t("status.pending") : t("status.suspended")}</span>}
+    <header className="sticky top-0 z-30 bg-surface-2/90 backdrop-blur-md" style={{ paddingTop: "var(--safe-top)" }}>
+      <div className="px-4 pb-2.5 pt-3">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card text-brand-700 shadow-card" aria-hidden><MapPin className="h-5 w-5" strokeWidth={2.4} /></span>
+          <h1 className="min-w-0 flex-1 truncate font-display text-[19px] font-extrabold leading-tight text-ink">{t("home.hello", { name: first })}</h1>
+          {rider.status === "active" ? <OnlineSwitch /> : <span className="inline-flex h-11 shrink-0 items-center rounded-full bg-card px-4 text-[14px] font-bold text-ink-2 shadow-card">{rider.status === "pending" ? t("status.pending") : t("status.suspended")}</span>}
         </div>
-        <div className="mt-1.5"><StateLine gpsOn={gpsOn} dark /></div>
+        <div className="mt-1 pl-14"><StateLine gpsOn={gpsOn} /></div>
       </div>
     </header>
   );
@@ -184,7 +189,7 @@ function StateLine({ gpsOn, dark }: { gpsOn: boolean; dark?: boolean }) {
   const tones = dark ? DARK_TONES : LIGHT_TONES;
   const conn = !network ? { label: t("conn.noInternet"), tone: tones.danger, Icon: WifiOff } : realtime === "live" ? { label: t("conn.live"), tone: tones.ok, Icon: Wifi } : realtime === "connecting" ? { label: t("conn.connecting"), tone: tones.muted, Icon: WifiOff } : { label: t("conn.reconnecting"), tone: tones.warn, Icon: WifiOff };
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] font-semibold leading-tight" role="status">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-semibold leading-tight" role="status">
       <span className={cn("inline-flex shrink-0 items-center gap-1", conn.tone)}><conn.Icon className="h-3.5 w-3.5" aria-hidden />{conn.label}</span>
       {gpsOn ? <GpsIndicator dark={dark} /> : null}
     </p>
@@ -192,7 +197,7 @@ function StateLine({ gpsOn, dark }: { gpsOn: boolean; dark?: boolean }) {
 }
 
 /** Text tones for the state line on a white card and on the coloured header (each at least 4.9:1 on brand-700). */
-const LIGHT_TONES = { ok: "text-success", warn: "text-[#8a6300]", danger: "text-danger", muted: "text-ink-3" };
+const LIGHT_TONES = { ok: "text-success", warn: "text-warning", danger: "text-danger", muted: "text-ink-3" };
 const DARK_TONES = { ok: "text-white", warn: "text-amber-100", danger: "text-red-100", muted: "text-white/85" };
 
 /** "Location on · 3 s ago": only real fixes and their real age; an old fix reads old, never on. `detail` adds the accuracy (Profile). */
@@ -231,13 +236,13 @@ function RiderStatusBanner({ status }: { status: DeliveryPartner["status"] }) {
   const link = "mt-2 flex min-h-12 items-center justify-center rounded-xl bg-card px-3 text-[16px] font-bold text-ink ring-1 ring-line-2";
   if (status === "pending") {
     return (
-      <Alert tone="warning" icon={<Clock className="h-4 w-4" />} title={t("banner.pendingTitle")} className="mb-3 rounded-2xl text-[15px]">
+      <Alert tone="warning" icon={<Clock className="h-4 w-4" />} title={t("banner.pendingTitle")} className="mb-3 rounded-[20px] text-[15px]">
         {t("banner.pendingBody")} <Link href="/rider/profile" className={link}>{t("nav.profile")}</Link>
       </Alert>
     );
   }
   return (
-    <Alert tone="danger" icon={<ShieldAlert className="h-4 w-4" />} title={t("banner.suspendedTitle")} className="mb-3 rounded-2xl text-[15px]">
+    <Alert tone="danger" icon={<ShieldAlert className="h-4 w-4" />} title={t("banner.suspendedTitle")} className="mb-3 rounded-[20px] text-[15px]">
       {t("banner.suspendedBody")} <Link href="/account/support" className={link}>{t("profile.support")}</Link>
     </Alert>
   );
@@ -257,7 +262,7 @@ function OfflineBanner() {
   const { t } = useT();
   const online = useNetworkOnline();
   if (online) return null;
-  return <Alert tone="danger" icon={<WifiOff className="h-4 w-4" />} title={t("offline.title")} className="mb-3 rounded-2xl text-[15px]">{t("offline.body")}</Alert>;
+  return <Alert tone="danger" icon={<WifiOff className="h-4 w-4" />} title={t("offline.title")} className="mb-3 rounded-[20px] text-[15px]">{t("offline.body")}</Alert>;
 }
 
 /**
@@ -277,7 +282,7 @@ function UpdatedBanner() {
   }, []);
   if (!updated) return null;
   return (
-    <Alert tone="info" icon={<RefreshCw className="h-4 w-4" />} title={t("update.title")} className="mb-3 rounded-2xl text-[15px]">
+    <Alert tone="info" icon={<RefreshCw className="h-4 w-4" />} title={t("update.title")} className="mb-3 rounded-[20px] text-[15px]">
       <p>{t("update.body")}</p>
       <div className="mt-2"><Button className="h-12 rounded-xl text-[16px]" onClick={() => window.location.reload()}><RefreshCw className="h-4 w-4" aria-hidden /> {t("update.button")}</Button></div>
     </Alert>
@@ -291,7 +296,7 @@ const NAV = [
   { href: "/rider/profile", key: "nav.profile", Icon: User },
 ] as const;
 
-/** Tab bar: an icon with its word under it, the tab you are on in green. Hidden while the keyboard is up. */
+/** Tab bar: a white sheet with rounded top corners; each tab an icon with its word under it, the tab you are on in a solid orange pill. Hidden while the keyboard is up. */
 function RiderBottomNav() {
   const { t } = useT();
   const pathname = usePathname();
@@ -300,17 +305,17 @@ function RiderBottomNav() {
   const keyboard = useKeyboardOpen();
   if (keyboard) return null;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card shadow-[0_-4px_20px_rgb(23_32_28/0.06)]" style={{ paddingBottom: "var(--safe-bottom)" }} aria-label={t("nav.label")}>
-      <ul className="grid grid-cols-4" style={{ height: "var(--bottom-nav-h)" }}>
+    <nav className="fixed inset-x-0 bottom-0 z-40 rounded-t-[24px] bg-card shadow-sheet" style={{ paddingBottom: "var(--safe-bottom)" }} aria-label={t("nav.label")}>
+      <ul className="grid grid-cols-4 px-2" style={{ height: "var(--bottom-nav-h)" }}>
         {NAV.map((item) => {
           const isActive = item.href === "/rider" ? pathname === "/rider" : pathname.startsWith(item.href);
           const badge = item.href === "/rider" ? (active ? "•" : newRequests > 0 ? String(newRequests) : null) : null;
           return (
             <li key={item.href}>
-              <Link href={item.href} aria-current={isActive ? "page" : undefined} className="relative flex h-full select-none flex-col items-center justify-center gap-0.5 active:bg-surface-2">
-                <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isActive ? "bg-brand-100 text-brand-700" : "text-ink-3")}><item.Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 2} aria-hidden /></span>
-                <span className={cn("text-[12px] leading-none", isActive ? "font-bold text-brand-800" : "font-semibold text-ink-3")}>{t(item.key)}</span>
-                {badge ? <span className={cn("absolute left-1/2 top-1.5 ml-3 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold motion-safe:animate-pop", active ? "bg-brand-600 text-white" : "bg-saffron-500 text-ink")} aria-hidden>{badge}</span> : null}
+              <Link href={item.href} aria-current={isActive ? "page" : undefined} className="relative flex h-full select-none flex-col items-center justify-center gap-1 rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand-600">
+                <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isActive ? "bg-brand-600 text-white shadow-sm" : "text-ink-3")}><item.Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.4 : 2} aria-hidden /></span>
+                <span className={cn("text-[12px] leading-none", isActive ? "font-extrabold text-brand-700" : "font-semibold text-ink-3")}>{t(item.key)}</span>
+                {badge ? <span className={cn("absolute left-1/2 top-1.5 ml-3.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold ring-2 ring-card motion-safe:animate-pop", active ? "bg-success text-white" : "bg-danger text-white")} aria-hidden>{badge}</span> : null}
                 {badge ? <span className="sr-only">{active ? t("nav.deliveryInProgress") : t("nav.newRequests", { n: newRequests })}</span> : null}
               </Link>
             </li>

@@ -4,9 +4,9 @@ import { Skeleton } from "@/components/ui";
 export default function RiderProfileLoading() {
   return (
     <div className="space-y-4" aria-busy>
-      <Skeleton className="h-[136px] w-full rounded-[20px]" />
-      <Skeleton className="h-[280px] w-full rounded-[20px]" />
-      <Skeleton className="h-[448px] w-full rounded-[20px]" />
+      <Skeleton className="h-[220px] w-full rounded-[24px] bg-card!" />
+      <Skeleton className="h-[280px] w-full rounded-[24px] bg-card!" />
+      <Skeleton className="h-[448px] w-full rounded-[24px] bg-card!" />
     </div>
   );
 }

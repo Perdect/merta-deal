@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BellRing, MapPin, Package, Store as StoreIcon, Timer, Banknote, VolumeX, Volume2, IndianRupee, ChevronRight, Map as MapIcon } from "lucide-react";
+import { BellRing, MapPin, Package, Store as StoreIcon, Banknote, VolumeX, Volume2, IndianRupee, ChevronRight, Map as MapIcon, Clock } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
 import { getRiderAssignmentsAction, respondAssignmentAction, type RespondResult } from "@/lib/actions/rider";
 import { deliverPendingPushAction } from "@/lib/actions/alerts";
@@ -14,7 +14,7 @@ import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { useRiderStore, GPS_STALE_MS } from "./rider-store";
 import { useNow } from "./use-now";
 import { formatKm, mapPointUrl, mmss, requestDestination } from "./rider-utils";
-import { cn, formatINR, haversineKm } from "@/lib/utils";
+import { cn, formatINR, formatTime, haversineKm } from "@/lib/utils";
 import { useT } from "@/lib/rider-i18n";
 
 /** How long the phone rings the first time it sees an order. After that the request waits in the list, silently. */
@@ -219,7 +219,7 @@ function RequestStrip({ home }: { home: string }) {
   const keyboard = useKeyboardOpen();
   if (pathname === home || open === 0 || onDelivery || !isOnline || keyboard) return null;
   return (
-    <Link href="/rider" className="fixed inset-x-3 z-[45] mx-auto flex min-h-14 max-w-lg items-center gap-3 rounded-2xl bg-brand-700 px-4 py-2.5 text-white shadow-float motion-safe:animate-slide-up" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 10px)" }}>
+    <Link href="/rider" className="fixed inset-x-3 z-[45] mx-auto flex min-h-14 max-w-lg items-center gap-3 rounded-[20px] bg-brand-600 px-4 py-2.5 text-white shadow-float motion-safe:animate-slide-up" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 10px)" }}>
       <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
         {ringing ? <span className="absolute inset-0 rounded-full bg-white/30 motion-safe:animate-ping" aria-hidden /> : null}
         <BellRing className="relative h-5 w-5" aria-hidden />
@@ -246,16 +246,16 @@ export function RequestList() {
     <section aria-labelledby="req-title" className="space-y-3">
       <div className="flex items-start justify-between gap-3 px-1">
         <div className="min-w-0">
-          <h2 id="req-title" className="font-display text-[22px] font-extrabold leading-tight text-ink" aria-live="polite">{many ? t("req.titleMany", { n: r.shown.length }) : t("req.titleOne")}</h2>
+          <h2 id="req-title" className="font-display text-[20px] font-extrabold leading-tight text-ink" aria-live="polite">{many ? t("req.titleMany", { n: r.shown.length }) : t("req.titleOne")}</h2>
           {many ? <p className="mt-0.5 text-[15px] text-ink-2">{t("req.hintMany")}</p> : null}
         </div>
         {/* Sound is on and nothing is ringing: the only thing left to offer is Mute, as one small button. */}
-        {quiet ? <button type="button" onClick={() => r.setMuted(true)} className="tap -mt-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-[14px] font-bold text-ink-2"><Volume2 className="h-4 w-4 text-brand-700" aria-hidden />{t("req.mute")}</button> : null}
+        {quiet ? <button type="button" onClick={() => r.setMuted(true)} className="tap -mt-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-card px-3.5 text-[14px] font-bold text-ink-2 shadow-card"><Volume2 className="h-4 w-4 text-brand-700" aria-hidden />{t("req.mute")}</button> : null}
       </div>
       {quiet ? null : <SoundLine />}
       {/* Several requests from the same shop: the shop and the note about the address are said once, not on every card. */}
       {shared ? (
-        <div className="rounded-2xl bg-surface-2 px-4 py-3">
+        <div className="rounded-[20px] bg-card px-4 py-3 shadow-card">
           <p className="flex items-start gap-2.5 text-[15px] leading-snug text-ink-2"><StoreIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden /><span className="min-w-0 break-words">{t("req.pickup")}: <span className="font-bold text-ink">{shared.name}</span>{shared.line ? `, ${shared.line}` : ""}</span></p>
           <p className="mt-1.5 pl-[30px] text-[13px] leading-snug text-ink-3">{t("req.afterAccept")}</p>
         </div>
@@ -276,26 +276,26 @@ export function SoundLine() {
   const { t } = useT();
   const { ringing, sound, stopRinging, setMuted, unlock, claim } = useRequests();
   if (!ringing && sound.state === "ready" && sound.leader && !sound.muted) return null;
-  const row = "flex min-h-12 items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-[15px] font-semibold";
+  const row = "flex min-h-12 items-center justify-between gap-3 rounded-[20px] px-3.5 py-2 text-[15px] font-semibold";
   const btn = "tap inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[15px] font-bold";
   if (sound.state === "unknown") return null;
-  if (sound.state === "unsupported") return <p className={cn(row, "bg-surface-2 text-ink-2")}><span className="flex items-center gap-2"><VolumeX className="h-5 w-5 shrink-0" aria-hidden />{t("req.noSound")}</span></p>;
+  if (sound.state === "unsupported") return <p className={cn(row, "bg-card text-ink-2 shadow-card")}><span className="flex items-center gap-2"><VolumeX className="h-5 w-5 shrink-0" aria-hidden />{t("req.noSound")}</span></p>;
   if (sound.state === "locked") return (
     <div className={cn(row, "bg-warning-50 text-ink")}>
-      <span className="flex min-w-0 items-center gap-2"><VolumeX className="h-5 w-5 shrink-0 text-[#8a6300]" aria-hidden />{t("req.soundOff")}</span>
-      <button type="button" onClick={unlock} className={cn(btn, "bg-card text-ink shadow-sm")}>{t("req.turnSoundOn")}</button>
+      <span className="flex min-w-0 items-center gap-2"><VolumeX className="h-5 w-5 shrink-0 text-warning" aria-hidden />{t("req.soundOff")}</span>
+      <button type="button" onClick={unlock} className={cn(btn, "bg-card text-ink shadow-sm ring-1 ring-line")}>{t("req.turnSoundOn")}</button>
     </div>
   );
   if (sound.muted) return (
     <div className={cn(row, "bg-warning-50 text-ink")}>
-      <span className="flex min-w-0 items-center gap-2"><VolumeX className="h-5 w-5 shrink-0 text-[#8a6300]" aria-hidden />{t("req.muted")}</span>
-      <button type="button" onClick={() => setMuted(false)} className={cn(btn, "bg-card text-ink shadow-sm")}><Volume2 className="h-4 w-4" aria-hidden />{t("req.unmute")}</button>
+      <span className="flex min-w-0 items-center gap-2"><VolumeX className="h-5 w-5 shrink-0 text-warning" aria-hidden />{t("req.muted")}</span>
+      <button type="button" onClick={() => setMuted(false)} className={cn(btn, "bg-card text-ink shadow-sm ring-1 ring-line")}><Volume2 className="h-4 w-4" aria-hidden />{t("req.unmute")}</button>
     </div>
   );
   if (!sound.leader) return (
-    <div className={cn(row, "bg-surface-2 text-ink-2")}>
+    <div className={cn(row, "bg-card text-ink-2 shadow-card")}>
       <span className="flex min-w-0 items-center gap-2"><Volume2 className="h-5 w-5 shrink-0" aria-hidden />{t("req.otherTab")}</span>
-      <button type="button" onClick={claim} className={cn(btn, "bg-card text-ink shadow-sm")}>{t("req.ringHere")}</button>
+      <button type="button" onClick={claim} className={cn(btn, "bg-surface-2 text-ink")}>{t("req.ringHere")}</button>
     </div>
   );
   if (ringing) return (
@@ -323,17 +323,21 @@ export type RequestCardProps = {
 };
 
 /**
- * One delivery request, free of data fetching so it can be drawn with fixture data. Everything on it is what
- * the server sent for an open request: the order number, the pickup point, the area / city / pincode of the
- * address and its drop point rounded to about 100 m, the straight-line distance, the items, the cash to
- * collect and the earning. The house, the customer's name and the phone are not sent until it is accepted,
- * and the card says so.
+ * One delivery request, free of data fetching so it can be drawn with fixture data. Laid out like a driver
+ * app's booking card: the order and a countdown ring on top, a short meta row, the route as two stops joined
+ * by a dotted line (green dot = pickup, pin = drop), what the rider earns and collects, then Decline and
+ * Accept. Everything on it is what the server sent for an open request: the order number, the pickup point,
+ * the area / city / pincode of the address and its drop point rounded to about 100 m, the straight-line
+ * distance, the items, the cash to collect and the earning. The house, the customer's name and the phone are
+ * not sent until it is accepted, and the card says so.
  */
 export function RequestCard({ o, now, busy, locked, armed, from, compact = false, onAccept, onDecline }: RequestCardProps) {
   const { t } = useT();
   const msLeft = now ? expiry(o) - now : 0;
   const over = Boolean(now) && msLeft <= 0;
   const urgent = msLeft > 0 && msLeft < 30_000;
+  const life = expiry(o) - new Date(o.offered_at).getTime();
+  const frac = over ? 0 : now && life > 0 ? Math.min(1, Math.max(0, msLeft / life)) : 1;
   const dest = requestDestination(o);
   const cod = o.order.payment_method === "cod" && Number(o.cod_amount) > 0;
   const earns = Number(o.earning) > 0;
@@ -342,73 +346,98 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
   const pickupLine = [o.pickup.address_line1, o.pickup.area].filter(Boolean).join(", ");
   const items = o.items ?? [];
   const named = items.slice(0, 3).map((it) => `${it.name} × ${it.quantity}`).join(", ");
-  const label = "text-[13px] font-semibold text-ink-3";
+  const label = "text-[12px] font-bold uppercase tracking-wide text-ink-3";
   return (
-    <article className={cn("overflow-hidden rounded-[20px] bg-card shadow-card ring-1", urgent ? "ring-2 ring-danger/60" : "ring-line")} aria-label={t("req.order", { number: o.order.order_number })}>
-      <header className="flex items-center justify-between gap-3 bg-surface-2 px-4 py-2.5">
-        <p className="min-w-0 truncate text-[15px] font-bold text-ink">{t("req.order", { number: o.order.order_number })}</p>
-        <span className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-bold tabular", over ? "bg-surface text-ink-3" : urgent ? "bg-danger-50 text-danger" : "bg-saffron-100 text-saffron-700")}
-          aria-label={over ? t("req.timeUp") : now ? t("offer.expiresIn", { time: mmss(msLeft) }) : t("offer.expiresSoon")}>
-          <Timer className="h-4 w-4" aria-hidden />{over ? "00:00" : now ? mmss(msLeft) : "--:--"}
-        </span>
-      </header>
+    <article className={cn("rounded-[24px] bg-card shadow-card", urgent && "ring-2 ring-danger/50")} aria-label={t("req.order", { number: o.order.order_number })}>
+      <div className="px-4 pt-4">
+        <header className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><Package className="h-5.5 w-5.5" /></span>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <p className="break-words font-display text-[16px] font-extrabold leading-tight text-ink">{t("req.order", { number: o.order.order_number })}</p>
+            {/* The meta row: how much there is to carry and, when the order has one, the promised time. */}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] font-semibold text-ink-3">
+              <span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" aria-hidden />{o.order.item_count === 1 ? t("req.itemOne") : t("req.items", { n: o.order.item_count })}</span>
+              {o.order.promised_at ? <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden />{t("active.promisedBy", { time: formatTime(o.order.promised_at) })}</span> : null}
+            </p>
+          </div>
+          <CountdownRing frac={frac} text={over ? "00:00" : now ? mmss(msLeft) : "--:--"} urgent={urgent} over={over}
+            label={over ? t("req.timeUp") : now ? t("offer.expiresIn", { time: mmss(msLeft) }) : t("offer.expiresSoon")} />
+        </header>
+        {named ? <p className="mt-2.5 break-words text-[14px] leading-snug text-ink-2">{named}{items.length > 3 ? ` ${t("req.more", { n: items.length - 3 })}` : ""}</p> : null}
 
-      <div className="space-y-3 px-4 pb-3 pt-3">
-        {compact ? null : (
-          <div className="flex gap-3">
-            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700" aria-hidden><StoreIcon className="h-5 w-5" /></span>
+        {/* The route: pickup (green dot) to drop (pin), joined by a dotted line. */}
+        <ol className="mt-3 space-y-3.5 rounded-[20px] bg-surface-2 p-3.5">
+          <li className="relative flex gap-3">
+            <span className="absolute -bottom-[18px] left-[11px] top-7 border-l-2 border-dashed border-ink-4" aria-hidden />
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden><span className="h-4 w-4 rounded-full border-4 border-success bg-card" /></span>
             <div className="min-w-0 flex-1">
               <p className={label}>{t("req.pickup")}</p>
-              <p className="break-words text-[16px] leading-snug text-ink-2"><span className="font-bold text-ink">{o.pickup.name}</span>{pickupLine ? `, ${pickupLine}` : ""}</p>
-              {toShop != null ? <p className="text-[14px] leading-snug text-ink-3">{t("req.youToShop", { km: formatKm(toShop) })}</p> : null}
+              <p className="break-words text-[16px] leading-snug text-ink-2"><span className="font-bold text-ink">{o.pickup.name}</span>{!compact && pickupLine ? `, ${pickupLine}` : ""}</p>
+              {!compact && toShop != null ? <p className="text-[13px] leading-snug text-ink-3">{t("req.youToShop", { km: formatKm(toShop) })}</p> : null}
             </div>
-          </div>
-        )}
+          </li>
+          <li className="flex gap-3">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center text-brand-600" aria-hidden><MapPin className="h-6 w-6 fill-brand-100" strokeWidth={2.4} /></span>
+            <div className="min-w-0 flex-1">
+              <p className={label}>{t("req.deliverTo")}</p>
+              <p className="break-words text-[19px] font-extrabold leading-snug text-ink">{dest.area || dest.place || t("req.areaUnknown")}</p>
+              {dest.street ? <p className="break-words text-[15px] leading-snug text-ink-2">{dest.street}</p> : null}
+              {dest.landmark ? <p className="break-words text-[15px] leading-snug text-ink-2">{t("addr.near", { landmark: dest.landmark })}</p> : null}
+              {dest.area && dest.place ? <p className="text-[15px] leading-snug text-ink-2">{dest.place}</p> : null}
+              {!dest.area ? <p className="text-[13px] leading-snug text-ink-3">{t("req.areaNotWritten")}</p> : null}
+              <p className="text-[13px] leading-snug text-ink-3">{km ? t("req.shopToCustomer", { km }) : t("req.noPin")}</p>
+              {compact ? null : <p className="mt-1 text-[13px] leading-snug text-ink-3">{t("req.afterAccept")}</p>}
+            </div>
+            {dest.point ? (
+              <a href={mapPointUrl(dest.point.lat, dest.point.lng)} target="_blank" rel="noreferrer" aria-label={t("req.seeOnMap")} className="tap flex h-[60px] w-[64px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl bg-card text-[12px] font-bold leading-none text-brand-700 shadow-sm">
+                <MapIcon className="h-5 w-5" aria-hidden />{t("req.areaMap")}
+              </a>
+            ) : null}
+          </li>
+        </ol>
 
-        <div className="flex gap-3">
-          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-info-50 text-info" aria-hidden><MapPin className="h-5 w-5" /></span>
-          <div className="min-w-0 flex-1">
-            <p className={label}>{t("req.deliverTo")}</p>
-            <p className="break-words text-[20px] font-extrabold leading-snug text-ink">{dest.area || dest.place || t("req.areaUnknown")}</p>
-            {dest.street ? <p className="break-words text-[15px] leading-snug text-ink-2">{dest.street}</p> : null}
-            {dest.landmark ? <p className="break-words text-[15px] leading-snug text-ink-2">{t("addr.near", { landmark: dest.landmark })}</p> : null}
-            {dest.area && dest.place ? <p className="text-[15px] leading-snug text-ink-2">{dest.place}</p> : null}
-            {!dest.area ? <p className="text-[14px] leading-snug text-ink-3">{t("req.areaNotWritten")}</p> : null}
-            <p className="text-[14px] leading-snug text-ink-3">{km ? t("req.shopToCustomer", { km }) : t("req.noPin")}</p>
-            {compact ? null : <p className="mt-1 text-[13px] leading-snug text-ink-3">{t("req.afterAccept")}</p>}
-          </div>
-          {dest.point ? (
-            <a href={mapPointUrl(dest.point.lat, dest.point.lng)} target="_blank" rel="noreferrer" aria-label={t("req.seeOnMap")} className="tap mt-0.5 flex h-[60px] w-[68px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl bg-surface-2 text-[13px] font-bold leading-none text-brand-800">
-              <MapIcon className="h-5 w-5" aria-hidden />{t("req.areaMap")}
-            </a>
-          ) : null}
-        </div>
-
-        <p className="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
-          <span className="flex w-10 shrink-0 justify-center" aria-hidden><Package className="mt-0.5 h-5 w-5 text-ink-3" /></span>
-          <span className="min-w-0"><span className="font-bold text-ink">{o.order.item_count === 1 ? t("req.itemOne") : t("req.items", { n: o.order.item_count })}</span>{named ? <span className="break-words">{`: ${named}`}{items.length > 3 ? ` ${t("req.more", { n: items.length - 3 })}` : ""}</span> : null}</span>
-        </p>
-
-        <div className="overflow-hidden rounded-2xl">
-          <p className={cn("flex items-center gap-2.5 px-3.5 py-2.5 text-[17px] font-bold", cod ? "bg-saffron-50 text-saffron-700" : "bg-success-50 text-success")}>
-            <Banknote className="h-6 w-6 shrink-0" aria-hidden />
-            <span>{cod ? t("req.collectCash", { amount: formatINR(o.cod_amount) }) : t("req.prepaid")}</span>
+        {/* Money: what the rider earns (green) and what to collect (amber), each in words as well as colour. */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <p className={cn("flex min-w-0 flex-col rounded-2xl px-3.5 py-2.5", earns ? "bg-success-50" : "bg-surface-2")}>
+            <span className="flex items-center gap-1 text-[12px] font-bold text-ink-3"><IndianRupee className="h-3.5 w-3.5" aria-hidden />{t("req.earnLabel")}</span>
+            {earns ? <span className="font-display text-[20px] font-extrabold leading-tight tabular text-success">{formatINR(o.earning)}</span> : <span className="text-[14px] font-semibold leading-snug text-ink-2">{t("req.earnNotSet")}</span>}
           </p>
-          <p className={cn("flex items-center gap-2.5 border-t border-white px-3.5 py-2.5 text-[16px] font-bold", earns ? "bg-success-50 text-success" : "bg-surface-2 text-ink-2")}>
-            <IndianRupee className="h-6 w-6 shrink-0 p-0.5" aria-hidden />
-            <span>{earns ? t("req.youEarn", { amount: formatINR(o.earning) }) : t("req.earnNotSet")}</span>
+          <p className={cn("flex min-w-0 flex-col rounded-2xl px-3.5 py-2.5", cod ? "bg-saffron-50" : "bg-success-50")}>
+            <span className="flex items-center gap-1 text-[12px] font-bold text-ink-3"><Banknote className="h-3.5 w-3.5" aria-hidden />{t("req.cashLabel")}</span>
+            {cod ? <span className="font-display text-[20px] font-extrabold leading-tight tabular text-saffron-700">{formatINR(o.cod_amount)}</span> : <span className="text-[14px] font-semibold leading-snug text-success">{t("req.prepaid")}</span>}
           </p>
         </div>
       </div>
 
-      <div className="px-4 pb-4">
+      {/* Decline / Accept stay in reach: the bar sticks above the tab bar while any part of the card is on screen. */}
+      <div className="sticky z-10 mt-3 rounded-b-[24px] border-t border-line bg-card px-4 pb-4 pt-3" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom))" }}>
         {over ? <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-center text-[15px] font-semibold text-ink-2" role="status">{t("req.timeUp")}</p> : (
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2.5">
-            <Button size="lg" variant={armed ? "danger" : "outline"} className="h-14 whitespace-normal rounded-2xl px-2 text-[16px] leading-tight" loading={busy === "reject"} disabled={locked} onClick={onDecline}>{busy === "reject" ? t("req.wait") : armed ? t("req.declineAgain") : t("req.decline")}</Button>
-            <Button size="lg" className="h-14 rounded-2xl bg-success px-2 text-[19px] hover:bg-success/90 focus-visible:ring-success" loading={busy === "accept"} disabled={locked} onClick={onAccept}>{busy === "accept" ? t("req.wait") : t("req.accept")}</Button>
+            <Button size="lg" variant={armed ? "danger" : "ghost"} className={cn("h-14 whitespace-normal rounded-2xl px-2 text-[16px] font-bold leading-tight", !armed && "bg-surface-2 text-ink hover:bg-line")} loading={busy === "reject"} disabled={locked} onClick={onDecline}>{busy === "reject" ? t("req.wait") : armed ? t("req.declineAgain") : t("req.decline")}</Button>
+            <Button size="lg" className="h-14 rounded-2xl bg-success px-2 text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-success)] hover:bg-success/90 focus-visible:ring-success" loading={busy === "accept"} disabled={locked} onClick={onAccept}>{busy === "accept" ? t("req.wait") : t("req.accept")}</Button>
           </div>
         )}
       </div>
     </article>
+  );
+}
+
+/** The time left on a request as a ring that empties, with the time written inside it (and said in full to a screen reader). */
+function CountdownRing({ frac, text, label, urgent, over }: { frac: number; text: string; label: string; urgent: boolean; over: boolean }) {
+  const { t } = useT();
+  const r = 28;
+  const c = 2 * Math.PI * r;
+  return (
+    <span role="img" aria-label={label} className="relative flex h-[68px] w-[68px] shrink-0 items-center justify-center">
+      <svg viewBox="0 0 68 68" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
+        <circle cx="34" cy="34" r={r} fill="none" strokeWidth="5" className="stroke-surface-2" />
+        <circle cx="34" cy="34" r={r} fill="none" strokeWidth="5" strokeLinecap={frac > 0.01 ? "round" : "butt"} strokeDasharray={c} strokeDashoffset={c * (1 - frac)}
+          className={cn(urgent ? "stroke-danger" : "stroke-brand-600", "transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none")} />
+      </svg>
+      <span className="relative flex flex-col items-center leading-none" aria-hidden>
+        <span className={cn("text-[13px] font-extrabold tabular", over ? "text-ink-3" : urgent ? "text-danger" : "text-ink")}>{text}</span>
+        <span className="mt-0.5 text-[11px] font-semibold text-ink-3">{t("req.left")}</span>
+      </span>
+    </span>
   );
 }

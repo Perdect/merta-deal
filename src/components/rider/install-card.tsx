@@ -55,7 +55,7 @@ export function InstallCard({ bare = false }: { /** Inside a sheet that already 
 
   const installed = Boolean(env?.standalone) || done;
   return (
-    <section className={cn("text-[15px]", bare ? "" : "rounded-[20px] bg-card p-4 shadow-card ring-1 ring-line")} aria-label={t("install.title")}>
+    <section className={cn("text-[15px]", bare ? "" : "rounded-[24px] bg-card p-4 shadow-card")} aria-label={t("install.title")}>
       {bare ? null : <h2 className="flex items-center gap-2 font-display text-[18px] font-extrabold text-ink"><Smartphone className="h-5 w-5 text-brand-700" aria-hidden />{t("install.title")}</h2>}
       {installed ? (
         <p className="mt-2 flex items-start gap-2 text-[15px] text-ink-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />{t("install.installed")}</p>

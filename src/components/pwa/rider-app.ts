@@ -22,8 +22,10 @@ export const riderAppMetadata = {
 } satisfies Metadata;
 
 /**
- * Orange address bar / title bar for the rider app: brand-700 of `.theme-rider`, the colour of the app's
- * top bar and of the sign-in hero, and `theme_color` in rider.webmanifest. Change the three together.
- * The rest mirrors the root viewport.
+ * Browser / title bar colours for the rider app. Inside the app (26 Nov 2026 redesign) the top bar is
+ * light, so the bar matches the canvas (`surface-2` of `.theme-rider`, also `theme_color` in
+ * rider.webmanifest); the sign-in page keeps the orange of its hero (brand-700). The rest mirrors the
+ * root viewport.
  */
-export const riderAppViewport: Viewport = { themeColor: "#a5420a", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+export const riderAppViewport: Viewport = { themeColor: "#eef0f3", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+export const riderLoginViewport: Viewport = { ...riderAppViewport, themeColor: "#a5420a" };

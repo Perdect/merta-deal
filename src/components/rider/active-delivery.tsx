@@ -82,19 +82,19 @@ export function ActiveDelivery({ assignment: a, onChanged, onCompleted, demo }: 
   const notYet = () => { writeReached(a.id, null); setLocal(null); setUndone(`${a.id}:${leg}`); };
 
   return (
-    <section className="overflow-hidden rounded-[24px] bg-card shadow-card ring-1 ring-line" aria-label={t("active.label")}>
+    <section className="overflow-hidden rounded-[24px] bg-card shadow-card" aria-label={t("active.label")}>
       <header className="px-4 pt-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1.5 text-[14px] font-bold leading-none text-brand-800">{t("active.stepOf", { n: idx + 1, total: STEPS.length })}</span>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-[13px] font-bold leading-none text-white"><span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden />{t("active.stepOf", { n: idx + 1, total: STEPS.length })}</span>
           {/* The OTP step names the order in its own header block. */}
           {step !== "otp" ? <span className="min-w-0 truncate text-[14px] font-semibold text-ink-3">{t("req.order", { number: a.order.order_number })}</span> : null}
         </div>
-        <h2 className="mt-2.5 font-display text-[26px] font-extrabold leading-tight text-ink">{t(STEPS[idx].label)}</h2>
+        <h2 className="mt-3 font-display text-[24px] font-extrabold leading-tight text-ink">{t(STEPS[idx].label)}</h2>
         <Journey current={idx} />
         {a.order.promised_at || Number(a.earning) > 0 ? (
-          <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-ink-2">
-            {a.order.promised_at ? <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4 text-ink-3" aria-hidden />{t("active.promisedBy", { time: formatTime(a.order.promised_at) })}</span> : null}
-            {Number(a.earning) > 0 ? <span className="inline-flex items-center gap-1 font-semibold text-success"><IndianRupee className="h-4 w-4" aria-hidden />{t("req.youEarn", { amount: formatINR(a.earning) })}</span> : null}
+          <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
+            {a.order.promised_at ? <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-ink-2"><Clock className="h-3.5 w-3.5" aria-hidden />{t("active.promisedBy", { time: formatTime(a.order.promised_at) })}</span> : null}
+            {Number(a.earning) > 0 ? <span className="inline-flex min-h-8 items-center gap-1 rounded-full bg-success-50 px-3 text-success"><IndianRupee className="h-3.5 w-3.5" aria-hidden />{t("req.youEarn", { amount: formatINR(a.earning) })}</span> : null}
           </p>
         ) : null}
       </header>
@@ -109,13 +109,13 @@ export function ActiveDelivery({ assignment: a, onChanged, onCompleted, demo }: 
   );
 }
 
-/** Four bars: the steps done and the one in hand are green. The words are in the heading above. */
+/** Four bars: the steps done are solid orange, the one in hand lighter, the rest grey. The words are in the heading above. */
 function Journey({ current }: { current: number }) {
   const { t } = useT();
   return (
     <ol className="mt-3 grid grid-cols-4 gap-1.5" aria-label={t("active.stepOf", { n: current + 1, total: STEPS.length })}>
       {STEPS.map((s, i) => (
-        <li key={s.key} className={cn("h-2 rounded-full", i < current ? "bg-brand-600" : i === current ? "bg-brand-600 ring-2 ring-brand-200" : "bg-line-2")}>
+        <li key={s.key} className={cn("h-1.5 rounded-full", i < current ? "bg-brand-600" : i === current ? "bg-brand-400" : "bg-surface-2")}>
           <span className="sr-only">{t(s.label)}{i < current ? ` (${t("common.done")})` : i === current ? ` (${t("common.current")})` : ""}</span>
         </li>
       ))}
@@ -190,27 +190,27 @@ function FoldedMap({ a, leg }: { a: RiderAssignment; leg: "store" | "customer" }
   );
 }
 
-const secondaryBtn = "inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-card px-3 text-[16px] font-bold text-ink ring-1 ring-line-2 select-none active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600";
-const secondaryOff = "inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-surface-2 px-3 text-[15px] font-semibold text-ink-4";
+const secondaryBtn = "inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-surface-2 px-3 text-[16px] font-bold text-ink select-none active:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600";
+const secondaryOff = "inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line-2 px-3 text-[15px] font-semibold text-ink-3";
 
 /** Navigate + Call, side by side: plain anchors (Google Maps directions deep link and tel:, no API key needed). */
 function ActionRow({ phone, dest, phoneTitle }: { phone: string | null; dest: { lat: number; lng: number } | null; /** Who the call goes to, for a screen reader; the button itself says "Call". */ phoneTitle: string }) {
   const { t } = useT();
   return (
     <div className="mt-4 grid grid-cols-2 gap-2.5">
-      {dest ? <a href={navigateUrl(dest.lat, dest.lng)} target="_blank" rel="noreferrer" className={secondaryBtn}><Navigation className="h-5 w-5 text-info" aria-hidden /> {t("action.navigate")}</a> : <span className={secondaryOff}><Navigation className="h-5 w-5" aria-hidden /> {t("action.noLocation")}</span>}
-      {phone ? <a href={`tel:${phone}`} aria-label={phoneTitle} className={secondaryBtn}><Phone className="h-5 w-5 text-brand-700" aria-hidden /> {t("action.call")}</a> : <span className={secondaryOff}><Phone className="h-5 w-5" aria-hidden /> {t("action.noNumber")}</span>}
+      {dest ? <a href={navigateUrl(dest.lat, dest.lng)} target="_blank" rel="noreferrer" className={secondaryBtn}><span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden><Navigation className="h-4 w-4" /></span> {t("action.navigate")}</a> : <span className={secondaryOff}><Navigation className="h-5 w-5" aria-hidden /> {t("action.noLocation")}</span>}
+      {phone ? <a href={`tel:${phone}`} aria-label={phoneTitle} className={secondaryBtn}><span className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-white" aria-hidden><Phone className="h-4 w-4" /></span> {t("action.call")}</a> : <span className={secondaryOff}><Phone className="h-5 w-5" aria-hidden /> {t("action.noNumber")}</span>}
     </div>
   );
 }
 
 /** A place written large: who or what it is, then each part of the address on its own line. */
-function Place({ icon, tone, label, title, lines, children }: { icon: React.ReactNode; tone: "brand" | "info"; label: string; title: string; lines: string[]; children?: React.ReactNode }) {
+function Place({ icon, tone, label, title, lines, children }: { icon: React.ReactNode; /** Pickup is green, the drop orange: the same as the request card's route. */ tone: "pickup" | "drop"; label: string; title: string; lines: string[]; children?: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <span className={cn("mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full", tone === "brand" ? "bg-brand-50 text-brand-700" : "bg-info-50 text-info")} aria-hidden>{icon}</span>
+    <div className="flex items-start gap-3 rounded-[20px] bg-surface-2 p-3.5">
+      <span className={cn("mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-card shadow-sm", tone === "pickup" ? "text-success" : "text-brand-700")} aria-hidden>{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-ink-3">{label}</p>
+        <p className="text-[12px] font-bold uppercase tracking-wide text-ink-3">{label}</p>
         <p className="break-words font-display text-[20px] font-extrabold leading-snug text-ink">{title}</p>
         <address className="mt-0.5 not-italic">
           {lines.map((line, i) => <span key={i} className="block break-words text-[17px] font-semibold leading-snug text-ink-2">{line}</span>)}
@@ -233,7 +233,7 @@ function CashLine({ a, later }: { a: RiderAssignment; /** At the shop: the money
   );
 }
 
-const nextBtn = "mt-4 h-16 rounded-2xl text-[19px]";
+const nextBtn = "mt-4 h-16 rounded-2xl text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-brand-600)]";
 const backLink = "mt-2 flex min-h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold text-ink-3 underline underline-offset-4 disabled:opacity-50";
 
 function GoToPickup({ a, onReached }: { a: RiderAssignment; onReached: () => void }) {
@@ -241,7 +241,7 @@ function GoToPickup({ a, onReached }: { a: RiderAssignment; onReached: () => voi
   const lines = [[a.pickup.address_line1, a.pickup.area].filter(Boolean).join(", ")].filter(Boolean);
   return (
     <div>
-      <Place icon={<StoreIcon className="h-6 w-6" />} tone="brand" label={t("addr.shop")} title={a.pickup.name} lines={lines}>
+      <Place icon={<StoreIcon className="h-6 w-6" />} tone="pickup" label={t("addr.shop")} title={a.pickup.name} lines={lines}>
         <p className="mt-1 text-[15px] text-ink-3">{a.order.item_count === 1 ? t("pickup.oneItemToCollect") : t("pickup.itemsToCollect", { n: a.order.item_count })}</p>
       </Place>
       <ActionRow phone={a.pickup.phone} dest={{ lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng }} phoneTitle={t("action.callShop")} />
@@ -292,8 +292,8 @@ function GoToCustomer({ a, onReached }: { a: RiderAssignment; onReached: () => v
   const lines = addressLines(a.order.address, (landmark) => t("addr.near", { landmark }));
   return (
     <div>
-      <Place icon={<Home className="h-6 w-6" />} tone="info" label={t("req.deliverTo")} title={c.name} lines={lines.length ? lines : [t("customer.noAddress")]}>
-        {a.order.delivery_instructions ? <p className="mt-2 flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-[15px] text-ink"><MessageSquareText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-ink-3" aria-hidden /><span className="min-w-0 break-words"><span className="block text-[13px] font-semibold text-ink-3">{t("addr.note")}</span>{a.order.delivery_instructions}</span></p> : null}
+      <Place icon={<Home className="h-6 w-6" />} tone="drop" label={t("req.deliverTo")} title={c.name} lines={lines.length ? lines : [t("customer.noAddress")]}>
+        {a.order.delivery_instructions ? <p className="mt-2 flex items-start gap-2 rounded-xl bg-card px-3 py-2.5 text-[15px] text-ink"><MessageSquareText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-ink-3" aria-hidden /><span className="min-w-0 break-words"><span className="block text-[13px] font-semibold text-ink-3">{t("addr.note")}</span>{a.order.delivery_instructions}</span></p> : null}
       </Place>
       <CashLine a={a} />
       <ActionRow phone={c.phone} dest={c.point} phoneTitle={t("action.callCustomer")} />
@@ -303,21 +303,42 @@ function GoToCustomer({ a, onReached }: { a: RiderAssignment; onReached: () => v
   );
 }
 
-/** Shown after a successful code check until the rider taps "Back to home". */
+/** Shown after a successful code check until the rider taps "Back to home": a green tick, the earning, and the cash now in hand. */
 export function DeliveryComplete({ completed, onDone }: { completed: CompletedDelivery; onDone: () => void }) {
   const { t } = useT();
   const { assignment: a } = completed;
   const cod = a.order.payment_method === "cod" && Number(a.cod_amount) > 0;
   return (
-    <section className="rounded-[24px] bg-card px-5 py-8 text-center shadow-card ring-1 ring-success/30 motion-safe:animate-pop" role="status">
-      <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success text-white"><Check className="h-10 w-10" strokeWidth={3} aria-hidden /></span>
-      <h2 className="mt-4 font-display text-[28px] font-extrabold leading-tight text-ink">{t("done.title")}</h2>
-      <p className="text-[15px] text-ink-3">{t("req.order", { number: a.order.order_number })}</p>
-      <p className="mt-5 text-[14px] font-semibold text-ink-3">{t("done.addedToEarnings")}</p>
-      <p className="font-display text-[40px] font-extrabold leading-tight tabular text-success">{formatINR(a.earning)}</p>
-      <p className="text-[14px] text-ink-3">{t("done.payoutPending")}</p>
-      {cod ? <p className="mt-3 rounded-2xl bg-saffron-50 px-3.5 py-3 text-[16px] font-bold text-saffron-700">{t("done.cashCollected", { amount: formatINR(a.cod_amount) })}</p> : null}
-      <Button size="lg" fullWidth className="mt-6 h-16 rounded-2xl text-[19px]" onClick={onDone}>{t("done.backHome")}</Button>
+    <section className="overflow-hidden rounded-[24px] bg-card shadow-card motion-safe:animate-pop" role="status">
+      <div className="bg-success-50 px-5 pb-6 pt-8 text-center">
+        <span className="relative mx-auto flex h-20 w-20 items-center justify-center">
+          <span className="absolute inset-0 rounded-full bg-success motion-safe:animate-tick-ring" aria-hidden />
+          <span className="relative flex h-20 w-20 items-center justify-center rounded-full bg-success text-white shadow-[0_12px_28px_-12px_var(--color-success)]"><Check className="h-10 w-10" strokeWidth={3} aria-hidden /></span>
+        </span>
+        <h2 className="mt-4 font-display text-[26px] font-extrabold leading-tight text-ink">{t("done.title")}</h2>
+        <p className="mt-2 inline-flex rounded-full bg-card px-3 py-1 text-[14px] font-semibold text-ink-2 shadow-sm">{t("req.order", { number: a.order.order_number })}</p>
+      </div>
+      <div className="space-y-2.5 p-4">
+        <div className="flex items-center gap-3 rounded-[20px] bg-success-50 p-3.5">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-card text-success shadow-sm" aria-hidden><IndianRupee className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-ink-2">{t("done.addedToEarnings")}</p>
+            <p className="font-display text-[26px] font-extrabold leading-tight tabular text-success">{formatINR(a.earning)}</p>
+            <p className="text-[13px] leading-snug text-ink-2">{t("done.payoutPending")}</p>
+          </div>
+        </div>
+        {cod ? (
+          <div className="flex items-center gap-3 rounded-[20px] bg-saffron-50 p-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-card text-saffron-700 shadow-sm" aria-hidden><Banknote className="h-5 w-5" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold text-ink-2">{t("done.cashLabel")}</p>
+              <p className="font-display text-[22px] font-extrabold leading-tight tabular text-saffron-700">{formatINR(a.cod_amount)}</p>
+              <p className="text-[13px] font-semibold leading-snug text-ink-2">{t("done.cashKeep")}</p>
+            </div>
+          </div>
+        ) : null}
+        <Button size="lg" fullWidth className="mt-1.5 h-14 rounded-2xl text-[18px] font-bold" onClick={onDone}>{t("done.backHome")}</Button>
+      </div>
     </section>
   );
 }

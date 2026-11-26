@@ -1,7 +1,7 @@
 "use client";
 import { Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatINR, formatDateTime } from "@/lib/utils";
+import { cn, formatINR, formatDateTime } from "@/lib/utils";
 import { useT, type TKey } from "@/lib/rider-i18n";
 
 export type EarningRow = { amount: number; status: "pending" | "processing" | "paid" | "failed"; created_at: string; confirmed_via: string; kind?: string | null; note?: string | null; breakdown?: { lines?: { label: string; amount: number }[] } | null; order: { order_number: string } | null };
@@ -24,11 +24,11 @@ export function PayoutStatus({ earnings, payouts }: { earnings: EarningRow[]; pa
   const total = (s: EarningRow["status"][]) => earnings.filter((e) => s.includes(e.status)).reduce((a, e) => a + Number(e.amount), 0);
   const kind = (k: string | null | undefined) => (k && KIND_KEY[k] ? t(KIND_KEY[k]) : k ?? t("payout.kind.delivery"));
   return (
-    <section className="rounded-[20px] bg-card p-4 shadow-card ring-1 ring-line" aria-labelledby="payouts-head">
-      <h2 id="payouts-head" className="flex items-center gap-2 font-display text-[18px] font-extrabold text-ink"><Wallet className="h-5 w-5 text-brand-700" aria-hidden /> {t("payout.title")}</h2>
+    <section className="rounded-[24px] bg-card p-4 shadow-card" aria-labelledby="payouts-head">
+      <h2 id="payouts-head" className="flex items-center gap-2.5 font-display text-[18px] font-extrabold text-ink"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700" aria-hidden><Wallet className="h-5 w-5" /></span> {t("payout.title")}</h2>
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-        {[{ l: t("payout.toBePaid"), v: total(["pending", "failed"]) }, { l: t("payout.processing"), v: total(["processing"]) }, { l: t("payout.paid"), v: total(["paid"]) }].map((x) => (
-          <div key={x.l} className="rounded-2xl bg-surface-2 px-1.5 py-2.5"><dt className="text-[13px] text-ink-3">{x.l}</dt><dd className="font-display text-[17px] font-extrabold tabular text-ink">{formatINR(x.v)}</dd></div>
+        {[{ l: t("payout.toBePaid"), v: total(["pending", "failed"]), tint: "bg-warning-50" }, { l: t("payout.processing"), v: total(["processing"]), tint: "bg-info-50" }, { l: t("payout.paid"), v: total(["paid"]), tint: "bg-success-50" }].map((x) => (
+          <div key={x.l} className={cn("rounded-[18px] px-1.5 py-3", x.tint)}><dt className="text-[13px] font-semibold text-ink-2">{x.l}</dt><dd className="font-display text-[17px] font-extrabold tabular text-ink">{formatINR(x.v)}</dd></div>
         ))}
       </dl>
       <p className="mt-2 text-[14px] text-ink-3">{t("payout.note")}</p>
