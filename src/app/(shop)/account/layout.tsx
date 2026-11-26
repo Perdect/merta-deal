@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { getSessionUser } from "@/lib/supabase/server";
 import { getMyProfile } from "@/lib/data/account";
 import { getPublicSettings } from "@/lib/data/catalog";
-import { etaText } from "@/lib/eta";
 import { PleaseLogin } from "@/components/auth/please-login";
 import { AccountShell, type WorkspaceLink } from "@/components/account/account-shell";
 
@@ -12,9 +11,11 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   const profile = user ? await getMyProfile() : null;
-  if (!user || !profile) {
+  // Signed out, or only a guest session (a cart, no account): no account pages, the login popup opens at once.
+  // Signing in carries the guest's cart and addresses over (merge_guest_cart).
+  if (!user || !profile || profile.is_guest) {
     const settings = await getPublicSettings();
-    return <PleaseLogin eta={etaText(Number(settings.delivery_eta_min_minutes), Number(settings.delivery_eta_max_minutes)) ?? "minutes"} loginTitle="Login to access your account" />;
+    return <PleaseLogin autoOpen eta={`${Number(settings.delivery_eta_min_minutes)}–${Number(settings.delivery_eta_max_minutes)} minutes`} loginTitle="Login to access your account" />;
   }
   const workspace: WorkspaceLink[] = [];
   if (profile.role === "rider") workspace.push({ href: "/rider", label: "Rider app", icon: "bike" });

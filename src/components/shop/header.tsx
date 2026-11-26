@@ -34,7 +34,7 @@ export function Header({ defaultEta, searchHints }: { defaultEta?: { min: number
           <Suspense fallback={null}><LocationPicker className="max-w-xs" fallbackEta={defaultEta} /></Suspense>
           <div className="flex-1"><Suspense fallback={null}><SearchBar compact hints={searchHints} /></Suspense></div>
           <nav className="flex items-center gap-1" aria-label="Account and cart">
-            <AccountLink />
+            <AccountLink eta={defaultEta ? `${defaultEta.min}–${defaultEta.max} minutes` : undefined} />
             <div className="relative">
               <CartButton className="h-11 w-11 bg-brand-600 text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" />
               <AddedToCart />
