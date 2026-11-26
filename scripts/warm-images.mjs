@@ -16,7 +16,7 @@ const CONCURRENCY = 16;
 const MAX_PAGES = 400;
 
 const decode = (s) => s.replace(/&amp;/g, "&").replace(/\\u0026/g, "&");
-const get = (url) => fetch(url, { redirect: "follow", headers: { "user-agent": "image-warmer" }, signal: AbortSignal.timeout(30000) });
+const get = (url, redirect = "follow") => fetch(url, { redirect, headers: { "user-agent": "image-warmer" }, signal: AbortSignal.timeout(30000) });
 
 async function pool(items, worker) {
   let i = 0;
@@ -62,10 +62,12 @@ let done = 0;
 await pool(list, async (u) => {
   const t = Date.now();
   try {
-    const res = await get(origin + u);
+    // A kept picture answers with a redirect to storage: do not follow it (that would only spend transfer).
+    const res = await get(origin + u, "manual");
     await res.arrayBuffer();
     const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !type.startsWith("image/")) { tally.failed++; console.warn(`  ${res.status} ${u.slice(0, 260)}`); }
+    if (res.status === 302 && res.headers.get("x-img-source") === "kept") { if ((res.headers.get("x-vercel-cache") ?? "") === "HIT") tally.hit++; else tally.kept++; }
+    else if (!res.ok || !type.startsWith("image/")) { tally.failed++; console.warn(`  ${res.status} ${u.slice(0, 260)}`); }
     else if ((res.headers.get("x-vercel-cache") ?? "") === "HIT") tally.hit++;
     else if (res.headers.get("x-img-source") === "kept") tally.kept++;
     else if (res.headers.get("x-img-source") === "made") tally.made++;

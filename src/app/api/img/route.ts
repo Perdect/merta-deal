@@ -20,6 +20,11 @@ export const runtime = "nodejs";
  * (`product-images/_resized/…`, written with the service role after the answer has gone out) and a later
  * miss only has to read that small file. Without the service role key nothing is saved and the route works
  * as before. `scripts/warm-images.mjs` asks for every picture once after a deploy so no customer is first.
+ *
+ * Kept copies are REDIRECTED to, not streamed (26 Nov 2026): streaming them made every CDN miss count as
+ * Vercel "Fast Origin Transfer", and with the CDN emptied on each deploy this route alone used up the Hobby
+ * plan's 10 GB (2.8 GB in 12 hours). Now a miss is a ~300-byte redirect (itself cached for a year) and the
+ * picture comes from Supabase Storage's CDN. Only a picture made for the first time is sent from here.
  */
 const WIDTHS = [40, 48, 64, 72, 96, 128, 180, 256, 360, 414, 640, 768, 1024, 1280, 1536];
 const LOCAL = /^\/(categories|products|brand|banners|og|icons|splash)\/[\w.\-/%]+\.(webp|png|jpe?g|avif)$/i;
@@ -65,9 +70,13 @@ export async function GET(req: NextRequest) {
   // A source inside the keep folder is already a resized copy: never keep copies of copies.
   const keepable = Boolean(supabaseOrigin) && !src.pathname.includes(`/${KEEP_FOLDER}/`);
   if (keepable) {
+    const keptUrl = `${supabaseOrigin}/storage/v1/object/public/${KEEP_BUCKET}/${path}`;
     try {
-      const kept = await fetch(`${supabaseOrigin}/storage/v1/object/public/${KEEP_BUCKET}/${path}`, { signal: AbortSignal.timeout(2500), cache: "no-store" });
-      if (kept.ok && (kept.headers.get("content-type") ?? "").startsWith("image/webp") && kept.body) return webp(kept.body, true);
+      // Only ask whether it is there (no picture bytes come through Vercel), then send the browser to it.
+      const kept = await fetch(keptUrl, { method: "HEAD", signal: AbortSignal.timeout(2500), cache: "no-store" });
+      if (kept.ok && (kept.headers.get("content-type") ?? "").startsWith("image/webp")) {
+        return new NextResponse(null, { status: 302, headers: { Location: keptUrl, "Cache-Control": YEAR, "CDN-Cache-Control": YEAR, "X-Img-Source": "kept" } });
+      }
     } catch { /* not kept yet, or storage is slow: make it */ }
   }
   try {
