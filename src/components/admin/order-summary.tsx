@@ -120,7 +120,7 @@ function InfoCard({ icon: Icon, label, id, children, action }: { icon: LucideIco
  * breakdown, the record of events and the less-used details are folded shut in the panel. The actions
  * follow in `OrderAdminActions`.
  */
-export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?: boolean; timing?: OrderTiming }) {
+export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTracking; compact?: boolean; timing?: OrderTiming; /** The order page draws the status card ("status") and the rest ("details") apart, with the actions between them on a phone. */ part?: "all" | "status" | "details" }) {
   const o = t.order;
   const addr = o.address_snapshot as unknown as AddressSnapshot;
   const phone = addr.phone || t.customer?.phone || "";
@@ -138,6 +138,8 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
 
   return (
     <div className="space-y-5">
+      {part !== "details" ? (
+        <>
       {/* Status, money and the promise in one card, then the order's journey as steps with their real times. */}
       <section aria-label="Status, payment and promise time" className="rounded-2xl border border-line bg-card p-4 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -187,6 +189,10 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
         <Suspense fallback={null}><DeliveryOtpHistory orderId={o.id} active={o.status === "out_for_delivery"} /></Suspense>
       ) : null}
 
+        </>
+      ) : null}
+      {part !== "status" ? (
+        <>
       {/* Who and where, as three cards with their one action each. */}
       <div className="grid gap-3 sm:grid-cols-3">
         <InfoCard icon={User} label="Customer" id="qv-customer"
@@ -247,7 +253,7 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
         <p className="mt-2 flex items-baseline justify-between gap-3 px-1 text-sm"><span className="text-ink-3">Total{o.payment_method === "cod" && !closed ? " to collect" : ""}</span><span className="font-semibold tabular text-ink">{formatINR(o.total, { precise: true })}</span></p>
       </section>
 
-      <Fold id="qv-bill" title="Bill breakdown" icon="bill" defaultOpen={!compact} summary={`Total ${formatINR(o.total, { precise: true })}${Number(o.coupon_discount) > 0 ? ` · coupon ${o.coupon_code ?? ""}` : ""}${Number(o.delivery_fee) ? "" : " · free delivery"}`}>
+      <Fold id="qv-bill" title="Bill breakdown" icon="bill" defaultOpen={false} summary={`Total ${formatINR(o.total, { precise: true })}${Number(o.coupon_discount) > 0 ? ` · coupon ${o.coupon_code ?? ""}` : ""}${Number(o.delivery_fee) ? "" : " · free delivery"}`}>
         <DetailList items={[
           // Rows that add up to the total: items at the selling price (MRP savings shown as information only).
           { label: "Items", value: formatINR(o.subtotal) },
@@ -261,11 +267,11 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
         {t.payment ? <p className="mt-2 text-xs text-ink-3">Paid through {t.payment.provider}{t.payment.provider_order_id ? ` · ${t.payment.provider_order_id}` : ""}{t.payment.refund_required ? " · refund required" : ""}</p> : null}
       </Fold>
 
-      <Fold id="qv-timeline" title="Timeline" icon="timeline" defaultOpen={!compact} summary={lastEvent ? `${events} recorded ${events === 1 ? "event" : "events"} · last: ${ORDER_STATUS_META[lastEvent.status].label}, ${formatDateTime(lastEvent.created_at)}` : "No events recorded"}>
+      <Fold id="qv-timeline" title="Timeline" icon="timeline" defaultOpen={false} summary={lastEvent ? `${events} recorded ${events === 1 ? "event" : "events"} · last: ${ORDER_STATUS_META[lastEvent.status].label}, ${formatDateTime(lastEvent.created_at)}` : "No events recorded"}>
         <OrderEventLog history={t.history} events={timing?.events ?? []} />
       </Fold>
 
-      <Fold id="qv-more" title="More details" icon="more" defaultOpen={!compact} summary={`Placed ${formatDateTime(o.created_at)} · pickup from ${t.pickup.name}`}>
+      <Fold id="qv-more" title="More details" icon="more" defaultOpen={false} summary={`Placed ${formatDateTime(o.created_at)} · pickup from ${t.pickup.name}`}>
         <DetailList items={[
           { label: "Placed", value: formatDateTime(o.created_at) },
           { label: "Delivery type", value: <span className="capitalize">{o.delivery_type}{o.scheduled_slot_start ? ` · ${formatDateTime(o.scheduled_slot_start)}–${formatTime(o.scheduled_slot_end)}` : ""}</span> },
@@ -274,6 +280,8 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
           ...(!compact ? [{ label: "Rider earning", value: formatINR(o.rider_earning) }] : []),
         ]} />
       </Fold>
+        </>
+      ) : null}
     </div>
   );
 }

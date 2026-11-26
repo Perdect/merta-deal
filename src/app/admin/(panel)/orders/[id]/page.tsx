@@ -10,7 +10,7 @@ import { serverEnv } from "@/lib/env";
 import { OrderAdminActions } from "@/components/admin/order-actions";
 import { OrderFacts, type AddressSnapshot } from "@/components/admin/order-summary";
 import { LiveMap } from "@/components/shop/live-map";
-import { AdminPageHeader, Panel, EmptyBlock, StatusText } from "@/components/admin/kit";
+import { AdminPageHeader, Panel, StatusText } from "@/components/admin/kit";
 import { formatINR, formatDateTime, formatTime } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { AcceptControl } from "@/components/admin/alerts/accept-control";
@@ -30,27 +30,48 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const live = t.assignment && ["accepted", "picked_up"].includes(t.assignment.status);
   const { razorpayKeyId, razorpayKeySecret, serviceRoleKey } = serverEnv();
 
+  const packing = scan.data && ["confirmed", "preparing"].includes(o.status) ? scan.data : null;
+  // Same calendar day in India (the server's clock is UTC): then the time alone is enough.
+  const istDay = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+  const today = istDay(new Date(o.created_at)) === istDay(new Date());
+
   return (
     <>
-      <AdminPageHeader back="/admin/orders" title={`Order ${o.order_number}`} description={`Placed ${formatDateTime(o.created_at)}${o.short_code ? ` · pickup code ${o.short_code}` : ""}`}
-        actions={<AcceptControl orderId={o.id} status={o.status} acceptedAt={accepted.data?.accepted_at ?? null} acceptedByName={accepted.data?.accepted_by_name ?? null} />} />
+      <AdminPageHeader back="/admin/orders" title={`Order ${o.order_number}`}
+        description={`Placed ${today ? formatTime(o.created_at) : formatDateTime(o.created_at)}${o.short_code ? ` · pickup code ${o.short_code}` : ""}`}
+        actions={o.status === "placed" ? <AcceptControl orderId={o.id} status={o.status} acceptedAt={accepted.data?.accepted_at ?? null} acceptedByName={accepted.data?.accepted_by_name ?? null} /> : null} />
 
+      {/* Phone: status → what to do now → the details. Wide screens: the actions stay in a sticky right column. */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-4">
-          <Panel><OrderFacts t={t} timing={timing} /></Panel>
-          {scan.data ? <PackingPanel order={scan.data} /> : null}
-          {scan.data ? <ItemExceptions orderId={o.id} status={o.status} lines={scan.data.lines} /> : null}
+        <div className="min-w-0 lg:col-start-1"><OrderFacts t={t} timing={timing} part="status" /></div>
 
-          {(live || o.status === "ready_for_pickup") ? (
-            <Panel title="Live location" description={live ? "Rider GPS, pickup point and customer" : "Pickup point and customer; rider appears once assigned"} flush>
+        <aside className="lg:sticky lg:top-20 lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:self-start">
+          <Panel title="Next step">
+            <OrderAdminActions tracking={t} riders={riders} razorpayConfigured={Boolean(razorpayKeyId && razorpayKeySecret && serviceRoleKey)} flagged={Boolean(timing.sla?.review_at)} />
+          </Panel>
+        </aside>
+
+        {packing ? <div className="min-w-0 space-y-4 lg:col-start-1"><PackingPanel order={packing} /><ItemExceptions orderId={o.id} status={o.status} lines={packing.lines} /></div> : null}
+
+        {(live || o.status === "ready_for_pickup") ? (
+          <div className="min-w-0 lg:col-start-1">
+            <Panel title="Live location" description={live ? "Rider, shop and customer" : "Shop and customer; the rider shows once assigned"} flush>
               <div className="overflow-hidden rounded-b-xl border-t border-line">
                 <LiveMap store={{ lat: t.pickup.lat ?? 0, lng: t.pickup.lng ?? 0, name: t.pickup.name }} customer={addr.lat && addr.lng ? { lat: addr.lat, lng: addr.lng } : null} rider={live ? t.assignment!.last_location : null} trail={t.assignment?.last_location ? [{ lat: t.assignment.last_location.lat, lng: t.assignment.last_location.lng }] : []} showRoute={Boolean(live)} />
               </div>
             </Panel>
-          ) : null}
+          </div>
+        ) : null}
 
-          <Panel title="Rider assignments" description="Every offer made for this order, newest first" flush>
-            {assignments.length === 0 ? <EmptyBlock icon={Bike} title="No rider offers yet" description="Offers appear here when dispatch runs or you assign a rider." /> : (
+        <div className="min-w-0 lg:col-start-1"><Panel><OrderFacts t={t} timing={timing} part="details" /></Panel></div>
+
+        {assignments.length ? (
+          <div className="min-w-0 lg:col-start-1">
+            <details className="group rounded-xl border border-line bg-card shadow-card">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold text-ink sm:px-5">
+                <Bike className="h-4 w-4 text-ink-3" aria-hidden />Rider offers ({assignments.length})
+                <span className="ml-auto text-xs font-normal text-ink-3 group-open:hidden">Show</span><span className="ml-auto hidden text-xs font-normal text-ink-3 group-open:inline">Hide</span>
+              </summary>
               <ul className="divide-y divide-line border-t border-line">
                 {assignments.map((a) => (
                   <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm sm:px-5">
@@ -63,15 +84,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                   </li>
                 ))}
               </ul>
-            )}
-          </Panel>
-        </div>
-
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <Panel title="Actions" description="Only actions allowed for this order's current state are shown">
-            <OrderAdminActions tracking={t} riders={riders} razorpayConfigured={Boolean(razorpayKeyId && razorpayKeySecret && serviceRoleKey)} flagged={Boolean(timing.sla?.review_at)} />
-          </Panel>
-        </aside>
+            </details>
+          </div>
+        ) : null}
       </div>
     </>
   );

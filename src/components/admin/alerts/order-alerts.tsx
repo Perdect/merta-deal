@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { BellRing, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, MapPin, VolumeX, Volume2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { realtimeTopic } from "@/lib/realtime-topic";
@@ -217,6 +217,7 @@ export type OrderAlertViewProps = {
 export function OrderAlertView(p: OrderAlertViewProps) {
   const { collapsed, setCollapsed, count, live, o, i, ageSec, ringingThis, ringer, snoozed, loadError, busy, accept, confirmUpi, snooze, setIndex } = p;
   const requireAccept = p.requireAccept !== false;
+  const pathname = usePathname();
   if (collapsed) {
     return (
       <button type="button" onClick={() => setCollapsed(false)} aria-label={`${count} ${requireAccept ? "unaccepted" : "new"} ${count === 1 ? "order" : "orders"}, open`}
@@ -227,38 +228,48 @@ export function OrderAlertView(p: OrderAlertViewProps) {
     );
   }
 
+  const muted = snoozed.has(o.id);
+  const onThisOrder = pathname === `/admin/orders/${o.id}`;
+  const age = ageSec < 60 ? `${ageSec}s ago` : `${Math.floor(ageSec / 60)} min ago`;
+  const badge = o.upi_pending ? "UPI to check" : requireAccept && o.status === "placed" ? "Accept" : null;
   return (
-    <div role="alertdialog" aria-labelledby="order-alert-title" aria-describedby="order-alert-body" className="fixed inset-x-3 bottom-[calc(var(--admin-bottom-nav,0px)+0.75rem)] z-[65] mx-auto max-w-md sm:inset-x-auto sm:right-6 sm:w-[400px]" style={{ bottom: "calc(var(--safe-bottom) + 12px)" }}>
-      <div className={cn("rounded-2xl border-2 bg-card shadow-float animate-slide-up", ringingThis ? "border-brand-500" : "border-line-2")}>
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-            {ringingThis ? <span className="absolute inset-0 rounded-full bg-brand-200 animate-ping" aria-hidden /> : null}
-            <BellRing className="relative h-4 w-4" aria-hidden />
+    <div role="alertdialog" aria-labelledby="order-alert-title" aria-describedby="order-alert-body" className="fixed inset-x-3 z-[65] mx-auto max-w-md sm:inset-x-auto sm:right-6 sm:w-[380px]" style={{ bottom: "calc(var(--admin-bottom-nav, 0px) + var(--safe-bottom) + 12px)" }}>
+      <div className={cn("overflow-hidden rounded-2xl border bg-card shadow-float animate-slide-up", ringingThis ? "border-brand-500 ring-4 ring-brand-500/15" : "border-line-2")}>
+        <div className="flex items-start gap-3 p-3">
+          <span className="relative mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
+            {ringingThis ? <span className="absolute inset-0 rounded-xl bg-brand-500 animate-ping [animation-duration:1.6s]" aria-hidden /> : null}
+            <BellRing className="relative h-5 w-5" aria-hidden />
           </span>
-          <div className="min-w-0 flex-1">
-            <p id="order-alert-title" className="text-sm font-bold text-ink">{o.upi_pending ? "New order · waiting for UPI payment" : requireAccept && o.status === "placed" ? "New order · needs acceptance" : requireAccept ? "New order" : "New order · confirmed"}</p>
-            <p className="text-[11px] text-ink-3">{requireAccept ? (count > 1 ? `${i + 1} of ${count} waiting` : "1 waiting") : (count > 1 ? `${i + 1} of ${count}` : "Already confirmed · pack it")} · {ageSec < 60 ? `${ageSec}s ago` : `${Math.floor(ageSec / 60)} min ago`}</p>
+          <div id="order-alert-body" className="min-w-0 flex-1">
+            <p id="order-alert-title" className="truncate font-display text-[17px] font-extrabold tabular text-ink"><span className="sr-only">New order </span>{o.order_number}</p>
+            <p className="mt-0.5 truncate text-[13px] text-ink-2">
+              {badge ? <span className={cn("mr-1.5 rounded-full px-1.5 py-0.5 align-[1px] text-[10px] font-bold uppercase tracking-wide", o.upi_pending ? "bg-warning-50 text-warning" : "bg-brand-50 text-brand-700")}>{badge}</span> : null}
+              <span className="font-bold text-ink">{formatINR(o.total)}</span> · {o.item_count} {o.item_count === 1 ? "item" : "items"} · {o.payment_method === "cod" ? "COD" : PAYMENT_METHOD_LABEL[o.payment_method]}{o.delivery_type === "express" ? " · Express" : o.delivery_type === "scheduled" ? " · Scheduled" : ""}
+            </p>
+            <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-ink-3"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate">{o.area || o.city || "Area not set"}</span><span aria-hidden>·</span><span className="shrink-0">{age}</span>{count > 1 ? <span className="shrink-0">· {i + 1}/{count}</span> : null}</p>
           </div>
-          <SoundChip sound={ringer.sound} leader={ringer.leader} muted={ringer.muted || snoozed.has(o.id)} onClaim={ringer.claim} />
-          <button type="button" onClick={() => setCollapsed(true)} aria-label="Minimise" className="tap flex h-8 w-8 items-center justify-center rounded-md text-ink-3 hover:bg-surface-2"><ChevronDown className="h-4 w-4" /></button>
+          <div className="flex shrink-0 items-center">
+            {!onThisOrder ? <Link href={`/admin/orders/${o.id}`} onClick={() => setCollapsed(true)} aria-label="Open order" title="Open order" className="tap flex h-9 w-9 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2"><ExternalLink className="h-4.5 w-4.5" /></Link> : null}
+            {ringer.sound === "ready" && !ringer.leader ? <SoundChip sound={ringer.sound} leader={ringer.leader} muted={ringer.muted || muted} onClaim={ringer.claim} /> : (
+              <button type="button" onClick={() => snooze(o.id)} aria-pressed={muted} aria-label={muted ? "Unmute this order" : "Mute this order"} title={muted ? "Unmute" : "Mute"}
+                className={cn("tap flex h-9 w-9 items-center justify-center rounded-lg", muted ? "bg-warning-50 text-warning" : ringingThis ? "text-brand-700 hover:bg-brand-50" : "text-ink-3 hover:bg-surface-2")}>
+                {muted ? <VolumeX className="h-4.5 w-4.5" /> : <Volume2 className={cn("h-4.5 w-4.5", ringingThis && "animate-pulse-soft")} />}
+              </button>
+            )}
+            <button type="button" onClick={() => setCollapsed(true)} aria-label="Minimise" className="tap flex h-9 w-9 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2"><ChevronDown className="h-4.5 w-4.5" /></button>
+          </div>
         </div>
-        <div id="order-alert-body" className="px-4 py-3">
-          <p className="font-display text-2xl font-extrabold tabular text-ink">{o.order_number}</p>
-          <p className="mt-0.5 text-sm text-ink-2">{o.item_count} {o.item_count === 1 ? "item" : "items"} · <span className="font-bold text-ink">{formatINR(o.total, { precise: true })}</span> · {PAYMENT_METHOD_LABEL[o.payment_method]}{o.delivery_type === "express" ? " · Express" : o.delivery_type === "scheduled" ? " · Scheduled" : ""}</p>
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-2"><MapPin className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />{[o.area, o.city].filter(Boolean).join(", ") || "Delivery area not set"}</p>
-          {ringer.sound === "locked" ? <button type="button" onClick={() => void ringer.unlock()} className="mt-2 flex w-full items-center gap-2 rounded-lg bg-warning-50 px-3 py-2 text-left text-xs font-semibold text-warning"><Volume2 className="h-4 w-4" aria-hidden />Sound is blocked on this device. Tap here to turn it on.</button> : null}
-          {loadError ? <p className="mt-2 text-xs text-danger">{loadError}</p> : null}
-        </div>
-        <div className="grid grid-cols-2 gap-2 px-4 pb-3">
-          {o.upi_pending ? <UpiAcceptBlock key={o.id} o={o} busy={busy === o.id} disabled={busy !== null} onConfirm={(received, ref) => void confirmUpi?.(o, received, ref)} /> : <Button size="lg" loading={busy === o.id} disabled={busy !== null} onClick={() => accept(o)} className="col-span-2"><Check className="h-4 w-4" /> {requireAccept ? "Accept order" : "Got it"}</Button>}
-          <Button size="md" variant="outline" href={`/admin/orders/${o.id}`} onClick={() => setCollapsed(true)}><ExternalLink className="h-4 w-4" /> View order</Button>
-          <Button size="md" variant="outline" onClick={() => snooze(o.id)} aria-pressed={snoozed.has(o.id)}>{snoozed.has(o.id) ? <><Volume2 className="h-4 w-4" /> Unmute</> : <><VolumeX className="h-4 w-4" /> Mute sound</>}</Button>
+        {ringer.sound === "locked" ? <button type="button" onClick={() => void ringer.unlock()} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center gap-2 rounded-lg bg-warning-50 px-3 py-1.5 text-left text-xs font-semibold text-warning"><Volume2 className="h-4 w-4" aria-hidden />Sound is off on this device · tap to turn on</button> : null}
+        {loadError ? <p className="px-3 pb-2 text-xs text-danger">{loadError}</p> : null}
+        <div className="flex gap-2 px-3 pb-3">
+          {o.upi_pending ? <UpiAcceptBlock key={o.id} o={o} busy={busy === o.id} disabled={busy !== null} onConfirm={(received, ref) => void confirmUpi?.(o, received, ref)} />
+            : <Button size="md" loading={busy === o.id} disabled={busy !== null} onClick={() => accept(o)} className="h-12 flex-1 rounded-xl text-[15px]"><Check className="h-4 w-4" /> {requireAccept ? "Accept order" : "Got it"}</Button>}
         </div>
         {count > 1 ? (
-          <div className="flex items-center justify-between border-t border-line px-2 py-1.5">
-            <button type="button" onClick={() => setIndex((x) => (x - 1 + count) % count)} className="tap flex h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-2 hover:bg-surface-2"><ChevronLeft className="h-4 w-4" /> Previous</button>
-            <Link href="/admin/orders?status=confirmed" className="text-xs font-semibold text-brand-700 underline" onClick={() => setCollapsed(true)}>{requireAccept ? "All waiting orders" : "All new orders"}</Link>
-            <button type="button" onClick={() => setIndex((x) => (x + 1) % count)} className="tap flex h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-2 hover:bg-surface-2">Next <ChevronRight className="h-4 w-4" /></button>
+          <div className="flex items-center justify-between border-t border-line px-1.5 py-1">
+            <button type="button" onClick={() => setIndex((x) => (x - 1 + count) % count)} aria-label="Previous order" className="tap flex h-8 w-9 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2"><ChevronLeft className="h-4 w-4" /></button>
+            <Link href="/admin/orders" className="text-xs font-semibold text-brand-700" onClick={() => setCollapsed(true)}>{count} {requireAccept ? "waiting" : "new"} · see all</Link>
+            <button type="button" onClick={() => setIndex((x) => (x + 1) % count)} aria-label="Next order" className="tap flex h-8 w-9 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2"><ChevronRight className="h-4 w-4" /></button>
           </div>
         ) : null}
       </div>
@@ -270,7 +281,7 @@ export function OrderAlertView(p: OrderAlertViewProps) {
 function UpiAcceptBlock({ o, busy, disabled, onConfirm }: { o: AlertOrder; busy: boolean; disabled: boolean; onConfirm: (received: boolean, reference: string) => void }) {
   const [ref, setRef] = React.useState(o.upi_reference ?? "");
   return (
-    <div className="col-span-2 rounded-lg border border-line-2 bg-warning-50 p-3">
+    <div className="w-full rounded-xl border border-line-2 bg-warning-50 p-3">
       <p className="text-sm font-semibold text-ink">UPI payment of {formatINR(o.total, { precise: true })} to confirm</p>
       <p className="mt-0.5 text-xs text-ink-2">{o.upi_claimed_at ? `Customer says paid ${timeAgo(o.upi_claimed_at)}${o.upi_reference ? ` · ref ${o.upi_reference}` : ""}.` : "The customer hasn't said they've paid yet."} Check your bank, then confirm.</p>
       <input value={ref} onChange={(e) => setRef(e.target.value.slice(0, 40))} placeholder="UPI reference / UTR from your bank" aria-label="UPI reference" maxLength={40} className="mt-2 h-11 w-full rounded-md border border-line-2 bg-card px-3 text-sm text-ink" />
