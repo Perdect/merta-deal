@@ -98,11 +98,12 @@ export const getUserDetail = cache(async (id: string) => {
   // A failed query surfaces the route error screen (with Try again); only a missing row is "not found".
   if (error) throw new Error(`Could not load this user: ${error.message}`);
   if (!profile) return null;
-  const [stats, orders, wallet, rider] = await Promise.all([
+  const [stats, orders, wallet, rider, addresses] = await Promise.all([
     adminRpc<UserStats>("admin_user_stats", { p_user_id: id }),
     supabase.from("orders").select("id, order_number, status, total, payment_method, payment_status, created_at, item_count").eq("user_id", id).order("created_at", { ascending: false }).limit(10),
     supabase.from("wallet_transactions").select("*").eq("user_id", id).order("created_at", { ascending: false }).limit(10),
     supabase.from("delivery_partners").select("id, status, is_online, vehicle_type").eq("user_id", id).maybeSingle(),
+    supabase.from("addresses").select("id, full_name, phone, house, street, area, landmark, city, pincode, lat, lng, is_default, created_at").eq("user_id", id).order("is_default", { ascending: false }).order("created_at", { ascending: false }),
   ]);
   return {
     profile: profile as ProfileRow,
@@ -110,6 +111,8 @@ export const getUserDetail = cache(async (id: string) => {
     orders: (orders.data ?? []) as unknown as UserOrderRow[],
     wallet: wallet.data ?? [],
     rider: rider.data,
+    addresses: addresses.data ?? [],
+    addressesFailed: Boolean(addresses.error),
   };
 });
 

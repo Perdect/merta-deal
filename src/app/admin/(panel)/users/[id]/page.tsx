@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ReceiptText, ShoppingBag, Wallet } from "lucide-react";
+import { ExternalLink, MapPin, ReceiptText, ShoppingBag, Wallet } from "lucide-react";
 import { getUserDetail } from "@/lib/data/admin";
 import { getSessionUser } from "@/lib/supabase/server";
 import { AdminPageHeader, Panel, DetailList, DataTable, CellStack, EmptyBlock, MetricCard, OrderStatusPill, PaymentStatusPill, paymentMethodLabel, StatusPill, rupees, rupeesRounded } from "@/components/admin/kit";
@@ -18,7 +18,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [detail, me] = await Promise.all([getUserDetail(id), getSessionUser()]);
   if (!detail) notFound();
-  const { profile: p, stats, orders, wallet, rider } = detail;
+  const { profile: p, stats, orders, wallet, rider, addresses, addressesFailed } = detail;
   const name = p.full_name ?? "Unnamed user";
   const ordersHref = p.phone ? `/admin/orders?q=${encodeURIComponent(p.phone)}` : null;
 
@@ -47,6 +47,30 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
                 { key: "total", header: "Total", align: "right", render: (o) => <span className="font-semibold tabular">{rupees(o.total)}</span> },
                 { key: "placed", header: "Placed", hideBelow: "sm", render: (o) => <span className="whitespace-nowrap text-xs text-ink-3" title={formatDateTime(o.created_at)}>{timeAgo(o.created_at)}</span> },
               ]} />
+          </Panel>
+
+          {/* Saved addresses as the customer wrote them, with whether the rider gets a map pin. */}
+          <Panel title="Saved addresses" description={addressesFailed ? "Couldn't load the addresses" : `${addresses.length} saved`} flush>
+            {addresses.length ? (
+              <ul className="divide-y divide-line border-t border-line">
+                {addresses.map((a) => {
+                  const line = [a.house, a.street, a.area, a.landmark ? `near ${a.landmark}` : null, a.city, a.pincode].filter(Boolean).join(", ");
+                  const pinned = a.lat != null && a.lng != null;
+                  return (
+                    <li key={a.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
+                      <span className={pinned ? "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700" : "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-ink-3"}><MapPin className="h-4 w-4" aria-hidden /></span>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink">{a.full_name || name}{a.phone ? <span className="font-normal tabular text-ink-3">· {a.phone}</span> : null}{a.is_default ? <StatusPill tone="blue">Default</StatusPill> : null}</p>
+                        <p className="mt-0.5 text-sm text-ink-2">{line || "—"}</p>
+                        <p className="mt-1 text-xs">{pinned
+                          ? <a href={`https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lng}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">Map pin · open in Google Maps<ExternalLink className="h-3 w-3" aria-hidden /><span className="sr-only">(opens in a new tab)</span></a>
+                          : <span className="font-semibold text-warning">No map pin: the rider gets no route</span>}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <EmptyBlock icon={MapPin} title={addressesFailed ? "Couldn't load the addresses" : "No saved addresses"} description={addressesFailed ? "Reload the page to try again." : "Addresses this customer saves appear here."} />}
           </Panel>
 
           <Panel title="Wallet ledger" description="Latest 10 wallet transactions" flush>
