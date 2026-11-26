@@ -14,13 +14,14 @@ import { Alert } from "@/components/ui/states";
 import { InstallButtons } from "@/components/pwa/install-buttons";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useDialog } from "@/components/ui/overlay";
+import { LoginArt } from "./login-art";
 import { OtpInput } from "./otp-input";
 
 /**
  * Sign-in over the current page: mobile number → the 6-digit code sent to it, and nothing else. A number
  * seen for the first time gets its account when the code is checked, so there is no sign-up, no PIN and no
  * guest button. One compact card (a bottom sheet on phones): the headline names the delivery time from the
- * settings, then the number, Continue, the terms and the app links; no photo and no logo. Used from the cart panel so nobody loses their place: a guest session's id is sent along
+ * settings, then the number, Continue, the terms and the app links; no logo. From md up the photo fills a panel beside it. Used from the cart panel so nobody loses their place: a guest session's id is sent along
  * and the server carries its cart and addresses over to the account (merge_guest_cart). Errors are the
  * server's own and stay on the card.
  */
@@ -72,7 +73,10 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-ink/50 animate-fade-in motion-reduce:animate-none" onClick={onClose} aria-hidden="true" />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="login-modal-title" aria-describedby={title ? "login-modal-purpose" : undefined} tabIndex={-1}
-        className="relative w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card px-5 pb-[calc(1.25rem+var(--safe-bottom))] pt-5 shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-[400px] sm:rounded-3xl sm:px-7 sm:pb-6 sm:pt-6">
+        className="relative grid w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-[400px] sm:rounded-3xl md:max-w-[780px] md:grid-cols-[minmax(0,1fr)_400px] md:overflow-hidden">
+        {/* The photo sits beside the form from md up and fills its side; phones keep the compact sheet. */}
+        <div className="relative hidden md:block" aria-hidden><LoginArt className="absolute inset-0 h-full w-full" /></div>
+        <div className="min-w-0 px-5 pb-[calc(1.25rem+var(--safe-bottom))] pt-5 sm:px-7 sm:pb-6 sm:pt-6 md:max-h-[92dvh] md:overflow-y-auto">
         <div className="flex justify-end">
           <button type="button" onClick={onClose} aria-label="Close" className="tap -mr-1 -mt-1 flex h-11 w-11 items-center justify-center rounded-full border border-line-2 text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600"><X className="h-5 w-5" aria-hidden /></button>
         </div>
@@ -115,6 +119,7 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
         <div className="mt-6 rounded-2xl bg-surface-2 px-4 py-4">
           <p className="text-center text-[13px] text-ink-2">Order faster and easier every time with the Merta Deal app</p>
           <InstallButtons className="mt-3 flex flex-nowrap justify-center gap-2 space-y-0 [&>p]:hidden [&_a]:max-w-[calc(50%-4px)]!" />
+        </div>
         </div>
       </div>
     </div>,
