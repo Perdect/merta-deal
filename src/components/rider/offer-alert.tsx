@@ -137,10 +137,18 @@ export function RequestsProvider({ push, enabled, children, source = fromServer,
     } catch { /* offline: the next bump or poll retries */ }
   }, [source, push.configured, courier]);
 
+  // The live channel is the fast path; this check is the net under it. A channel can say "live" and still
+  // hear nothing (one that joined before the sign-in was readable), so while the rider is online and the
+  // screen is visible the list is also asked for every 15 s (every 6 s while the channel is down): a new
+  // request never waits for a reload. Hidden tabs and offline riders are not polled.
   React.useEffect(() => {
     if (!enabled) return;
     const first = setTimeout(load, 0);
-    const id = setInterval(load, realtime === "live" ? 90_000 : 20_000);
+    const id = setInterval(() => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (!useRiderStore.getState().isOnline && !useRiderStore.getState().activeDelivery) return;
+      void load();
+    }, realtime === "live" ? 15_000 : 6_000);
     return () => { clearTimeout(first); clearInterval(id); };
   }, [load, enabled, realtime]);
   const firstRef = React.useRef(true);
