@@ -132,14 +132,21 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
     setChosen(true);
     if (!navigator.geolocation || !window.isSecureContext) { toast.error("Location isn't available here. Search or move the map instead."); return; }
     setLocating(true);
-    navigator.geolocation.getCurrentPosition((pos) => {
+    const found = (pos: GeolocationPosition) => {
       setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       mapRef.current?.setView([pos.coords.latitude, pos.coords.longitude], 18);
       setLocating(false);
-    }, (err) => {
-      toast.error(err.code === err.PERMISSION_DENIED ? "Location permission is blocked. Allow it in your browser settings, search, or enter the address manually." : "Could not get your location. Search, move the map, or enter the address manually.");
+    };
+    const failed = (err: GeolocationPositionError) => {
+      toast.error(err.code === err.PERMISSION_DENIED ? "Location permission is blocked. Allow it in your browser settings, or search or move the map." : "Couldn't find your location. Search for your area or move the map to your door.");
       setLocating(false);
-    }, { enableHighAccuracy: true, timeout: 12000 });
+    };
+    // GPS first; a laptop or a phone indoors often can't give a GPS fix in time, so on a timeout or "position
+    // unavailable" it asks once more for the ordinary (Wi-Fi / network) position, a recent one being fine.
+    navigator.geolocation.getCurrentPosition(found, (err) => {
+      if (err.code === err.PERMISSION_DENIED) { failed(err); return; }
+      navigator.geolocation.getCurrentPosition(found, failed, { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+    }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
   };
 
   // Suggestions while typing (debounced); the newest request wins.
