@@ -91,15 +91,24 @@ export class Ringer {
     return this.probed;
   }
 
-  /** Call from a click/tap. Creates the AudioContext, resumes it and plays a silent buffer (iOS needs that). */
+  /**
+   * Call from a click/tap. Creates the AudioContext, then — still inside the tap, before any await —
+   * plays a silent buffer and asks it to resume: iOS only lets a context start from work done during the
+   * gesture itself (playing the buffer after awaiting resume() left iPhones silent until another tap).
+   * Also wakes a context iOS left "interrupted" after the app was in the background.
+   */
   async unlock(): Promise<boolean> {
     const Ctor = audioCtor();
     if (!Ctor) return false;
     try {
       const ctx = this.context(Ctor);
-      if (ctx.state !== "running") await ctx.resume();
       const buf = ctx.createBuffer(1, 1, 22050);
       const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(0);
+      if (ctx.state !== "running") {
+        const resumed = ctx.resume();
+        // Some browsers leave resume() pending when the event did not count as a gesture: do not wait for ever.
+        await Promise.race([resumed, new Promise((r) => setTimeout(r, 1500))]);
+      }
     } catch { /* blocked: state() stays "locked" */ }
     this.emit();
     return this.state() === "ready";

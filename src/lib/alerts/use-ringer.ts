@@ -143,7 +143,8 @@ export function useRinger() {
   // find the Enable button again after refreshing.
   React.useEffect(() => {
     const go = () => { if (ringer.state() === "locked") void ringer.unlock().then(() => setSound(ringer.state())); };
-    const events = ["pointerdown", "click", "keydown"] as const;
+    // touchend: on an iPhone a touch that ends in a scroll is not a click, but it still unlocks sound.
+    const events = ["pointerdown", "touchend", "click", "keydown"] as const;
     events.forEach((e) => window.addEventListener(e, go, true));
     return () => events.forEach((e) => window.removeEventListener(e, go, true));
   }, [ringer]);

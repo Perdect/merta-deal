@@ -17,6 +17,10 @@ export type PushConfig = { configured: boolean; vapidPublicKey: string };
 type Portal = "admin" | "rider";
 
 const BANNER_KEY = "md-alert-banner-dismissed";
+/** This device has had Enable tapped once with sound working: after that a reopened app only needs any tap. */
+const ENABLED_KEY = "md-alerts-enabled-once";
+const rememberEnabled = () => { try { localStorage.setItem(ENABLED_KEY, "1"); } catch { /* private mode */ } };
+const readEnabledOnce = () => { try { return localStorage.getItem(ENABLED_KEY) === "1"; } catch { return false; } };
 
 /**
  * Every word this block shows, in English with the admin's wording. The rider app passes its own
@@ -153,6 +157,7 @@ export function useAlertSetup(push: PushConfig, copy?: AlertCopy, portal: Portal
         const r = await sub.enable();
         if (r.ok) { setSaved(true); pushMsg = c("toastPushOn"); } else { pushFailed = true; pushMsg = r.error; }
       }
+      if (soundOk) rememberEnabled();
       if (soundOk) toast[pushFailed ? "warning" : "success"](c("toastEnabledTitle"), pushMsg ?? (pushState === "on" ? c("toastPushOn") : c("toastSoundOnly")));
       else toast.error(c("toastSoundBlockedTitle"), [c("toastSoundBlockedBody"), pushMsg].filter(Boolean).join(" "));
     } finally { setBusy(false); }
@@ -188,7 +193,7 @@ export function useAlertSetup(push: PushConfig, copy?: AlertCopy, portal: Portal
   /** The banner has something true to say that a tap on it can change. */
   const bannerNeeded = cannotRing || canEnablePush;
 
-  return { ringer, sub, busy, testing, enable, test, testPush, soundLabel, soundTone, pushLabel, pushTone, pushState, pushHelp, needsSetup, cannotRing, bannerNeeded, c };
+  return { ringer, sub, busy, testing, enable, test, testPush, soundLabel, soundTone, pushLabel, pushTone, pushState, pushHelp, needsSetup, cannotRing, bannerNeeded, canEnablePush, c };
 }
 
 type Tone = "green" | "amber" | "neutral" | "red";
@@ -266,12 +271,21 @@ export function AlertBanner({ portal, push, href, copy }: { portal: Portal; push
   const s = useAlertSetup(push, copy, portal);
   const { c } = s;
   const [dismissed, setDismissed] = React.useState(true);
+  const [enabledOnce, setEnabledOnce] = React.useState(true);
   React.useEffect(() => {
     let d = false; try { d = sessionStorage.getItem(BANNER_KEY) === "1"; } catch { /* private mode */ }
-    const t = setTimeout(() => setDismissed(d), 0);
+    const t = setTimeout(() => { setDismissed(d); setEnabledOnce(readEnabledOnce()); }, 0);
     return () => clearTimeout(t);
   }, []);
-  if (dismissed || !s.bannerNeeded || s.ringer.sound === "unknown") return null;
+  // Sound working right now on a device that was set up before (or push already on and saved, which is
+  // what reaches a locked phone): mark the device as set up, so reopening the app does not ask again.
+  React.useEffect(() => {
+    if (s.ringer.sound === "ready" || s.pushState === "on") rememberEnabled();
+  }, [s.ringer.sound, s.pushState]);
+  // A phone that was set up once only needs any tap after the app is reopened (every tap unlocks sound,
+  // see useRinger), so "cannot ring" is not shown again for that. Notifications that are off still are.
+  const needed = s.canEnablePush || (s.cannotRing && !enabledOnce && s.pushState !== "on");
+  if (dismissed || !needed || s.ringer.sound === "unknown") return null;
   const dismiss = () => { setDismissed(true); try { sessionStorage.setItem(BANNER_KEY, "1"); } catch { /* private mode */ } };
   return (
     <div role="region" aria-label={c("enable")} className="mb-3 flex items-center gap-3 rounded-lg border border-saffron-300 bg-warning-50 px-3 py-2">
