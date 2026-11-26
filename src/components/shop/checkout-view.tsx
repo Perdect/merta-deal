@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
-import { Home, Briefcase, MapPin, Plus, Zap, Clock, CalendarClock, Banknote, Wallet, Smartphone, CreditCard, Landmark, Check } from "lucide-react";
+import { Home, Briefcase, MapPin, Plus, Zap, Clock, CalendarClock, Banknote, QrCode, CreditCard, Landmark, Check } from "lucide-react";
 import type { Address, CartSummary, DeliveryType, PaymentMethod } from "@/types/app";
 import { getCartSummary } from "@/lib/actions/cart";
 import { placeOrderAction } from "@/lib/actions/checkout";
@@ -46,7 +46,7 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
   // offer and nothing to tell a closed-shop customer to do, so neither the tile nor the advice shows.
   const canSchedule = slots.length > 0;
   const showSchedule = canSchedule && (!instantOk || deliveryType === "scheduled");
-  const [payment, setPayment] = React.useState<PaymentMethod>(codEnabled ? "cod" : razorpayEnabled ? "upi" : "wallet");
+  const [payment, setPayment] = React.useState<PaymentMethod>(codEnabled ? "cod" : "upi");
   const [instructions, setInstructions] = React.useState("");
   const [gift, setGift] = React.useState("");
   const upi = useUpiDetails();
@@ -69,7 +69,6 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
   const online = ["upi", "card", "netbanking"] as PaymentMethod[];
   const walletOk = walletBalance >= summary.total;
   // The wallet is offered only to someone who has money in it; nobody is shown a ₹0 option they cannot use.
-  const showWallet = walletBalance > 0;
   // A gift message is asked for only when the order has a cake in it.
   const cakeInCart = hasCake(summary.items);
   // The first reason the order cannot be placed, in the order a customer can fix it. Shown next
@@ -156,9 +155,9 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
 
         <Section step={3} title="Payment">
           <div className="space-y-2">
-            {codEnabled ? <PayOption active={payment === "cod"} onClick={() => setPayment("cod")} icon={<Banknote className="h-5 w-5 text-brand-600" />} title={upi ? "Cash or UPI on delivery" : "Cash on delivery"} subtitle={upi ? "Pay cash or by PhonePe, Google Pay or Paytm when your order arrives" : "Pay the rider when your order arrives"} /> : null}
-            {showWallet ? <PayOption active={payment === "wallet"} disabled={!walletOk} onClick={() => setPayment("wallet")} icon={<Wallet className="h-5 w-5 text-saffron-600" />} title="Merta Wallet" subtitle={`Balance ${formatINR(walletBalance)}${walletOk ? "" : " · insufficient"}`} /> : null}
-            {razorpayEnabled || upi?.payNow ? <PayOption active={payment === "upi"} onClick={() => setPayment("upi")} icon={<Smartphone className="h-5 w-5 text-info" />} title="UPI · PhonePe, Google Pay, Paytm" subtitle={razorpayEnabled ? "Pay securely in the next step" : "Pay right after ordering; we pack once your payment is confirmed"} /> : null}
+            {/* Two ways to pay for now (owner, 26 Nov 2026), the same as the cart panel; the wallet is not offered. */}
+            {razorpayEnabled || upi?.payNow ? <PayOption active={payment === "upi"} onClick={() => setPayment("upi")} icon={<QrCode className="h-5 w-5 text-brand-600" />} title={razorpayEnabled ? "UPI" : "Pay via QR Code"} subtitle={razorpayEnabled ? "Pay securely in the next step" : "Scan with any UPI app right after ordering. We pack once it's paid."} /> : null}
+            {codEnabled ? <PayOption active={payment === "cod"} onClick={() => setPayment("cod")} icon={<Banknote className="h-5 w-5 text-brand-600" />} title={upi ? "Pay by Cash / UPI on delivery" : "Pay by Cash on delivery"} subtitle="Pay the rider when your order arrives" /> : null}
             {razorpayEnabled ? <PayOption active={payment === "card"} disabled={!razorpayEnabled} onClick={() => setPayment("card")} icon={<CreditCard className="h-5 w-5 text-info" />} title="Credit / Debit card" subtitle="Visa, Mastercard, RuPay" /> : null}
             {razorpayEnabled ? <PayOption active={payment === "netbanking"} disabled={!razorpayEnabled} onClick={() => setPayment("netbanking")} icon={<Landmark className="h-5 w-5 text-info" />} title="Net banking" subtitle="All major banks" /> : null}
           </div>

@@ -6,7 +6,7 @@ import Script from "next/script";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { hasCake, lineOptionsText } from "@/lib/cake";
-import { ChevronLeft, X, Lock, Clock, TicketPercent, ReceiptText, Check, Plus, Home, Briefcase, MapPin, Zap, CalendarClock, Smartphone, CreditCard, Landmark, Wallet, Banknote, ShoppingBag, BadgePercent, Truck } from "lucide-react";
+import { ChevronLeft, X, Lock, Clock, TicketPercent, ReceiptText, Check, Home, Briefcase, MapPin, Zap, CalendarClock, CreditCard, Landmark, Banknote, ShoppingBag, BadgePercent, Truck, QrCode } from "lucide-react";
 import type { Address, CartLine, PaymentMethod, ProductCard as ProductCardType } from "@/types/app";
 import { haptic } from "@/lib/haptics";
 import { applyCouponAction, getCartSummary, removeCouponAction } from "@/lib/actions/cart";
@@ -61,12 +61,18 @@ function Card({ children, className }: { children: React.ReactNode; className?: 
 function Radio({ on }: { on: boolean }) {
   return <span aria-hidden className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", on ? "border-brand-600 bg-brand-600" : "border-line-2 bg-card")}>{on ? <Check className="h-3 w-3 text-white" /> : null}</span>;
 }
-function PayRow({ id, current, onPick, icon, title, sub, disabled }: { id: PaymentMethod; current: PaymentMethod; onPick: (m: PaymentMethod) => void; icon: React.ReactNode; title: string; sub?: string; disabled?: boolean }) {
+/** A payment choice as its own card: icon tile, name (+ optional badge), one line, and the radio. */
+function PayOption({ id, current, onPick, icon, title, sub, badge }: { id: PaymentMethod; current: PaymentMethod; onPick: (m: PaymentMethod) => void; icon: React.ReactNode; title: string; sub?: string; badge?: string }) {
+  const on = current === id;
   return (
-    <button type="button" disabled={disabled} onClick={() => onPick(id)} className={cn("flex w-full items-center gap-3 px-4 py-3.5 text-left", disabled && "opacity-50")}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-2 text-ink-2">{icon}</span>
-      <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-ink">{title}</span>{sub ? <span className="block text-xs text-ink-3">{sub}</span> : null}</span>
-      <Radio on={current === id} />
+    <button type="button" role="radio" aria-checked={on} onClick={() => { haptic("tick"); onPick(id); }}
+      className={cn("flex w-full items-center gap-3 rounded-2xl border bg-card px-4 py-3.5 text-left shadow-card transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", on ? "border-brand-600 bg-brand-50/60 ring-1 ring-brand-600" : "border-line hover:border-line-2")}>
+      <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", on ? "bg-brand-600 text-white" : "bg-surface-2 text-ink-2")}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold text-ink">{title}{badge ? <span className="rounded-md bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{badge}</span> : null}</span>
+        {sub ? <span className="mt-0.5 block text-xs leading-snug text-ink-3">{sub}</span> : null}
+      </span>
+      <Radio on={on} />
     </button>
   );
 }
@@ -112,7 +118,7 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
 
   const slotKey = useCheckoutStore((st) => st.slotKey);
   const setSlotKey = useCheckoutStore((st) => st.setSlotKey);
-  const [payment, setPayment] = React.useState<PaymentMethod>(codEnabled ? "cod" : razorpayEnabled ? "upi" : "wallet");
+  const [payment, setPayment] = React.useState<PaymentMethod>(codEnabled ? "cod" : "upi");
   const pending = useCartStore((st) => st.pending);
   const notice = useCartStore((st) => st.notice);
   const setNotice = useCartStore((st) => st.setNotice);
@@ -195,7 +201,6 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
   const headerLine = selectedAddress ? `${addressTitle(selectedAddress)} · ${addressLine(selectedAddress)}` : hydrated && location ? location.label : `Delivering across ${site.city}`;
   const walletOk = walletBalance >= (s?.total ?? 0);
   // The wallet is offered only to someone who has money in it; nobody is shown a ₹0 option they cannot use.
-  const showWallet = walletBalance > 0;
   // A gift message is asked for only when the order has a cake in it.
   const cakeInCart = hasCake(items);
 
@@ -443,24 +448,21 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
             </>
           ) : s ? (
             <>
+              {/* Where it goes and when, in one card: the chosen address (Change opens the address list, which
+                  also adds new ones) and the delivery time. */}
               <Card className="p-4">
-                <h3 className="font-display text-base font-bold text-ink">Delivery address</h3>
-                <ul className="mt-2 space-y-2">
-                  {addresses.map((a) => { const Icon = TYPE_ICON[a.type]; const on = a.id === addressId; return (
-                    <li key={a.id}>
-                      <button type="button" onClick={() => setAddressId(a.id)} className={cn("flex w-full items-start gap-3 rounded-xl border p-3 text-left", on ? "border-brand-600 bg-brand-50" : "border-line bg-card")}>
-                        <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md", on ? "bg-brand-600 text-white" : "bg-surface-2 text-ink-3")}><Icon className="h-4 w-4" /></span>
-                        <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-ink">{addressTitle(a)} · {a.full_name}</span><span className="block text-xs text-ink-2">{addressLine(a)}</span></span>
-                        <Radio on={on} />
-                      </button>
-                    </li>); })}
-                </ul>
-                <Button variant="outline" size="sm" className="mt-3 rounded-lg" onClick={() => openSheet("address")}><Plus className="h-4 w-4" /> Add new address</Button>
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">{selectedAddress ? React.createElement(TYPE_ICON[selectedAddress.type] ?? MapPin, { className: "h-5 w-5", "aria-hidden": true }) : <MapPin className="h-5 w-5" aria-hidden />}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-ink-3">Deliver to</p>
+                    {selectedAddress ? <>
+                      <p className="truncate text-[15px] font-bold text-ink">{addressTitle(selectedAddress)} · {selectedAddress.full_name}</p>
+                      <p className="line-clamp-2 text-xs leading-snug text-ink-2">{addressLine(selectedAddress)}</p>
+                    </> : <p className="text-[15px] font-bold text-ink">Add a delivery address</p>}
+                  </div>
+                  <button type="button" onClick={() => openSheet("address")} className="tap shrink-0 rounded-lg border border-line-2 px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{selectedAddress ? "Change" : "Add"}</button>
+                </div>
                 {addressId && !s.serviceable ? <Alert tone="danger" className="mt-3">{s.service_message ?? "Sorry, Merta Deal is not available in your area yet."}</Alert> : null}
-              </Card>
-
-              <Card className="p-4">
-                <h3 className="font-display text-base font-bold text-ink">Delivery option</h3>
                 {(() => {
                   // Express is offered only where the zone supports it (admins switch it per zone); otherwise it is not shown at all.
                   // Scheduled appears only once the shop has closed for the day (or a slot is already chosen, so it can be changed).
@@ -469,8 +471,12 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                     { id: "standard" as const, icon: <Clock className="h-4 w-4 text-brand-600" aria-hidden />, t: "Instant Delivery", sub: instantOk ? (etaText(s.eta_min_minutes, s.eta_max_minutes, "min") ?? "Estimate at checkout") : "Unavailable now", show: true, off: !instantOk },
                     { id: "scheduled" as const, icon: <CalendarClock className="h-4 w-4 text-info" aria-hidden />, t: "Scheduled", sub: chosenSlot ? slotSummary(chosenSlot)! : "Pick a slot", show: slots.length > 0 && (!instantOk || deliveryType === "scheduled"), off: false },
                   ]).filter((o) => o.show);
+                  // One way to deliver: a plain line, not a single button to press.
+                  if (opts.length === 1 && opts[0].id === "standard") return (
+                    <p className="mt-3 flex items-center gap-2 border-t border-dashed border-line pt-3 text-sm text-ink-2"><Clock className="h-4 w-4 text-brand-600" aria-hidden /><span><b className="text-ink">Instant delivery</b>{instantOk ? ` · arrives in ${opts[0].sub}` : " · unavailable now"}</span></p>
+                  );
                   return (
-                    <div className="mt-2 grid gap-2" style={{ gridTemplateColumns: `repeat(${opts.length}, minmax(0, 1fr))` }}>
+                    <div className="mt-3 grid gap-2 border-t border-dashed border-line pt-3" style={{ gridTemplateColumns: `repeat(${opts.length}, minmax(0, 1fr))` }}>
                       {opts.map((o) => (
                         <button key={o.id} type="button" disabled={o.off} aria-pressed={deliveryType === o.id} onClick={() => (o.id === "scheduled" ? openSheet("schedule") : setDeliveryType(o.id))} className={cn("min-h-11 rounded-xl border p-2.5 text-left disabled:opacity-50", deliveryType === o.id ? "border-brand-600 bg-brand-50" : "border-line bg-card")}>
                           <span className="flex items-center gap-1.5 text-sm font-bold text-ink">{o.icon}{o.t}</span><span className="block text-[11px] text-ink-3">{o.sub}</span>
@@ -482,13 +488,18 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                 {deliveryType === "scheduled" ? <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2.5 text-sm"><span className="font-medium text-ink">{chosenSlot ? slotSummary(chosenSlot) : "No slot picked yet"}</span><button type="button" onClick={() => openSheet("schedule")} className="font-bold text-brand-700">{chosenSlot ? "Change" : "Pick a slot"}</button></div> : null}
               </Card>
 
-              <div className="space-y-3">
-                {razorpayEnabled || upi?.payNow ? <div><p className="mb-1.5 px-1 text-sm font-bold text-ink">Pay by UPI</p><Card><PayRow current={payment} onPick={setPayment} id="upi" icon={<Smartphone className="h-5 w-5" />} title="UPI · PhonePe, Google Pay, Paytm" sub={razorpayEnabled ? "Pay securely in the next step" : "Pay right after ordering; we pack once your payment is confirmed"} /></Card></div> : null}
-                {razorpayEnabled ? <div><p className="mb-1.5 px-1 text-sm font-bold text-ink">Credit & Debit Cards</p><Card><PayRow current={payment} onPick={setPayment} id="card" icon={<CreditCard className="h-5 w-5" />} title="Add New Card" sub={razorpayEnabled ? "Visa, Mastercard, RuPay & more" : "Available once online payments are set up"} disabled={!razorpayEnabled} /></Card></div> : null}
-                {showWallet ? <div><p className="mb-1.5 px-1 text-sm font-bold text-ink">Wallets</p><Card><PayRow current={payment} onPick={setPayment} id="wallet" icon={<Wallet className="h-5 w-5" />} title="Merta Wallet" sub={`Balance ${formatINR(walletBalance)}${walletOk ? "" : " · insufficient for this order"}`} disabled={!walletOk} /></Card></div> : null}
-                {razorpayEnabled ? <div><p className="mb-1.5 px-1 text-sm font-bold text-ink">Netbanking</p><Card><PayRow current={payment} onPick={setPayment} id="netbanking" icon={<Landmark className="h-5 w-5" />} title="Net banking" sub={razorpayEnabled ? "All major banks" : "Available once online payments are set up"} disabled={!razorpayEnabled} /></Card></div> : null}
-                {codEnabled ? <div><p className="mb-1.5 px-1 text-sm font-bold text-ink">Pay on delivery</p><Card><PayRow current={payment} onPick={setPayment} id="cod" icon={<Banknote className="h-5 w-5" />} title={upi ? "Cash or UPI on delivery" : "Cash on delivery"} sub={upi ? "Pay cash or by PhonePe, Google Pay or Paytm when your order arrives" : "Pay the rider when your order arrives"} /></Card></div> : null}
-              </div>
+              {/* Two ways to pay for now (owner, 26 Nov 2026): a UPI QR code to scan right after ordering (the
+                  existing pay-before-packing flow, setting upi_pay_now_enabled) and cash or UPI to the rider.
+                  Card / net banking appear only once Razorpay is set up; the wallet is not offered for now. */}
+              <section aria-label="Payment method">
+                <h3 className="mb-2 px-1 font-display text-base font-bold text-ink">Payment method</h3>
+                <div className="space-y-2.5" role="radiogroup" aria-label="Payment method">
+                  {razorpayEnabled || upi?.payNow ? <PayOption current={payment} onPick={setPayment} id="upi" icon={<QrCode className="h-5 w-5" />} title={razorpayEnabled ? "UPI" : "Pay via QR Code"} badge={razorpayEnabled ? undefined : "NEW"} sub={razorpayEnabled ? "Pay securely in the next step" : "Scan with any UPI app right after ordering. We pack once it's paid."} /> : null}
+                  {codEnabled ? <PayOption current={payment} onPick={setPayment} id="cod" icon={<Banknote className="h-5 w-5" />} title={upi ? "Pay by Cash / UPI on delivery" : "Pay by Cash on delivery"} sub="Pay the rider when your order arrives" /> : null}
+                  {razorpayEnabled ? <PayOption current={payment} onPick={setPayment} id="card" icon={<CreditCard className="h-5 w-5" />} title="Credit or debit card" sub="Visa, Mastercard, RuPay & more" /> : null}
+                  {razorpayEnabled ? <PayOption current={payment} onPick={setPayment} id="netbanking" icon={<Landmark className="h-5 w-5" />} title="Net banking" sub="All major banks" /> : null}
+                </div>
+              </section>
             </>
           ) : null}
         </div>
@@ -510,7 +521,7 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
               <>
                 {payBlocker ? <Alert tone="warning" className="mb-2">{payBlocker}</Alert> : null}
                 <Button size="lg" fullWidth className="h-13 rounded-xl text-base" loading={placing} disabled={Boolean(payBlocker)} onClick={() => setConfirming(true)}>{ONLINE.includes(payment) && razorpayEnabled ? `Pay ${formatINR(s.total, { precise: true })}` : `Place order · ${formatINR(s.total, { precise: true })}`}</Button>
-                <p className="mt-2 text-center text-[11px] text-ink-3">Delivery OTP will be shared after the order is placed.</p>
+                <p className="mt-2 text-center text-[11px] text-ink-3">{payment === "upi" && !razorpayEnabled ? "You'll see the QR code to pay right after placing the order." : payment === "cod" ? "Pay the rider when it arrives. The delivery code comes after the order is placed." : "Delivery OTP will be shared after the order is placed."}</p>
               </>
             )}
           </div>
