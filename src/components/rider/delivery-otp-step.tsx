@@ -86,7 +86,8 @@ function useSendLine(s: CodeState | null, smsOff: boolean, loaded: boolean): { t
   const hasCode = s?.customer_has_code ? t("otp.hintCustomerHas") : null;
   // No answer from the server (a database without 0059, or offline from the start): the order screen is the way.
   if (!s) return { tone: "plain", line: null, hint: loaded ? app : null };
-  if (smsOff || sms === "unavailable") return { tone: "bad", line: t("otp.notSentOff"), hint: hasCode ?? app };
+  // SMS not switched on: not a fault on this delivery. The customer reads the code in their own order screen.
+  if (smsOff || sms === "unavailable") return { tone: "plain", line: null, hint: hasCode ?? app };
   if (sms === "no_recipient") return { tone: "bad", line: t("otp.notSentNoMobile"), hint: hasCode ?? app };
   if (sms === "pending" || sms === "queued") return { tone: "busy", line: t("otp.sending"), hint: hasCode };
   if (sms === "sent") return { tone: "ok", line: s.sms.phone_tail ? t("otp.sentTo", { phone: maskedPhone(s.sms.phone_tail) }) : t("otp.sent"), hint: !s.sms.live && !s.customer_has_code ? t("otp.hintSentOld") : hasCode };
@@ -283,7 +284,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     if (fail?.code === "CASH_NOT_CONFIRMED") setFail(null);
     // A whole code arriving at once (paste, SMS autofill) is checked straight away, but only once the money is
     // confirmed, and never the same code the server has just refused.
-    if (auto && digits.length === len && (!cod || cash) && digits !== failedValue) void verify(digits);
+    if (digits.length === len && (auto || digits.length > value.length) && (!cod || cash) && digits !== failedValue) void verify(digits);
   };
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
@@ -334,65 +335,91 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
   const ready = value.length === len && (!cod || cash) && !locked && online && limitLeft === 0;
   const waitingFor = busy || locked || !online || limitLeft > 0 || notice?.action ? null : cod && !cash ? t("otp.tickCashFirst") : value.length !== len ? t("otp.enterAll", { n: len }) : null;
   const fieldId = `otp-${a.id}`;
-  const tail = s?.sms.phone_tail ?? null;
+
+  const [showQr, setShowQr] = React.useState(false);
+  const pick = (m: "cash" | "upi") => {
+    if (busy) return;
+    const on = !(cash && mode === m);
+    setMode(m); setCash(on);
+    if (fail?.code === "CASH_NOT_CONFIRMED") setFail(null);
+    if (on) setTimeout(() => inputRef.current?.focus(), 0);
+  };
+  const stepNo = (n: number, done: boolean) => (
+    <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-extrabold", done ? "bg-success text-white" : "bg-brand-600 text-white")}>{done ? <Check className="h-4 w-4" /> : n}</span>
+  );
 
   return (
     <form onSubmit={submit} noValidate>
-      {/* Who and what: order, customer, the masked number the SMS went to, and the one instruction. */}
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
+      {/* Who: the customer and the order, nothing else. */}
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
+          <p className="break-words text-[18px] font-extrabold leading-tight text-ink">{c.name}</p>
           <p className="text-[13px] font-semibold text-ink-3">{t("req.order", { number: a.order.order_number })}</p>
-          <p className="break-words text-[18px] font-extrabold leading-snug text-ink">{c.name}</p>
-          {tail ? <p className="text-[14px] font-semibold tabular text-ink-3">{maskedPhone(tail)}</p> : null}
         </div>
       </div>
-      <p className="mt-2 text-[15px] leading-snug text-ink-2">{t("otp.instruction")}</p>
-      <div aria-live="polite"><SendLine {...line} /></div>
 
+      {/* 1 · Money (cash on delivery only): one tap on how it was paid is the confirmation. */}
       {cod ? (
-        <div role="group" aria-labelledby={`${fieldId}-collect`} className="mt-4 rounded-[20px] bg-saffron-50 p-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <p id={`${fieldId}-collect`} className="flex items-center gap-2 text-[17px] font-extrabold text-saffron-700"><Banknote className="h-5 w-5 shrink-0" aria-hidden /><span className="tabular">{t("otp.collect", { amount: formatINR(a.cod_amount) })}</span></p>
-            {upi ? (
-              <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-card p-1 ring-1 ring-saffron-200" role="group" aria-label={t("otp.howPaying")}>
-                {(["cash", "upi"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} disabled={busy} onClick={() => { setMode(m); setCash(false); }} className={cn("min-h-11 min-w-14 rounded-lg px-2 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-brand-600", mode === m ? "bg-brand-600 text-white" : "text-ink-2")}>{m === "cash" ? t("otp.cash") : "UPI"}</button>)}
-              </div>
-            ) : null}
+        <section aria-labelledby={`${fieldId}-collect`} className="mt-4">
+          <div className="flex items-center gap-2.5">
+            {stepNo(1, cash)}
+            <p id={`${fieldId}-collect`} className="text-[17px] font-extrabold text-ink"><span className="tabular">{t("otp.collect", { amount: formatINR(a.cod_amount) })}</span></p>
           </div>
-          {byUpi && upi ? <div className="mt-2 rounded-xl bg-card p-3"><UpiQr upi={upi} amount={Number(a.cod_amount)} note={a.order.order_number} /></div> : null}
-          <label className={cn("mt-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 bg-card px-3 py-2 text-[16px] font-bold leading-snug text-ink", cash ? "border-brand-600" : fail?.code === "CASH_NOT_CONFIRMED" ? "border-danger" : "border-saffron-300")}>
-            <input ref={cashRef} type="checkbox" required checked={cash} disabled={busy} className="h-6 w-6 shrink-0 accent-brand-600"
-              onChange={(e) => { setCash(e.target.checked); if (fail?.code === "CASH_NOT_CONFIRMED") setFail(null); if (e.target.checked) setTimeout(() => inputRef.current?.focus(), 0); }} />
-            <span>{byUpi ? t("otp.collectedUpi", { amount: formatINR(a.cod_amount) }) : t("otp.collectedCash", { amount: formatINR(a.cod_amount) })}</span>
-          </label>
-        </div>
+          <div className={cn("mt-2.5 grid gap-2", upi ? "grid-cols-2" : "grid-cols-1")} role="radiogroup" aria-label={t("otp.howPaying")}>
+            {(upi ? (["cash", "upi"] as const) : (["cash"] as const)).map((m) => {
+              const on = cash && mode === m;
+              return (
+                <button key={m} ref={m === "cash" ? (cashRef as unknown as React.Ref<HTMLButtonElement>) : undefined} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => pick(m)}
+                  className={cn("flex min-h-[64px] items-center gap-2.5 rounded-2xl border-2 px-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
+                    on ? "border-success bg-success-50" : fail?.code === "CASH_NOT_CONFIRMED" ? "border-danger bg-card" : "border-line bg-card")}>
+                  <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-success bg-success text-white" : "border-line-2")} aria-hidden>{on ? <Check className="h-4 w-4" /> : null}</span>
+                  <span className="min-w-0 text-[15px] font-bold leading-tight text-ink">{m === "cash" ? t("otp.gotCash") : t("otp.gotUpi")}<span className="block text-[13px] font-semibold tabular text-ink-3">{formatINR(a.cod_amount)}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          {upi ? (
+            <button type="button" onClick={() => setShowQr((v) => !v)} className="mt-1.5 min-h-10 text-[14px] font-bold text-brand-700 underline underline-offset-4">{showQr ? t("otp.hideQr") : t("otp.showQr")}</button>
+          ) : null}
+          {showQr && upi ? <div className="mt-1 rounded-2xl bg-card p-3 ring-1 ring-line"><UpiQr upi={upi} amount={Number(a.cod_amount)} note={a.order.order_number} /></div> : null}
+        </section>
       ) : (
-        <p className="mt-3 flex items-center gap-2 rounded-[18px] bg-success-50 px-3.5 py-3 text-[15px] font-semibold text-success"><Banknote className="h-5 w-5 shrink-0" aria-hidden />{t("req.prepaid")}</p>
+        <p className="mt-4 flex items-center gap-2 rounded-[18px] bg-success-50 px-3.5 py-3 text-[15px] font-semibold text-success"><Banknote className="h-5 w-5 shrink-0" aria-hidden />{t("req.prepaid")}</p>
       )}
 
-      <div ref={groupRef} className="scroll-mb-4">
-        <div className="mt-4 flex items-baseline justify-between gap-2">
-          <label htmlFor={fieldId} className="text-[16px] font-extrabold text-ink">{t("otp.label")}</label>
-          <span id={`${fieldId}-len`} className="text-[13px] font-semibold text-ink-3">{t("otp.digits", { n: len })}</span>
+      {/* 2 · The customer's code, in boxes. One real field sits over them, so paste and SMS autofill work. */}
+      <section ref={groupRef} className="mt-5 scroll-mb-4">
+        <div className="flex items-center gap-2.5">
+          {cod ? stepNo(2, false) : null}
+          <label htmlFor={fieldId} className="text-[17px] font-extrabold text-ink">{t("otp.askCode", { n: len })}</label>
         </div>
-        <input ref={inputRef} id={fieldId} name="otp" value={value}
-          onChange={(e) => accept(e.target.value, e.target.value.replace(/\D/g, "").length - value.length >= 2)}
-          onPaste={onPaste} onFocus={keepInView}
-          type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" enterKeyHint="done" maxLength={len}
-          spellCheck={false} autoCorrect="off" autoCapitalize="off"
-          aria-invalid={invalid || undefined} aria-describedby={`${fieldId}-len ${fieldId}-msg`}
-          readOnly={busy} disabled={locked} autoFocus={!cod && !demo}
-          placeholder={"•".repeat(len)}
-          className={cn("mt-1.5 block h-16 w-full rounded-[20px] border-2 bg-surface-2 px-3 focus:bg-card text-center font-mono text-[30px] font-bold tracking-[0.45em] text-ink tabular caret-brand-600 outline-none transition-colors duration-150 placeholder:text-ink-4 motion-reduce:transition-none",
-            "focus:border-brand-600 focus:ring-4 focus:ring-brand-100",
-            invalid ? "border-danger bg-danger-50" : value.length === len ? "border-brand-600" : "border-line-2",
-            busy && "opacity-70", locked && "cursor-not-allowed opacity-50")} />
+        <div aria-live="polite"><SendLine {...line} /></div>
+        <div className={cn("relative mt-3", locked && "opacity-50")}>
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${len}, minmax(0, 1fr))` }} aria-hidden>
+            {Array.from({ length: len }, (_, i) => {
+              const ch = value[i];
+              const active = i === Math.min(value.length, len - 1);
+              return (
+                <span key={i} className={cn("flex h-14 items-center justify-center rounded-xl border-2 bg-card font-display text-[26px] font-extrabold tabular text-ink transition-colors",
+                  invalid ? "border-danger bg-danger-50" : ch ? "border-brand-600" : active ? "border-brand-400 bg-brand-50/40" : "border-line-2")}>{ch ?? ""}</span>
+              );
+            })}
+          </div>
+          <input ref={inputRef} id={fieldId} name="otp" value={value}
+            onChange={(e) => accept(e.target.value, e.target.value.replace(/\D/g, "").length - value.length >= 2)}
+            onPaste={onPaste} onFocus={keepInView}
+            type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" enterKeyHint="done" maxLength={len}
+            spellCheck={false} autoCorrect="off" autoCapitalize="off"
+            aria-invalid={invalid || undefined} aria-describedby={`${fieldId}-msg`}
+            readOnly={busy} disabled={locked} autoFocus={!cod && !demo}
+            className="absolute inset-0 h-full w-full cursor-text rounded-2xl text-base opacity-0 caret-transparent" />
+        </div>
 
         {/* Alert is a live region itself (role alert / status), so a new or changed message is read out. */}
         <div id={`${fieldId}-msg`}>
           {notice ? (
-            <Alert tone={notice.tone} icon={<CircleAlert className="h-4.5 w-4.5" />} className="mt-2 rounded-2xl text-[15px] font-semibold leading-snug">
+            <Alert tone={notice.tone} icon={<CircleAlert className="h-4.5 w-4.5" />} className="mt-2.5 rounded-2xl text-[15px] font-semibold leading-snug">
               {notice.text}
               {notice.action === "support" ? <SupportLink className="mt-2" /> : null}
               {notice.action === "resend" ? <div className="mt-2"><ResendButton send={send} online={online} disabled={busy} /></div> : null}
@@ -400,11 +427,11 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           ) : null}
         </div>
 
-        <Button type="submit" size="lg" fullWidth className="mt-3 h-14 rounded-2xl text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-brand-600)]" loading={busy} disabled={!ready || busy}>
-          {busy ? t("otp.verifying") : <><Check className="h-6 w-6" aria-hidden /> {t("otp.verify")}</>}
+        <Button type="submit" size="lg" fullWidth className="mt-4 h-14 rounded-2xl bg-success text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-success)] hover:bg-success/90" loading={busy} disabled={!ready || busy}>
+          {busy ? t("otp.verifying") : <><Check className="h-6 w-6" aria-hidden /> {t("otp.complete")}</>}
         </Button>
         {waitingFor ? <p className="mt-1.5 text-center text-[14px] text-ink-3">{waitingFor}</p> : null}
-      </div>
+      </section>
 
       {!locked ? (
         <button type="button" onClick={() => setSheet(true)} className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl text-[15px] font-bold text-brand-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-600">
