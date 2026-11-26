@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deliverRiderAlertsAndPush } from "@/lib/notifications/deliver";
 import { deliverOrderAlerts } from "@/lib/notifications/order-alerts";
-import { requireCronSecret } from "@/lib/notifications/cron-auth";
+import { requireCronOrDbSecret } from "@/lib/notifications/cron-auth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,7 +11,7 @@ export const maxDuration = 60;
 const querySchema = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
 
 /**
- * Scheduled notification work, protected by CRON_SECRET:
+ * Scheduled notification work, protected by CRON_SECRET or the database's own `notifications_cron_secret`:
  * 1. escalate_unattended_orders(): an order nobody accepted within the configured time notifies every admin.
  * 2. Sends admins' new-order alerts through every configured channel (push, WhatsApp, email), once per channel.
  * 3. Sends riders' delivery requests and "no longer yours" notices (push, and SMS where configured and the rider
@@ -21,7 +21,7 @@ const querySchema = z.object({ limit: z.coerce.number().int().min(1).max(500).de
  * and a new rider alert calls it at once through pg_net when the URL and secret are set (0058).
  */
 export async function GET(req: NextRequest) {
-  const denied = requireCronSecret(req);
+  const denied = await requireCronOrDbSecret(req);
   if (denied) return denied;
   const q = querySchema.safeParse({ limit: req.nextUrl.searchParams.get("limit") ?? undefined });
   if (!q.success) return NextResponse.json({ error: "Invalid limit" }, { status: 400 });
