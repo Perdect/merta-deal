@@ -398,7 +398,7 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                 </div>
                 <div className="px-4 py-1">
                   <Row label="Item Total" value={formatINR(s.subtotal)} strike={s.mrp_total > s.subtotal ? s.mrp_total : undefined} />
-                  {gate.mustVerify ? <p className="mb-3 mt-1 rounded-lg bg-saffron-50 px-3 py-2.5 text-xs leading-relaxed text-ink-2">Log in to see your exact total. Delivery charges and discounts are worked out for your address.</p> : <>
+                  {gate.mustVerify ? null : <>
                   <Row label="Delivery Fee" value={s.delivery_fee === 0 ? <span className="font-bold text-success">FREE</span> : formatINR(s.delivery_fee)} strike={s.delivery_fee === 0 && deliveryWaived > 0 ? deliveryWaived : undefined} sub={s.referral_delivery_credit ? "Your referral reward covers standard delivery" : s.free_delivery_threshold > 0 && s.free_delivery_gap > 0 ? `Free above ${formatINR(s.free_delivery_threshold)} (Unlock by adding ${formatINR(s.free_delivery_gap)} more)` : !selectedAddress ? "Confirmed for your address" : undefined} />
                   {s.express_fee > 0 ? <Row label="Express delivery" value={formatINR(s.express_fee)} /> : null}
                   {s.coupon_discount > 0 ? <Row label={`Coupon (${s.coupon?.code})`} value={<span className="text-success">− {formatINR(s.coupon_discount)}</span>} /> : null}

@@ -77,9 +77,11 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
         <button type="button" onClick={onClose} aria-label="Close" className="tap absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-ink-2 shadow-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600 sm:shadow-none"><X className="h-5 w-5" aria-hidden /></button>
         {/* Illustration: a short banner on phones, a full panel beside the form from sm up. The words sit in
             their own strip in the ground band's green, so they are never drawn over the scooter. */}
-        <div className="flex flex-col overflow-hidden bg-white sm:min-h-[460px]">
-          <div className="relative h-[46vw] max-h-52 sm:h-auto sm:max-h-none sm:flex-1"><LoginArt className="absolute inset-0 h-full w-full" /></div>
-          <div className="bg-[#329537] px-4 pb-3 pt-1 text-center text-white sm:pb-6 sm:pt-2">
+        {/* From sm up the photo covers the whole panel (as tall as the form beside it) and the words sit over its
+            lower edge on a green fade, so no white band is left between the photo and the caption. */}
+        <div className="relative flex flex-col overflow-hidden bg-[#329537] sm:min-h-[460px]">
+          <div className="relative h-[46vw] max-h-52 sm:absolute sm:inset-0 sm:h-auto sm:max-h-none"><LoginArt className="absolute inset-0 h-full w-full" /></div>
+          <div className="relative bg-[#329537] px-4 pb-3 pt-1 text-center text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:bg-transparent sm:bg-gradient-to-t sm:from-[#2b8a30] sm:via-[#329537]/90 sm:to-transparent sm:pb-6 sm:pt-14">
             <p lang="hi" className="font-display text-base font-bold leading-snug sm:text-2xl">मेड़ता की शॉपिंग, अब ऑनलाइन</p>
             <p className="text-xs font-medium text-white/90 sm:mt-1 sm:text-[15px]">Fresh groceries at your door in {eta}</p>
           </div>
