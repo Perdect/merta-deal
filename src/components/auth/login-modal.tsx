@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { X, Pencil } from "lucide-react";
 import { sendPhoneOtpAction, verifyPhoneOtpAction } from "@/lib/actions/auth";
 import { env } from "@/lib/env";
+import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/states";
@@ -77,9 +78,11 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
         </div>
 
         {/* One plain headline, the delivery time from the settings picked out in the brand colour. */}
-        <h2 id="login-modal-title" className="-mt-2 text-center font-display text-[26px] font-extrabold leading-tight tracking-tight text-ink">
-          {step === "otp" ? "Enter the code" : <>Groceries delivered in<br /><span className="text-brand-600">{eta}</span></>}
+        {step === "mobile" ? <p className="-mt-2 flex justify-center"><span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">Best Offers • Daily Savings</span></p> : null}
+        <h2 id="login-modal-title" className={cn("text-center font-display text-[24px] font-extrabold leading-tight tracking-tight text-ink sm:text-[26px]", step === "otp" ? "-mt-2" : "mt-3")}>
+          {step === "otp" ? "Enter the code" : <>Your daily Kirana delivered in <span className="whitespace-nowrap text-brand-600">{eta}</span></>}
         </h2>
+        {step === "mobile" ? <p className="mt-1.5 text-center text-sm text-ink-2">Shop smarter with great deals and fast delivery.</p> : null}
         {title ? <p id="login-modal-purpose" className="sr-only">{title}</p> : null}
 
         {step === "mobile" ? (
