@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Archive, Barcode, ExternalLink, History, Image as ImageIcon, Info, Ruler, ScanLine, Search, Tags, Trash2, X } from "lucide-react";
 import { Input, Select, Switch, Textarea } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
 import { ConfirmDialog } from "@/components/ui/overlay";
 import { toast } from "@/components/ui/toast";
 import { ProductImage } from "@/components/shop/product-image";
@@ -12,7 +13,8 @@ import { ProductImageManager } from "@/components/shared/product-image-manager";
 import { CollapsibleSection, FormActions, StatusPill, useUnsavedChanges, card, rupees } from "@/components/admin/kit";
 import { btn, StockPill } from "./bits";
 import { WEIGHT_UNIT_OPTIONS } from "@/components/admin/constants";
-import { deleteProductAction, type ProductInput } from "@/lib/actions/admin";
+import { deleteProductAction, saveBrandAction, type ProductInput } from "@/lib/actions/admin";
+import { BrandsPanel } from "./brands-panel";
 import { saveCatalogueProductAction, updateListingAction, createListingAction, setProductVisibilityAction, type SellerInput } from "@/lib/actions/admin-catalogue";
 import { setBarcodeAction } from "@/lib/actions/scan";
 import type { Listing, ProductHistory, StockMovement } from "@/lib/data/admin-catalogue";
@@ -174,7 +176,19 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
   // in one group at the end, still selectable because a product may already be filed in one.
   const catOptions = React.useMemo(() => categoryOptions(categories, { topLabel: (name) => `${name} (top level)` }), [categories]);
   const catHidden = isCategoryHidden(categories, f.category_id);
-  const brandName = brands.find((b) => b.id === f.brand_id)?.name ?? null;
+  // Brands can be added, renamed or deleted from this page; the list here follows without a reload.
+  const [brandList, setBrandList] = React.useState(() => brands.map((b) => ({ id: b.id, name: b.name })));
+  const [brandsSeen, setBrandsSeen] = React.useState(brands);
+  if (brands !== brandsSeen) { setBrandsSeen(brands); setBrandList(brands.map((b) => ({ id: b.id, name: b.name }))); }
+  const [brandsOpen, setBrandsOpen] = React.useState(false);
+  const createBrand = async (name: string): Promise<string | null> => {
+    const r = await saveBrandAction(null, { name, is_active: true });
+    if (!r.ok) { toast.error("Couldn't add the brand", r.error); return null; }
+    setBrandList((l) => [...l, { id: r.data.id, name }].sort((a, b) => a.name.localeCompare(b.name)));
+    toast.success(`Added ${name}`);
+    return r.data.id;
+  };
+  const brandName = brandList.find((b) => b.id === f.brand_id)?.name ?? null;
 
   /* ---- price and stock -------------------------------------------------------------------- */
   const sp = money(o.selling_price); const offerMrp = money(o.mrp);
@@ -343,7 +357,10 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
               <div className="grid gap-3 sm:grid-cols-2">
                 <Select id="pe-category_id" label="Category" required placeholder="Choose a category" options={catOptions} value={f.category_id} error={err("category_id")}
                   hint={catHidden ? "This shelf is switched off, so the product won't appear on the site." : undefined} onChange={(e) => set("category_id", e.target.value)} />
-                <Select id="pe-brand" label="Brand" placeholder="No brand / unbranded" options={brands.map((b) => ({ value: b.id, label: b.name }))} value={f.brand_id ?? ""} onChange={(e) => set("brand_id", e.target.value || null)} />
+                <Combobox id="pe-brand" label="Brand" placeholder="No brand / unbranded" allowEmpty emptyText="No brand by that name."
+                  options={brandList.map((b) => ({ value: b.id, label: b.name }))} value={f.brand_id ?? null} onChange={(v) => set("brand_id", v)}
+                  onCreate={createBrand} createLabel={(t) => `Add “${t}” as a new brand`}
+                  labelAction={<button type="button" onClick={() => setBrandsOpen(true)} className="tap min-h-8 text-xs font-semibold text-brand-700 hover:underline pointer-coarse:min-h-11">Manage brands</button>} />
               </div>
 
               <div className="rounded-xl bg-surface-2 p-3 sm:p-3.5">
@@ -536,6 +553,9 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
       </div>
 
       <FormActions dirty={dirty} saving={busy === "save"} submitLabel={product ? "Save changes" : "Create product"} onCancel={() => { if (confirmDiscard()) leave(); }} />
+
+      <BrandsPanel open={brandsOpen} onClose={() => setBrandsOpen(false)} brands={brandList}
+        onChange={(next, c) => { setBrandList(next); if (c.kind === "add") set("brand_id", c.id); if (c.kind === "delete" && f.brand_id === c.id) set("brand_id", null); }} />
 
       <ConfirmDialog open={del} onClose={() => setDel(false)} tone="danger" title={`Delete “${product?.name ?? "this product"}”?`}
         description="This can't be undone. The product and its price are removed for good."

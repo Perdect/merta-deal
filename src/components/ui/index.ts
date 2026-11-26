@@ -7,3 +7,4 @@ export * from "./overlay";
 export * from "./toast";
 export * from "./tabs";
 export * from "./misc";
+export * from "./combobox";

@@ -196,3 +196,33 @@ export async function saveCatalogueProductAction(id: string | null, input: Produ
     return { ok: true, data: { id: productId } };
   } catch (e) { return fail(e); }
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Brands from the product page: rename keeps the brand's web address (slug) and logo as they are;
+ * the count tells the admin how many products a delete would leave unbranded (brand_id is
+ * ON DELETE SET NULL, so products are never deleted with a brand).
+ * ---------------------------------------------------------------------------------------------- */
+export async function renameBrandAction(id: string, name: string): Promise<ActionResult<{ id: string; name: string }>> {
+  const parsed = z.object({ id: uuid, name: z.string().trim().min(1, "Enter a brand name").max(80, "Keep it under 80 characters") }).safeParse({ id, name });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid brand" };
+  try {
+    const supabase = await requireAdmin();
+    const { data: before } = await supabase.from("brands").select("id, name").eq("id", parsed.data.id).maybeSingle();
+    if (!before) return { ok: false, error: "This brand no longer exists." };
+    const { error } = await supabase.from("brands").update({ name: parsed.data.name }).eq("id", parsed.data.id);
+    if (error) return fail(error);
+    await audit(supabase, "brand.rename", "brands", parsed.data.id, before, { name: parsed.data.name });
+    revalidatePath("/admin/brands"); revalidatePath("/admin/products"); revalidateTag("catalogue", { expire: 0 });
+    return { ok: true, data: { id: parsed.data.id, name: parsed.data.name } };
+  } catch (e) { return fail(e); }
+}
+
+export async function brandUsageAction(id: string): Promise<ActionResult<{ products: number }>> {
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid brand" };
+  try {
+    const supabase = await requireAdmin();
+    const { count, error } = await supabase.from("products").select("id", { count: "exact", head: true }).eq("brand_id", id);
+    if (error) return fail(error);
+    return { ok: true, data: { products: count ?? 0 } };
+  } catch (e) { return fail(e); }
+}

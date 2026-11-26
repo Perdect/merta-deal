@@ -3,16 +3,16 @@ import { cn, isOptionGroup, type GroupedOptions } from "@/lib/utils";
 
 /* text-base below sm on purpose: iOS Safari zooms the page when a focused field is under 16px,
    which leaves the layout shifted and clipped until the customer pinches back out. */
-const fieldBase = "w-full rounded-sm border border-line-2 bg-card px-3.5 text-base sm:text-[15px] text-ink placeholder:text-ink-4 transition-shadow focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-surface-2 disabled:text-ink-3 aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger-50";
+export const fieldBase = "w-full rounded-sm border border-line-2 bg-card px-3.5 text-base sm:text-[15px] text-ink placeholder:text-ink-4 transition-shadow focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-surface-2 disabled:text-ink-3 aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger-50";
 
 /** Hint or error under a field, linked to it with aria-describedby; errors carry an icon, not just red text. */
-function FieldNote({ id, error, hint }: { id: string; error?: string; hint?: string }) {
+export function FieldNote({ id, error, hint }: { id: string; error?: string; hint?: string }) {
   if (error) return <p id={`${id}-note`} className="flex items-start gap-1 text-xs font-medium text-danger"><svg aria-hidden viewBox="0 0 24 24" className="mt-px h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.25"><circle cx="12" cy="12" r="10" /><path d="M12 8v4M12 16h.01" /></svg>{error}</p>;
   if (hint) return <p id={`${id}-note`} className="text-xs text-ink-3">{hint}</p>;
   return null;
 }
-const describedBy = (id: string, error?: string, hint?: string, own?: string) => [own, error || hint ? `${id}-note` : null].filter(Boolean).join(" ") || undefined;
-const Req = ({ on }: { on?: boolean }) => (on ? <span className="text-danger" aria-hidden> *</span> : null);
+export const describedBy = (id: string, error?: string, hint?: string, own?: string) => [own, error || hint ? `${id}-note` : null].filter(Boolean).join(" ") || undefined;
+export const Req = ({ on }: { on?: boolean }) => (on ? <span className="text-danger" aria-hidden> *</span> : null);
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
