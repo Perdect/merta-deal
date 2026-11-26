@@ -5,23 +5,23 @@ import { BottomSheet } from "@/components/ui/overlay";
 import { env } from "@/lib/env";
 import { cn } from "@/lib/utils";
 
-/** Platform marks (drawn inline; lucide ships no brand icons). */
+/** Platform marks drawn inline (lucide ships no brand icons), traced from the real logos. */
 function PlayMark({ className }: { className?: string }) {
-  // Google Play four-colour triangle.
+  // Google Play: the four-colour play triangle with its rounded right tip.
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <path d="M4 2.5v19L13 12z" fill="#00B4FF" />
-      <path d="M4 2.5 13 12l3.6-3.5z" fill="#00D467" />
-      <path d="M4 21.5l12.6-6L13 12z" fill="#FF3A44" />
-      <path d="M16.6 8.5 21 11a1.2 1.2 0 0 1 0 2l-4.4 2.5L13 12z" fill="#FFC700" />
+      <path d="M3.61 1.81c-.23.25-.36.63-.36 1.13v18.12c0 .5.13.88.37 1.13l.06.06L13.83 12.1v-.24L3.68 1.75l-.07.06z" fill="#00C3FF" />
+      <path d="M17.21 15.49l-3.38-3.39v-.24l3.38-3.38.08.04 4.01 2.28c1.15.65 1.15 1.71 0 2.37l-4.01 2.28-.08.04z" fill="#FFC400" />
+      <path d="M17.29 15.45L13.83 12 3.61 22.19c.38.4 1 .45 1.71.05l11.97-6.79" fill="#FF3A44" />
+      <path d="M17.29 8.55L5.32 1.75c-.71-.4-1.33-.35-1.71.05L13.83 12l3.46-3.45z" fill="#00D46A" />
     </svg>
   );
 }
 function AppleMark({ className }: { className?: string }) {
+  // Apple logo (bitten apple with leaf).
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden fill="currentColor">
-      <path d="M12 7.6c-1.2 0-2-.7-3.4-.7C6.3 6.9 4.3 8.8 4.3 12.2c0 4 2.7 8.3 4.8 8.3 1 0 1.6-.6 2.9-.6s1.8.6 2.9.6c1.7 0 3.3-2.7 4-4.4-1.8-.8-2.9-2.5-2.9-4.4 0-1.7.9-3.1 2.2-3.9-.9-1.2-2.3-1.9-3.7-1.9-1.3 0-2.1.7-3.5.7z" />
-      <path d="M12.3 6.4c0-1.7 1.2-3.2 3-3.6 0 1.8-1.2 3.3-3 3.6z" />
+      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
     </svg>
   );
 }
