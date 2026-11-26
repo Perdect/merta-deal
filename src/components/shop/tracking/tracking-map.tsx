@@ -181,8 +181,12 @@ function Loaded(props: Props) {
               with it; a map with nothing on it can be swapped for the notice safely. */}
           {tiles ? (
             <>
-              {onward ? <RoadRouteLine route={onward} muted /> : null}
-              {route ? <RoadRouteLine route={route} /> : store && customer && !riderAssigned ? <StraightLink from={store} to={customer} /> : null}
+              {/* A road route when Google gave one; otherwise (still on its way, or none: two points at the same
+                  spot, a fix off the road) the dashed straight link, so the map always shows where the rider heads. */}
+              {onward ? <RoadRouteLine route={onward} muted /> : toShop && store && customer ? <StraightLink from={store} to={customer} /> : null}
+              {route ? <RoadRouteLine route={route} />
+                : riderPt && (pickedUp ? customer : toShop ? store : null) ? <StraightLink from={riderPt} to={(pickedUp ? customer : store)!} />
+                : store && customer && !riderAssigned ? <StraightLink from={store} to={customer} /> : null}
               {store ? <AdvancedMarker position={store} title={store.name}><Pin icon={<StoreIcon className="h-4 w-4" />} color={COLORS.store} /></AdvancedMarker> : null}
               {customer ? <AdvancedMarker position={customer} title="Your delivery address"><Pin icon={<Home className="h-4 w-4" />} color={COLORS.customer} /></AdvancedMarker> : null}
               {rider ? <AdvancedMarker position={{ lat: rider.lat, lng: rider.lng }} title="Rider" zIndex={10}><Pin icon={<Bike className="h-4 w-4" />} color={COLORS.rider} pulse={!c.stale} /></AdvancedMarker> : null}

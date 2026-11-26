@@ -14,7 +14,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, MapPin, ShoppingBag } from "lucide-react";
 
-export const revalidate = 60;
+export const revalidate = 600;
 
 /** "grocery, sweets and fast food" — the categories on sale, so the copy never promises a paused one. */
 const listNames = (names: string[]) => { const n = names.length ? names : ["grocery"]; return n.length === 1 ? `${n[0]} and daily essentials` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`; };

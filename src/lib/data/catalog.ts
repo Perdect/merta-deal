@@ -19,7 +19,7 @@ export const getHomeFeed = cache(async (lat?: number | null, lng?: number | null
  */
 export const CATALOGUE_TAG = "catalogue";
 export const SETTINGS_TAG = "settings";
-const PUBLIC_TTL = 60;
+const PUBLIC_TTL = 600; // 10 min: admin changes revalidate the tags at once, so this only bounds stock drift (Vercel Hobby ISR-write budget)
 
 const cachedCategories = unstable_cache(async (): Promise<Category[]> => {
   const { data } = await createPublicClient().from("categories").select("*").eq("is_active", true).order("sort_order");

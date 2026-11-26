@@ -18,7 +18,7 @@ const SLUG = /^[a-z0-9-]{1,60}$/;
 export async function GET(req: NextRequest) {
   const line = req.nextUrl.searchParams.get("line");
   const category = req.nextUrl.searchParams.get("category");
-  const cache = { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" };
+  const cache = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
   try {
     if (line && SLUG.test(line)) {
       const settings = await getPublicSettings();
