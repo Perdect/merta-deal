@@ -9,7 +9,6 @@ export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 /** A channel that keeps failing is left alone after this many attempts (the status area shows why). */
 export const MAX_ATTEMPTS = 5;
 /** How far back the sweep looks; older alerts are history, not something to wake an admin for. */
-/** A new-order alert older than this is not sent any more (it rang in the app already; a late phone alert is noise). */
 const WINDOW_HOURS = 1;
 
 type ChannelTotals = { sent: number; failed: number; skipped: number; no_recipient: number; unavailable: boolean };
