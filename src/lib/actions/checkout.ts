@@ -1,4 +1,5 @@
 "use server";
+import { formatINR } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { deliverOrderAlerts } from "@/lib/notifications/order-alerts";
@@ -105,11 +106,21 @@ export async function setDefaultAddressAction(id: string): Promise<ActionResult>
   return { ok: true, data: undefined };
 }
 
-export type PlaceOrderInput = { addressId: string; paymentMethod: PaymentMethod; deliveryType: DeliveryType; instructions?: string; scheduledStart?: string; scheduledEnd?: string };
+export type PlaceOrderInput = { addressId: string; paymentMethod: PaymentMethod; deliveryType: DeliveryType; instructions?: string; scheduledStart?: string; scheduledEnd?: string; /** The "To pay" the customer confirmed: the order is refused if the bill has changed since (coupon expired, price or fee changed). */ expectedTotal?: number };
 export type PlaceOrderResult = { order_id: string; order_number: string; total: number; payment_required: boolean; payment_method: PaymentMethod; /** cod | wallet | razorpay | upi (direct, confirmed by the admin) */ payment_provider?: string; upi_pending?: boolean };
 
 export async function placeOrderAction(input: PlaceOrderInput): Promise<ActionResult<PlaceOrderResult>> {
   const supabase = await createClient();
+  // The bill the customer confirmed must be the bill charged. place_order works the total out again from the
+  // live cart, so a coupon that ran out, a price or a fee that changed while the payment sheet was open would
+  // otherwise go through at a different amount. Checked against the same calculation just before placing.
+  if (typeof input.expectedTotal === "number" && Number.isFinite(input.expectedTotal)) {
+    const { data: now } = await supabase.rpc("cart_summary", { p_address_id: input.addressId, p_delivery_type: input.deliveryType });
+    const total = Number((now as { total?: number } | null)?.total);
+    if (Number.isFinite(total) && Math.abs(total - input.expectedTotal) > 0.009) {
+      return { ok: false, error: `Your bill changed to ${formatINR(total, { precise: true })} (a price, fee or coupon changed). Check it and place the order again.` };
+    }
+  }
   const { data, error } = await supabase.rpc("place_order", {
     p_address_id: input.addressId,
     p_payment_method: input.paymentMethod,

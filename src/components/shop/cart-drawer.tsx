@@ -227,7 +227,7 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
   const place = async () => {
     if (!addressId || !s || placingRef.current) return;
     placingRef.current = true; setConfirming(false); setPlacing(true);
-    const res = await placeOrderAction({ addressId, paymentMethod: payment, deliveryType, instructions: orderNote(instructions, cakeInCart ? giftMessage : ""), ...scheduledRange() });
+    const res = await placeOrderAction({ addressId, paymentMethod: payment, deliveryType, instructions: orderNote(instructions, cakeInCart ? giftMessage : ""), ...scheduledRange(), expectedTotal: s ? Number(s.total) : undefined });
     if (!res.ok) {
       // Nothing was ordered and the cart is untouched; reload it so any change (stock, limit, price) shows.
       toast.error(res.error);

@@ -1,6 +1,14 @@
 /** Brand + navigation configuration. Business rules (fees, thresholds) live in the `settings` table, not here. */
 /** Marketing copy only — the live promise is `settings.delivery_eta_*` and each delivery zone. Keep in step with them. */
 const DELIVERY_WINDOW = "30 minutes";
+/**
+ * The rider app's own address (26 Nov 2026). On mertadeal.com the customer app (scope "/") is installed for the
+ * whole site, so Android opened /rider inside it and never offered the rider app. A separate host is a separate
+ * app with its own install, storage and sign-in. `riderHostLive` turns on the move of mertadeal.com/rider to it:
+ * keep it false until the DNS record exists and the host answers, or riders would be sent to nowhere.
+ */
+export const riderHost = { name: "rider.mertadeal.com", live: false } as const;
+
 export const site = {
   name: "Merta Deal",
   /** Brand as written in the logo, titles and structured data (alternate: "Merta Deal"). */

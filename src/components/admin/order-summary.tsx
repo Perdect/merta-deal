@@ -249,8 +249,9 @@ export function OrderFacts({ t, compact, timing }: { t: OrderTracking; compact?:
 
       <Fold id="qv-bill" title="Bill breakdown" icon="bill" defaultOpen={!compact} summary={`Total ${formatINR(o.total, { precise: true })}${Number(o.coupon_discount) > 0 ? ` · coupon ${o.coupon_code ?? ""}` : ""}${Number(o.delivery_fee) ? "" : " · free delivery"}`}>
         <DetailList items={[
+          // Rows that add up to the total: items at the selling price (MRP savings shown as information only).
           { label: "Items", value: formatINR(o.subtotal) },
-          ...(Number(o.item_discount) > 0 ? [{ label: "MRP savings", value: `− ${formatINR(o.item_discount)}` }] : []),
+          ...(Number(o.item_discount) > 0 ? [{ label: "Saved on MRP (already in Items)", value: formatINR(o.item_discount) }] : []),
           ...(Number(o.coupon_discount) > 0 ? [{ label: `Coupon ${o.coupon_code ?? ""}`, value: `− ${formatINR(o.coupon_discount)}` }] : []),
           { label: "Delivery", value: Number(o.delivery_fee) ? formatINR(o.delivery_fee) : "Free" },
           ...(Number(o.platform_fee) > 0 ? [{ label: "Platform fee", value: formatINR(o.platform_fee) }] : []),

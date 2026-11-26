@@ -95,7 +95,7 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
 
   const place = async () => {
     if (!addressId || placing) return; setConfirming(false); setPlacing(true);
-    const res = await placeOrderAction({ addressId, paymentMethod: payment, deliveryType, instructions: orderNote(instructions, cakeInCart ? gift : ""), ...scheduledRange() });
+    const res = await placeOrderAction({ addressId, paymentMethod: payment, deliveryType, instructions: orderNote(instructions, cakeInCart ? gift : ""), ...scheduledRange(), expectedTotal: Number(summary.total) });
     if (!res.ok) {
       haptic("warn"); toast.error(res.error); setPlacing(false);
       // The address list on screen can belong to an earlier (guest) session; reload it so the customer picks a current one.

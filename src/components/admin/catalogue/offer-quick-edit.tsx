@@ -105,7 +105,7 @@ function QuickEditPanel({ product, offer, showFlags, onClose }: { product: Quick
         selling_price: sp, mrp, is_active: f.offer_active, stock_delta: delta, stock_reason: f.mode === "set" ? "manual_adjust" : f.reason, stock_note: f.note,
         low_stock_threshold: Number(f.low), max_order_qty: Number(f.max), confirm_below_cost: confirmBelowCost,
       });
-      if (!r.ok) { setSaving(false); if (/below cost/i.test(r.error)) { setBelowCost(r.error); return; } toast.error("Couldn't save the listing", r.error); return; }
+      if (!r.ok) { setSaving(false); if (/below[ _]?cost/i.test(r.error)) { setBelowCost(r.error); return; } toast.error("Couldn't save the listing", r.error); return; }
       done.push(delta ? `stock now ${r.data.stock_qty}` : "price saved");
     } else if (offerDirty && !offer) {
       const r = await createListingAction(product.id, { selling_price: sp, mrp, stock_qty: f.opening.trim() ? Number(f.opening) : 0, is_active: f.offer_active });

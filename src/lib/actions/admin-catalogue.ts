@@ -78,21 +78,25 @@ export async function updateListingAction(inventoryId: string, input: OfferInput
     if (!before) return { ok: false, error: "This listing no longer exists. Refresh the page." };
     if (before.stock_qty + d.stock_delta < 0) return { ok: false, error: `Stock cannot go below zero (only ${before.stock_qty} in stock).` };
 
+    // The price is checked BEFORE any stock moves: a refusal (below cost, not yet confirmed) must leave
+    // everything as it was, so the confirm-and-retry does not move the stock a second time.
+    const patch: { selling_price?: number; mrp?: number; is_active?: boolean; low_stock_threshold?: number; max_order_qty?: number } = {};
+    let belowCost: number | null = null;
+    if (Number(before.selling_price) !== d.selling_price) {
+      // A price under the recorded cost needs an explicit confirmation (recorded in the price history and audit).
+      const { data: cost } = await supabase.rpc("product_cost" as never, { p_product_id: before.product_id } as never);
+      if (cost != null && d.selling_price < Number(cost) && !d.confirm_below_cost) return { ok: false, error: `BELOW_COST: ${Number(cost).toFixed(2)}` };
+      if (cost != null && d.selling_price < Number(cost)) belowCost = Number(cost);
+      patch.selling_price = d.selling_price;
+    }
+
     let stockQty = before.stock_qty;
     if (d.stock_delta !== 0) {
       const { data, error } = await supabase.rpc("adjust_stock", { p_inventory_id: inventoryId, p_delta: d.stock_delta, p_reason: d.stock_reason, p_note: d.stock_note ?? "Admin quick edit" });
       if (error) return fail(error);
       stockQty = Number(data);
     }
-
-    const patch: { selling_price?: number; mrp?: number; is_active?: boolean; low_stock_threshold?: number; max_order_qty?: number } = {};
-    if (Number(before.selling_price) !== d.selling_price) {
-      // A price under the recorded cost needs an explicit confirmation (recorded in the price history and audit).
-      const { data: cost } = await supabase.rpc("product_cost" as never, { p_product_id: before.product_id } as never);
-      if (cost != null && d.selling_price < Number(cost) && !d.confirm_below_cost) return { ok: false, error: `BELOW_COST: ${Number(cost).toFixed(2)}` };
-      if (cost != null && d.selling_price < Number(cost)) await audit(supabase, "price.below_cost_confirmed", "inventory", inventoryId, { price: before.selling_price }, { price: d.selling_price, cost });
-      patch.selling_price = d.selling_price;
-    }
+    if (belowCost != null) await audit(supabase, "price.below_cost_confirmed", "inventory", inventoryId, { price: before.selling_price }, { price: d.selling_price, cost: belowCost });
     if (Number(before.mrp) !== d.mrp) patch.mrp = d.mrp;
     if (before.is_active !== d.is_active) patch.is_active = d.is_active;
     if (d.low_stock_threshold != null && before.low_stock_threshold !== d.low_stock_threshold) patch.low_stock_threshold = d.low_stock_threshold;

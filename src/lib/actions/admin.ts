@@ -391,7 +391,8 @@ export async function issueRefundAction(orderId: string, amount?: number): Promi
   try {
     await requireAdmin();
     const h = await headers();
-    const res = await fetch(`${env.siteUrl.replace(/\/$/, "")}/api/payments/razorpay/refund`, { method: "POST", headers: { "Content-Type": "application/json", cookie: h.get("cookie") ?? "" }, body: JSON.stringify(parsed.data), cache: "no-store" });
+    const res = await fetch(`${env.siteUrl.replace(/\/$/, "")}/api/payments/razorpay/refund`, { method: "POST", headers: { "Content-Type": "application/json", cookie: h.get("cookie") ?? "", // The admin's own sign-in: an /api call takes the staff cookie when it says it comes from an admin page (realm.ts).
+      referer: `${env.siteUrl.replace(/\/$/, "")}/admin` }, body: JSON.stringify(parsed.data), cache: "no-store" });
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; refundId?: string; amount?: number; error?: string };
     if (!res.ok || !body.ok) return { ok: false, error: body.error ?? (res.status === 503 ? "Razorpay is not configured on this deployment (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, SUPABASE_SERVICE_ROLE_KEY). Mark the refund manually after paying out." : `Refund failed (${res.status})`) };
     await audit("payment.refund", "payments", orderId, null, { refund_id: body.refundId, amount: body.amount, via: "razorpay" });

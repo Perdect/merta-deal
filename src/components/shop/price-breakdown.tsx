@@ -4,8 +4,11 @@ import { KeyValue } from "@/components/ui/misc";
 
 export function PriceBreakdown({ s, className }: { s: CartSummary; className?: string }) {
   const items = [
-    { label: `Item total (${s.item_count})`, value: formatINR(s.subtotal) },
-    ...(s.item_savings > 0 ? [{ label: "Savings on MRP", value: <span className="text-success">− {formatINR(s.item_savings)}</span> }] : []),
+    // The rows add up to "To pay": MRP total, minus the MRP savings, gives the item total the order charges.
+    ...(s.item_savings > 0 ? [
+      { label: `MRP total (${s.item_count})`, value: formatINR(Number(s.subtotal) + Number(s.item_savings)) },
+      { label: "Savings on MRP", value: <span className="text-success">− {formatINR(s.item_savings)}</span> },
+    ] : [{ label: `Item total (${s.item_count})`, value: formatINR(s.subtotal) }]),
     ...(s.coupon_discount > 0 ? [{ label: `Coupon (${s.coupon?.code})`, value: <span className="text-success">− {formatINR(s.coupon_discount)}</span> }] : []),
     { label: "Delivery fee", value: s.delivery_fee === 0 ? <span className="text-success">{s.referral_delivery_credit ? "FREE · referral reward" : "FREE"}</span> : formatINR(s.delivery_fee) },
     ...(s.express_fee > 0 ? [{ label: "Express delivery", value: formatINR(s.express_fee) }] : []),

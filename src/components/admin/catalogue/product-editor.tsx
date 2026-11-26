@@ -241,7 +241,7 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
         low_stock_threshold: o.low.trim() === "" ? undefined : Number(o.low), max_order_qty: o.max.trim() === "" ? undefined : Number(o.max),
         confirm_below_cost: confirmBelowCost,
       });
-      if (!r.ok) return /below cost/i.test(r.error) ? { ok: false, error: r.error, belowCost: r.error } : { ok: false, error: r.error };
+      if (!r.ok) return /below[ _]?cost/i.test(r.error) ? { ok: false, error: r.error, belowCost: r.error } : { ok: false, error: r.error };
       return { ok: true, note: delta !== 0 ? `Stock is now ${r.data.stock_qty}.` : null };
     }
     const r = await createListingAction(productId, { selling_price: sp, mrp: offerMrp, stock_qty: isWhole(stockTyped) ? Number(stockTyped) : 0, is_active: o.on_sale });
