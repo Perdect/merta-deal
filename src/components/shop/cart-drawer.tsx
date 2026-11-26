@@ -38,7 +38,8 @@ import { site } from "@/config/site";
 
 declare global { interface Window { Razorpay?: new (opts: Record<string, unknown>) => { open: () => void; on: (e: string, cb: (r: unknown) => void) => void } } }
 
-type Coupon = { code: string; title: string; min_order_amount: number };
+/** `blocked`: why this customer cannot use it at all (first order only, already used, …); the minimum is checked against the cart. */
+type Coupon = { code: string; title: string; min_order_amount: number; blocked?: string | null };
 type Props = {
   signedIn: boolean; isGuest: boolean; addresses: Address[]; walletBalance: number; razorpayEnabled: boolean; codEnabled: boolean; /** Setting `order_mobile_otp_required`: guests confirm their number by OTP before the payment step. */ verifyMobile?: boolean; /** Setting `business_hours`, for the closed-shop message. */ hours?: { open: string; close: string } | null; slots: string[]; /** Slot rules from settings: lead time and days offered. */ slotRules: { leadMinutes: number; daysAhead: number };
   coupons: Coupon[]; user: { name: string | null; phone: string | null }; eta: { min: number; max: number };
@@ -329,11 +330,13 @@ export function CartDrawer({ signedIn, isGuest, addresses: serverAddresses, wall
                   </div>
                 ) : (
                   <ul className="mt-2 divide-y divide-dashed divide-line">
-                    {coupons.slice(0, 2).map((c) => { const gap = c.min_order_amount - s.subtotal; const ok = gap <= 0; return (
-                      <li key={c.code} className="flex items-center gap-3 py-3">
-                        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-md", ok ? "bg-brand-600 text-white" : "bg-surface-2 text-ink-3")}><TicketPercent className="h-5 w-5" /></span>
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-ink">{c.title} with {c.code}</span><span className={cn("block text-xs", ok ? "text-brand-700" : "text-saffron-700")}>{ok ? "Tap apply to use this offer" : <>Shop for <b>{formatINR(gap)}</b> more to apply</>}</span></span>
-                        <Button size="sm" variant={ok ? "outline" : "ghost"} disabled={!ok || couponBusy} onClick={() => applyCoupon(c.code)} className={cn("rounded-lg", !ok && "border border-line text-ink-3")}>{ok ? "Apply" : "Locked"}</Button>
+                    {coupons.slice(0, 3).map((c) => { const gap = c.min_order_amount - s.subtotal; const ok = !c.blocked && gap <= 0; return (
+                      <li key={c.code} className={cn("flex items-center gap-3 py-3", c.blocked && "opacity-70")}>
+                        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-md", ok ? "bg-brand-600 text-white" : "bg-surface-2 text-ink-3")}>{c.blocked ? <Lock className="h-5 w-5" aria-hidden /> : <TicketPercent className="h-5 w-5" aria-hidden />}</span>
+                        <span className="min-w-0 flex-1"><span className={cn("block truncate text-sm font-bold", c.blocked ? "text-ink-2" : "text-ink")}>{c.title} with {c.code}</span><span className={cn("block text-xs", ok ? "text-brand-700" : c.blocked ? "text-ink-3" : "text-saffron-700")}>{c.blocked ? c.blocked : ok ? "Tap apply to use this offer" : <>Shop for <b>{formatINR(gap)}</b> more to apply</>}</span></span>
+                        {/* Not for this customer: no button at all, the reason is the line above. */}
+                        {c.blocked ? <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-ink-3">Not eligible</span>
+                          : <Button size="sm" variant={ok ? "outline" : "ghost"} disabled={!ok || couponBusy} onClick={() => applyCoupon(c.code)} className={cn("rounded-lg", !ok && "border border-line text-ink-3")}>{ok ? "Apply" : "Locked"}</Button>}
                       </li>); })}
                   </ul>
                 )}

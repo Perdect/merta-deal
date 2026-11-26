@@ -30,5 +30,5 @@ export function CartDrawerLazy(props: Props) {
   }, []);
   if (!wanted) return null;
   return <CartDrawer {...props} signedIn={Boolean(me?.user)} isGuest={Boolean(me?.isGuest)} addresses={me?.addresses ?? NONE} walletBalance={me?.walletBalance ?? 0}
-    coupons={(me?.coupons ?? NONE).map((c) => ({ code: c.code, title: c.title, min_order_amount: Number(c.min_order_amount) })) as DrawerProps["coupons"]} user={{ name: me?.name ?? null, phone: me?.phone ?? null }} />;
+    coupons={(me?.coupons ?? NONE).map((c) => ({ code: c.code, title: c.title, min_order_amount: Number(c.min_order_amount), blocked: c.blocked ?? null })) as DrawerProps["coupons"]} user={{ name: me?.name ?? null, phone: me?.phone ?? null }} />;
 }

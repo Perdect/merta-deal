@@ -13,7 +13,8 @@ export type Me = {
   walletBalance: number;
   addresses: Address[];
   unread: number;
-  coupons: Coupon[];
+  /** Live coupons; `blocked` says why this customer cannot use one (first order only, already used, …). */
+  coupons: (Coupon & { blocked?: string | null })[];
   cart: CartSummary | null;
 };
 

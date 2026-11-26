@@ -17,7 +17,7 @@ function isExpiringSoon(expiresAt: string | null) {
 }
 
 /** Available coupon with a one-tap "Copy code" (used at checkout). */
-export function CouponCard({ coupon }: { coupon: Coupon }) {
+export function CouponCard({ coupon }: { coupon: Coupon & { blocked?: string | null } }) {
   const [copied, setCopied] = React.useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(coupon.code); setCopied(true); toast.success(`Code ${coupon.code} copied`, "Apply it in the cart or at checkout."); setTimeout(() => setCopied(false), 2000); }
@@ -32,6 +32,7 @@ export function CouponCard({ coupon }: { coupon: Coupon }) {
           <p className="text-base font-bold text-ink">{couponValueLabel(coupon)}</p>
           {coupon.first_order_only ? <Badge tone="saffron" size="xs">First order</Badge> : null}
           {expiringSoon ? <Badge tone="warning" size="xs">Ends soon</Badge> : null}
+          {coupon.blocked ? <Badge tone="neutral" size="xs">{coupon.blocked}</Badge> : null}
         </div>
         <p className="mt-0.5 text-sm font-semibold text-ink-2">{coupon.title}</p>
         {coupon.description ? <p className="mt-0.5 text-xs text-ink-3">{coupon.description}</p> : null}

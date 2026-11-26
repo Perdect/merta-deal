@@ -26,10 +26,38 @@ export const getMyNotifications = cache(async (limit = 50): Promise<{ items: Not
   return { items: (data ?? []) as Notification[], unread: count ?? 0 };
 });
 
-export const getAvailableCoupons = cache(async (): Promise<Coupon[]> => {
-  const supabase = await createClient();
+/** A live coupon, and why this customer cannot use it right now (null = they can, cart permitting). */
+export type AvailableCoupon = Coupon & { blocked: string | null };
+
+/**
+ * The live coupons, each with the reason it is not for this customer, worked out with the same account
+ * rules `validate_coupon` applies (first order only, per-person limit, overall limit, start date), so
+ * the cart can show it as locked instead of offering an Apply that the server will refuse. Rules that
+ * depend on the cart (minimum amount, category) are left to the cart and to the server. Expired coupons
+ * are left out. Eligible coupons come first.
+ */
+export const getAvailableCoupons = cache(async (): Promise<AvailableCoupon[]> => {
+  const [supabase, user] = await Promise.all([createClient(), getAuthUser()]);
   const { data } = await supabase.from("coupons").select("*").eq("is_active", true).order("created_at", { ascending: false });
-  return (data ?? []) as Coupon[];
+  const now = Date.now();
+  const live = ((data ?? []) as Coupon[]).filter((c) => !c.expires_at || new Date(c.expires_at).getTime() >= now);
+  let orders = 0; const used = new Map<string, number>();
+  if (user && !user.is_anonymous && live.length) {
+    const [o, u] = await Promise.all([
+      supabase.from("orders").select("id", { count: "exact", head: true }).eq("user_id", user.id).not("status", "in", "(cancelled,rejected)"),
+      supabase.from("coupon_usage").select("coupon_id").eq("user_id", user.id),
+    ]);
+    orders = o.count ?? 0;
+    for (const r of u.data ?? []) used.set(r.coupon_id, (used.get(r.coupon_id) ?? 0) + 1);
+  }
+  const blockedFor = (c: Coupon): string | null => {
+    if (c.starts_at && new Date(c.starts_at).getTime() > now) return "Starts soon";
+    if (c.usage_limit != null && c.used_count >= c.usage_limit) return "All claimed";
+    if ((used.get(c.id) ?? 0) >= c.per_user_limit) return "You have already used this coupon";
+    if (c.first_order_only && orders > 0) return "Only for your first order";
+    return null;
+  };
+  return live.map((c) => ({ ...c, blocked: blockedFor(c) })).sort((a, b) => Number(Boolean(a.blocked)) - Number(Boolean(b.blocked)));
 });
 
 export const getWallet = cache(async () => {

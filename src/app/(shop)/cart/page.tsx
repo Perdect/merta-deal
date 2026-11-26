@@ -20,7 +20,7 @@ export default async function CartPage() {
   return (
     <div className="pt-1">
       <ShopPageHeader title="Cart" fallback="/" barClassName="-mt-1" subtitle={summary && !summary.empty ? `${summary.item_count} item${summary.item_count === 1 ? "" : "s"}` : undefined} />
-      <CartView initial={summary} coupons={coupons.map((c) => ({ code: c.code, title: c.title, min_order_amount: Number(c.min_order_amount) }))} addresses={addresses} signedIn isGuest={Boolean(profile?.is_guest)} verifyMobile={settings.order_mobile_otp_required === true} />
+      <CartView initial={summary} coupons={coupons.map((c) => ({ code: c.code, title: c.title, min_order_amount: Number(c.min_order_amount), blocked: c.blocked }))} addresses={addresses} signedIn isGuest={Boolean(profile?.is_guest)} verifyMobile={settings.order_mobile_otp_required === true} />
     </div>
   );
 }

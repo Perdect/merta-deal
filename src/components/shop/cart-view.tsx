@@ -19,7 +19,7 @@ import { formatINR } from "@/lib/utils";
  * The full /cart page (deep links, desktop). Same steps as the cart panel: address first, sign in only
  * at "Proceed to Pay", then the payment step opens in the panel. Totals are for the chosen address.
  */
-export function CartView({ initial, coupons, addresses, signedIn, isGuest, verifyMobile = false }: { initial: CartSummary | null; coupons: { code: string; title: string; min_order_amount: number }[]; addresses: Address[]; signedIn: boolean; isGuest: boolean; verifyMobile?: boolean }) {
+export function CartView({ initial, coupons, addresses, signedIn, isGuest, verifyMobile = false }: { initial: CartSummary | null; coupons: { code: string; title: string; min_order_amount: number; blocked?: string | null }[]; addresses: Address[]; signedIn: boolean; isGuest: boolean; verifyMobile?: boolean }) {
   const summary = useCartStore((s) => s.summary) ?? initial;
   const setSummary = useCartStore((s) => s.setSummary);
   const openSheet = useCartStore((s) => s.openSheet);
@@ -79,7 +79,10 @@ export function CartView({ initial, coupons, addresses, signedIn, isGuest, verif
           {summary.coupon && !summary.coupon.valid ? <p className="mt-2 text-xs text-danger">{summary.coupon.reason}</p> : null}
           {!gate.mustVerify && coupons.length && !(summary.coupon?.valid) ? (
             <div className="scroll-x mt-3">
-              {coupons.map((c) => <button key={c.code} type="button" onClick={() => apply(c.code)} className="rounded-md border border-dashed border-saffron-500 bg-saffron-50 px-3 py-2 text-left"><span className="block text-xs font-bold text-saffron-700">{c.code}</span><span className="block text-[11px] text-ink-2">{c.title}</span></button>)}
+              {/* A coupon that is not for this customer is shown as such, with no tap that the server would refuse. */}
+              {coupons.map((c) => c.blocked
+                ? <span key={c.code} className="rounded-md border border-dashed border-line-2 bg-surface-2 px-3 py-2 text-left opacity-80"><span className="block text-xs font-bold text-ink-3">{c.code}</span><span className="block text-[11px] text-ink-3">{c.blocked}</span></span>
+                : <button key={c.code} type="button" onClick={() => apply(c.code)} className="rounded-md border border-dashed border-saffron-500 bg-saffron-50 px-3 py-2 text-left"><span className="block text-xs font-bold text-saffron-700">{c.code}</span><span className="block text-[11px] text-ink-2">{c.title}</span></button>)}
             </div>
           ) : null}
         </div>
