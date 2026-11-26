@@ -5,7 +5,7 @@ export const site = {
   name: "Merta Deal",
   /** Brand as written in the logo, titles and structured data (alternate: "Merta Deal"). */
   seoName: "MertaDeal",
-  tagline: "Merta Ki Shopping, Ab Online.",
+  tagline: "Your Daily Kirana, At Better Prices!",
   /** The owner's one-line description (2026-11-09); the delivery target follows it where there is room. */
   description:
     `MertaDeal is an online grocery, sweets, cakes, bakery items, and dry fruits home delivery service operating in Merta City, Rajasthan. Local delivery with a ${DELIVERY_WINDOW} target on eligible orders.`,

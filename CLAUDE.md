@@ -1,6 +1,6 @@
 # Merta Deal — engineering conventions
 
-Hyperlocal kirana marketplace for Merta City, Rajasthan. Brand: **Merta Deal** ("Merta Ki Shopping, Ab Online."). Next.js 16 App Router + React 19 + TypeScript + Tailwind 4 + Supabase (Postgres/Auth/Storage/Realtime) + Razorpay + Google Maps + web-push. Package manager: pnpm.
+Hyperlocal kirana marketplace for Merta City, Rajasthan. Brand: **Merta Deal** ("Your Daily Kirana, At Better Prices!", since 26 Nov 2026). Next.js 16 App Router + React 19 + TypeScript + Tailwind 4 + Supabase (Postgres/Auth/Storage/Realtime) + Razorpay + Google Maps + web-push. Package manager: pnpm.
 
 ## Non-negotiables
 - **Never fake anything.** No mock GPS movement, no fake payments, no placeholder analytics. If an integration needs credentials, the UI must say so plainly (see `integrationStatus()` in `src/lib/env.ts` and `/setup`).

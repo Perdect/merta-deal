@@ -25,7 +25,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <p className="mt-5 hidden font-display text-[32px] font-extrabold leading-[1.12] tracking-tight text-ink sm:block">
             {lead}{rest.length ? "," : ""}<br /><span className="text-brand-700">{rest.join(", ")}</span>
           </p>
-          <p className="mt-3 hidden max-w-[17rem] text-sm leading-relaxed text-ink-2 sm:block">Groceries, sweets and cakes from Merta&apos;s own shop, with a {site.deliveryWindow} delivery target.</p>
+          <p className="mt-3 hidden max-w-[17rem] text-sm leading-relaxed text-ink-2 sm:block">Shop smarter with great deals and fast delivery.</p>
         </>}>
           <LoginArt className="absolute inset-0 h-full w-full sm:rounded-b-[18px]" />
         </AuthHero>
