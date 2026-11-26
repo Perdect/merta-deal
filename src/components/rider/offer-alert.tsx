@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BellRing, MapPin, Package, Store as StoreIcon, Banknote, VolumeX, Volume2, IndianRupee, ChevronRight, Map as MapIcon, Clock } from "lucide-react";
+import { BellRing, MapPin, Package, Store as StoreIcon, Banknote, VolumeX, Volume2, ChevronRight, Map as MapIcon, Clock } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
 import { getRiderAssignmentsAction, respondAssignmentAction, type RespondResult } from "@/lib/actions/rider";
 import { deliverPendingPushAction } from "@/lib/actions/alerts";
@@ -16,6 +16,9 @@ import { useNow } from "./use-now";
 import { formatKm, mapPointUrl, mmss, requestDestination } from "./rider-utils";
 import { cn, formatINR, formatTime, haversineKm } from "@/lib/utils";
 import { useT } from "@/lib/rider-i18n";
+import { useRoadRoute } from "@/components/shop/tracking/road-route";
+import { RequestMap } from "./request-map";
+import { isMapsConfigured } from "@/lib/env";
 
 /** How long the phone rings the first time it sees an order. After that the request waits in the list, silently. */
 export const RING_MS = 30_000;
@@ -341,80 +344,91 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
   const dest = requestDestination(o);
   const cod = o.order.payment_method === "cod" && Number(o.cod_amount) > 0;
   const earns = Number(o.earning) > 0;
-  const km = o.distance_km != null && Number(o.distance_km) > 0 ? formatKm(Number(o.distance_km)) : null;
-  const toShop = from && Number.isFinite(o.pickup.lat) && Number.isFinite(o.pickup.lng) ? haversineKm(from.lat, from.lng, o.pickup.lat, o.pickup.lng) : null;
+  const shop = Number.isFinite(o.pickup.lat) && Number.isFinite(o.pickup.lng) ? { lat: o.pickup.lat, lng: o.pickup.lng } : null;
+  // The leg the rider is paid for, by road when Google answers (shop → the drop point, rounded ~100 m),
+  // else the server's straight-line distance. The rider → shop part is straight-line from a fresh GPS fix.
+  const route = useRoadRoute(shop, dest.point);
+  const legKm = route ? route.km : o.distance_km != null && Number(o.distance_km) > 0 ? Number(o.distance_km) : null;
+  const toShop = from && shop ? haversineKm(from.lat, from.lng, shop.lat, shop.lng) : null;
+  const total = legKm != null && toShop != null ? legKm + toShop : null;
   const pickupLine = [o.pickup.address_line1, o.pickup.area].filter(Boolean).join(", ");
   const items = o.items ?? [];
   const named = items.slice(0, 3).map((it) => `${it.name} × ${it.quantity}`).join(", ");
-  const label = "text-[12px] font-bold uppercase tracking-wide text-ink-3";
+  const ring = <CountdownRing frac={frac} text={over ? "00:00" : now ? mmss(msLeft) : "--:--"} urgent={urgent} over={over}
+    label={over ? t("req.timeUp") : now ? t("offer.expiresIn", { time: mmss(msLeft) }) : t("offer.expiresSoon")} />;
+  const earning = earns ? <span className="rounded-full bg-success px-3 py-1.5 font-display text-[17px] font-extrabold tabular text-white shadow-float">{formatINR(o.earning)}</span> : null;
+  const hasMap = Boolean(shop && dest.point && isMapsConfigured());
   return (
-    <article className={cn("rounded-[24px] bg-card shadow-card", urgent && "ring-2 ring-danger/50")} aria-label={t("req.order", { number: o.order.order_number })}>
-      <div className="px-4 pt-4">
+    <article className={cn("overflow-hidden rounded-[24px] bg-card shadow-card", urgent && "ring-2 ring-danger/50")} aria-label={t("req.order", { number: o.order.order_number })}>
+      {/* The trip on a map, with the earning and the time left over it (delivery-partner app style). */}
+      {hasMap ? (
+        <RequestMap shop={shop!} drop={dest.point} rider={from} route={route} className="relative h-[170px] w-full bg-surface-2">
+          <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between">
+            {earning ?? <span />}
+            <span className="rounded-full bg-card/95 p-0.5 shadow-float">{ring}</span>
+          </div>
+        </RequestMap>
+      ) : null}
+
+      <div className="px-4 pt-3.5">
         <header className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><Package className="h-5.5 w-5.5" /></span>
-          <div className="min-w-0 flex-1 pt-0.5">
-            <p className="break-words font-display text-[16px] font-extrabold leading-tight text-ink">{t("req.order", { number: o.order.order_number })}</p>
-            {/* The meta row: how much there is to carry and, when the order has one, the promised time. */}
+          <div className="min-w-0 flex-1">
+            <p className="break-words font-display text-[17px] font-extrabold leading-tight text-ink">{t("req.order", { number: o.order.order_number })}</p>
             <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] font-semibold text-ink-3">
               <span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" aria-hidden />{o.order.item_count === 1 ? t("req.itemOne") : t("req.items", { n: o.order.item_count })}</span>
               {o.order.promised_at ? <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden />{t("active.promisedBy", { time: formatTime(o.order.promised_at) })}</span> : null}
             </p>
           </div>
-          <CountdownRing frac={frac} text={over ? "00:00" : now ? mmss(msLeft) : "--:--"} urgent={urgent} over={over}
-            label={over ? t("req.timeUp") : now ? t("offer.expiresIn", { time: mmss(msLeft) }) : t("offer.expiresSoon")} />
+          {/* Without a map the earning and the ring sit in the header instead. */}
+          {hasMap ? null : <div className="flex shrink-0 items-center gap-2">{earning}{ring}</div>}
         </header>
-        {named ? <p className="mt-2.5 break-words text-[14px] leading-snug text-ink-2">{named}{items.length > 3 ? ` ${t("req.more", { n: items.length - 3 })}` : ""}</p> : null}
 
-        {/* The route: pickup (green dot) to drop (pin), joined by a dotted line. */}
-        <ol className="mt-3 space-y-3.5 rounded-[20px] bg-surface-2 p-3.5">
+        {/* Distances in one strip: to the shop, the paid leg, and the whole trip when both are known. */}
+        <dl className="mt-3 grid grid-cols-3 divide-x divide-line rounded-2xl bg-surface-2 py-2.5 text-center">
+          <div className="px-1"><dt className="text-[11px] font-bold uppercase tracking-wide text-ink-3">{t("req.toShopShort")}</dt><dd className="mt-0.5 font-display text-[17px] font-extrabold tabular text-ink">{toShop != null ? formatKm(toShop) : "—"}</dd></div>
+          <div className="px-1"><dt className="text-[11px] font-bold uppercase tracking-wide text-ink-3">{t("req.dropShort")}</dt><dd className="mt-0.5 font-display text-[17px] font-extrabold tabular text-ink">{legKm != null ? formatKm(legKm) : "—"}</dd></div>
+          <div className="px-1"><dt className="text-[11px] font-bold uppercase tracking-wide text-ink-3">{t("req.totalShort")}</dt><dd className="mt-0.5 font-display text-[17px] font-extrabold tabular text-brand-700">{total != null ? formatKm(total) : "—"}</dd></div>
+        </dl>
+        <p className="mt-1 px-1 text-[11px] text-ink-4">{route ? t("req.kmNoteRoad") : t("req.kmNoteStraight")}</p>
+
+        {/* The two stops, short: the shop, then the drop area. */}
+        <ol className="mt-2.5 space-y-2.5">
           <li className="relative flex gap-3">
-            <span className="absolute -bottom-[18px] left-[11px] top-7 border-l-2 border-dashed border-ink-4" aria-hidden />
+            <span className="absolute -bottom-[14px] left-[11px] top-6 border-l-2 border-dashed border-ink-4" aria-hidden />
             <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden><span className="h-4 w-4 rounded-full border-4 border-success bg-card" /></span>
-            <div className="min-w-0 flex-1">
-              <p className={label}>{t("req.pickup")}</p>
-              <p className="break-words text-[16px] leading-snug text-ink-2"><span className="font-bold text-ink">{o.pickup.name}</span>{!compact && pickupLine ? `, ${pickupLine}` : ""}</p>
-              {!compact && toShop != null ? <p className="text-[13px] leading-snug text-ink-3">{t("req.youToShop", { km: formatKm(toShop) })}</p> : null}
-            </div>
+            <p className="min-w-0 flex-1 break-words text-[15px] leading-snug text-ink-2"><span className="block text-[11px] font-bold uppercase tracking-wide text-ink-3">{t("req.pickup")}</span><span className="font-bold text-ink">{o.pickup.name}</span>{!compact && pickupLine ? `, ${pickupLine}` : ""}</p>
           </li>
           <li className="flex gap-3">
             <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center text-brand-600" aria-hidden><MapPin className="h-6 w-6 fill-brand-100" strokeWidth={2.4} /></span>
             <div className="min-w-0 flex-1">
-              <p className={label}>{t("req.deliverTo")}</p>
-              <p className="break-words text-[19px] font-extrabold leading-snug text-ink">{dest.area || dest.place || t("req.areaUnknown")}</p>
-              {dest.street ? <p className="break-words text-[15px] leading-snug text-ink-2">{dest.street}</p> : null}
-              {dest.landmark ? <p className="break-words text-[15px] leading-snug text-ink-2">{t("addr.near", { landmark: dest.landmark })}</p> : null}
-              {dest.area && dest.place ? <p className="text-[15px] leading-snug text-ink-2">{dest.place}</p> : null}
-              {!dest.area ? <p className="text-[13px] leading-snug text-ink-3">{t("req.areaNotWritten")}</p> : null}
-              <p className="text-[13px] leading-snug text-ink-3">{km ? t("req.shopToCustomer", { km }) : t("req.noPin")}</p>
-              {compact ? null : <p className="mt-1 text-[13px] leading-snug text-ink-3">{t("req.afterAccept")}</p>}
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">{t("req.deliverTo")}</p>
+              <p className="break-words text-[17px] font-extrabold leading-snug text-ink">{dest.area || dest.place || t("req.areaUnknown")}{dest.area && dest.place ? <span className="font-semibold text-ink-2"> · {dest.place}</span> : null}</p>
+              {dest.landmark ? <p className="break-words text-[14px] leading-snug text-ink-2">{t("addr.near", { landmark: dest.landmark })}</p> : null}
+              {!dest.point ? <p className="text-[12px] leading-snug text-ink-3">{t("req.noPin")}</p> : null}
             </div>
             {dest.point ? (
-              <a href={mapPointUrl(dest.point.lat, dest.point.lng)} target="_blank" rel="noreferrer" aria-label={t("req.seeOnMap")} className="tap flex h-[60px] w-[64px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl bg-card text-[12px] font-bold leading-none text-brand-700 shadow-sm">
-                <MapIcon className="h-5 w-5" aria-hidden />{t("req.areaMap")}
+              <a href={mapPointUrl(dest.point.lat, dest.point.lng)} target="_blank" rel="noreferrer" aria-label={t("req.seeOnMap")} className="tap flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-brand-700">
+                <MapIcon className="h-5 w-5" aria-hidden />
               </a>
             ) : null}
           </li>
         </ol>
+        {named ? <p className="mt-2.5 truncate text-[13px] text-ink-3">{named}{items.length > 3 ? ` ${t("req.more", { n: items.length - 3 })}` : ""}</p> : null}
 
-        {/* Money: what the rider earns (green) and what to collect (amber), each in words as well as colour. */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <p className={cn("flex min-w-0 flex-col rounded-2xl px-3.5 py-2.5", earns ? "bg-success-50" : "bg-surface-2")}>
-            <span className="flex items-center gap-1 text-[12px] font-bold text-ink-3"><IndianRupee className="h-3.5 w-3.5" aria-hidden />{t("req.earnLabel")}</span>
-            {earns ? <span className="font-display text-[20px] font-extrabold leading-tight tabular text-success">{formatINR(o.earning)}</span> : <span className="text-[14px] font-semibold leading-snug text-ink-2">{t("req.earnNotSet")}</span>}
-          </p>
-          <p className={cn("flex min-w-0 flex-col rounded-2xl px-3.5 py-2.5", cod ? "bg-saffron-50" : "bg-success-50")}>
-            <span className="flex items-center gap-1 text-[12px] font-bold text-ink-3"><Banknote className="h-3.5 w-3.5" aria-hidden />{t("req.cashLabel")}</span>
-            {cod ? <span className="font-display text-[20px] font-extrabold leading-tight tabular text-saffron-700">{formatINR(o.cod_amount)}</span> : <span className="text-[14px] font-semibold leading-snug text-success">{t("req.prepaid")}</span>}
-          </p>
-        </div>
+        {/* Cash: what to collect at the door, or that it is paid. */}
+        <p className={cn("mt-2.5 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[14px] font-bold", cod ? "bg-saffron-50 text-saffron-800" : "bg-success-50 text-success")}>
+          <Banknote className="h-4 w-4 shrink-0" aria-hidden />{cod ? t("req.collectCash", { amount: formatINR(o.cod_amount) }) : t("req.prepaid")}
+          {earns ? null : <span className="ml-auto text-[12px] font-semibold text-ink-3">{t("req.earnNotSet")}</span>}
+        </p>
+        {compact ? null : <p className="mt-1.5 px-1 text-[12px] text-ink-4">{t("req.afterAccept")}</p>}
       </div>
 
       {/* Decline / Accept stay in reach: the bar sticks above the tab bar while any part of the card is on screen. */}
-      <div className="sticky z-10 mt-3 rounded-b-[24px] border-t border-line bg-card px-4 pb-4 pt-3" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom))" }}>
+      <div className="sticky z-10 mt-3 border-t border-line bg-card px-4 pb-4 pt-3" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom))" }}>
         {over ? <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-center text-[15px] font-semibold text-ink-2" role="status">{t("req.timeUp")}</p> : (
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2.5">
-            <Button size="lg" variant={armed ? "danger" : "ghost"} className={cn("h-14 whitespace-normal rounded-2xl px-2 text-[16px] font-bold leading-tight", !armed && "bg-surface-2 text-ink hover:bg-line")} loading={busy === "reject"} disabled={locked} onClick={onDecline}>{busy === "reject" ? t("req.wait") : armed ? t("req.declineAgain") : t("req.decline")}</Button>
-            <Button size="lg" className="h-14 rounded-2xl bg-success px-2 text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-success)] hover:bg-success/90 focus-visible:ring-success" loading={busy === "accept"} disabled={locked} onClick={onAccept}>{busy === "accept" ? t("req.wait") : t("req.accept")}</Button>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2.5">
+            <Button size="lg" variant={armed ? "danger" : "ghost"} className={cn("h-14 whitespace-normal rounded-2xl px-2 text-[15px] font-bold leading-tight", !armed && "bg-surface-2 text-ink hover:bg-line")} loading={busy === "reject"} disabled={locked} onClick={onDecline}>{busy === "reject" ? t("req.wait") : armed ? t("req.declineAgain") : t("req.decline")}</Button>
+            <Button size="lg" className="h-14 rounded-2xl bg-success px-2 text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-success)] hover:bg-success/90 focus-visible:ring-success" loading={busy === "accept"} disabled={locked} onClick={onAccept}>{busy === "accept" ? t("req.wait") : earns ? t("req.acceptEarn", { amount: formatINR(o.earning) }) : t("req.accept")}</Button>
           </div>
         )}
       </div>
