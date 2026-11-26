@@ -28,7 +28,7 @@ export function AddressList({ initial, defaultName, defaultPhone, openNew = fals
   const [items, setItems] = React.useState<Address[]>(initial);
   const [editing, setEditing] = React.useState<Address | "new" | null>(openNew ? "new" : null);
   // Which step of the new-address wizard the screen header is showing (see AddressWizard).
-  const [mapStep, setMapStep] = React.useState(false);
+  const [mapStep, setMapStep] = React.useState(true);
   const [wasEditing, setWasEditing] = React.useState(editing !== null);
   if (wasEditing !== (editing !== null)) { setWasEditing(editing !== null); if (editing === null) setMapStep(false); }
   const [deleting, setDeleting] = React.useState<Address | null>(null);
@@ -87,7 +87,7 @@ export function AddressList({ initial, defaultName, defaultPhone, openNew = fals
 
   return (
     <div className="space-y-3">
-      <button type="button" onClick={() => setEditing("new")} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 py-4 text-left shadow-card transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+      <button type="button" onClick={() => { setMapStep(true); setEditing("new"); }} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 py-4 text-left shadow-card transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
         <Plus className="h-5 w-5 text-brand-700" strokeWidth={2.2} aria-hidden />
         <span className="flex-1 text-[15px] font-bold text-brand-700">Add New Address</span>
         <ChevronRight className="h-5 w-5 text-ink-3" aria-hidden />
@@ -127,7 +127,7 @@ export function AddressList({ initial, defaultName, defaultPhone, openNew = fals
         </ul>
       )}
 
-      <Modal open={editing !== null} onClose={() => (mapStep ? setMapStep(false) : setEditing(null))} title={editing === "new" ? (mapStep ? "Select Your Location" : "Location information") : "Edit address"} size="screen">
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? (mapStep ? "Location information" : "Add address details") : "Edit address"} size="screen">
         {editing === "new" ? <AddressWizard mapOpen={mapStep} onMapOpenChange={setMapStep} onSaved={onSaved} onCancel={() => setEditing(null)} defaultName={defaultName} defaultPhone={defaultPhone} />
           : editing !== null ? <div className="max-sm:p-4"><AddressForm initial={editing} onSaved={onSaved} onCancel={() => setEditing(null)} defaultName={defaultName} defaultPhone={defaultPhone} /></div> : null}
       </Modal>

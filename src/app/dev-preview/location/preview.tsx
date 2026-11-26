@@ -8,13 +8,13 @@ import { AddressWizard } from "@/components/shop/address-wizard";
  *  arrow follow the step. Saving is not part of the preview (it would need a session). */
 export function LocationPreview() {
   const [open, setOpen] = React.useState(true);
-  const [mapStep, setMapStep] = React.useState(false);
+  const [mapStep, setMapStep] = React.useState(true);
   const [wasOpen, setWasOpen] = React.useState(open);
   if (wasOpen !== open) { setWasOpen(open); if (!open) setMapStep(false); }
   return (
     <div className="p-6">
-      <Button onClick={() => setOpen(true)}>Open the address wizard</Button>
-      <Modal open={open} onClose={() => (mapStep ? setMapStep(false) : setOpen(false))} title={mapStep ? "Select Your Location" : "Location information"} size="screen">
+      <Button onClick={() => { setMapStep(true); setOpen(true); }}>Open the address wizard</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title={mapStep ? "Location information" : "Add address details"} size="screen">
         <AddressWizard mapOpen={mapStep} onMapOpenChange={setMapStep} defaultName="Rehan" defaultPhone="8875020202" onCancel={() => setOpen(false)} onSaved={() => setOpen(false)} />
       </Modal>
     </div>

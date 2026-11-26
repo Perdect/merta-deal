@@ -24,7 +24,7 @@ export type AddressDraft = AddressInput;
  * the geocoder in the background (typing continues meanwhile; a slow geocoder is simply abandoned),
  * and "Choose on map" hands the current draft to the map picker for a precise pin.
  */
-export function AddressForm({ initial, onSaved, onCancel, defaultName, defaultPhone, onChooseMap, pinLabel }: { initial?: Partial<Address>; onSaved: (a: Address) => void; onCancel?: () => void; defaultName?: string | null; defaultPhone?: string | null; onChooseMap?: (draft: AddressDraft) => void; /** What the map called the pinned spot (area, street or place name), when it gave one. */ pinLabel?: string | null }) {
+export function AddressForm({ initial, onSaved, onCancel, defaultName, defaultPhone, onChooseMap, pinLabel, pinSummary }: { initial?: Partial<Address>; onSaved: (a: Address) => void; onCancel?: () => void; defaultName?: string | null; defaultPhone?: string | null; onChooseMap?: (draft: AddressDraft) => void; /** What the map called the pinned spot (area, street or place name), when it gave one. */ pinLabel?: string | null; /** The spot chosen on the map first: shown as a card with Edit (back to the map, typed fields kept) instead of the GPS / map buttons. */ pinSummary?: { title: string; line: string } | null }) {
   const [form, setForm] = React.useState<AddressInput>({
     id: initial?.id, type: initial?.type ?? "home", label: initial?.label ?? "", full_name: initial?.full_name ?? defaultName ?? "", phone: initial?.phone ?? defaultPhone ?? "",
     house: initial?.house ?? "", street: initial?.street ?? "", area: initial?.area ?? "", landmark: initial?.landmark ?? "", city: site.city, pincode: site.defaultPincode,
@@ -120,6 +120,19 @@ export function AddressForm({ initial, onSaved, onCancel, defaultName, defaultPh
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {pinSummary ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3 shadow-card">
+          <span aria-hidden className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[linear-gradient(135deg,#e7f3e8_0%,#d3ebd6_45%,#f1efe8_46%,#f1efe8_100%)]">
+            <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 -rotate-12 bg-white/90" />
+            <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-ink text-white shadow-float"><MapPin className="h-4 w-4" /></span>
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-bold text-ink">{pinSummary.title}</p>
+            {pinSummary.line ? <p className="line-clamp-2 text-xs leading-snug text-ink-3">{pinSummary.line}</p> : null}
+          </div>
+          {onChooseMap ? <button type="button" onClick={() => onChooseMap(draft())} className="tap shrink-0 rounded-lg border border-line-2 px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">Edit</button> : null}
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="House / Flat / Shop no." required value={form.house} onChange={(e) => set("house", e.target.value)} error={errors.house} placeholder="e.g. 12, First floor" autoComplete="address-line1" />
         <Input label={pinned ? "Area / Colony (optional)" : "Area / Colony"} required={!pinned} value={form.area ?? ""} onChange={(e) => set("area", e.target.value)} error={errors.area} placeholder="e.g. Sadar Bazaar" autoComplete="address-level3" />
@@ -135,14 +148,14 @@ export function AddressForm({ initial, onSaved, onCancel, defaultName, defaultPh
         </p>
       ) : null}
 
-      <div className="rounded-lg border border-line bg-surface px-3 py-3">
+      {pinSummary ? null : <div className="rounded-lg border border-line bg-surface px-3 py-3">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink"><MapPin className={cn("h-4 w-4", pinned ? "text-brand-700" : "text-ink-4")} aria-hidden />{pinned ? "Location pinned for the rider" : "Exact spot for the rider (optional)"}</p>
         <p className="mt-0.5 text-xs text-ink-3">{pinned ? "The rider navigates to this pin. The address above is what they read." : "Without a pin the rider goes by the address. A pin helps in lanes and new colonies."}</p>
         <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button type="button" variant="secondary" loading={locating === "gps"} disabled={locating !== null} onClick={locate}><LocateFixed className="h-4 w-4" /> {locating === "address" ? "Finding address…" : pinned ? "Update from GPS" : "Use current location"}</Button>
           {onChooseMap ? <Button type="button" variant="outline" onClick={() => onChooseMap(draft())}><MapIcon className="h-4 w-4" /> {pinned ? "Change on map" : "Choose on map"}</Button> : null}
         </div>
-      </div>
+      </div>}
 
       {areaError ? <div role="alert"><Alert tone="danger" title="Outside our delivery area">{areaError} We deliver within {site.city} only.</Alert></div> : null}
       <div className="flex gap-2">

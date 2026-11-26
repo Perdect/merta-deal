@@ -55,7 +55,7 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
   if (deliveryType === "express" && summary && !summary.zone?.express_supported) setDeliveryType("standard");
   const [addOpen, setAddOpen] = React.useState(initialAddresses.length === 0);
   // Which step of the new-address wizard the screen header is showing (see AddressWizard).
-  const [mapStep, setMapStep] = React.useState(false);
+  const [mapStep, setMapStep] = React.useState(true);
   const [wasAddOpen, setWasAddOpen] = React.useState(addOpen);
   if (wasAddOpen !== addOpen) { setWasAddOpen(addOpen); if (!addOpen) setMapStep(false); }
   const [placing, setPlacing] = React.useState(false);
@@ -139,7 +139,7 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
                 </button>
               </li>); })}
           </ul>
-          <Button variant="outline" size="sm" className="mt-3" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" /> Add new address</Button>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => { setMapStep(true); setAddOpen(true); }}><Plus className="h-4 w-4" /> Add new address</Button>
           {addressId && !summary.serviceable ? <Alert tone="danger" className="mt-3">{summary.service_message ?? "Sorry, Merta Deal is not available in your area yet."}</Alert> : null}
         </Section>
 
@@ -188,7 +188,7 @@ export function CheckoutView({ initial, addresses: initialAddresses, walletBalan
           onConfirm={(c) => { if (c.type === "scheduled") { setSlotKey(c.key); setDeliveryType("scheduled"); } else if (deliveryType === "scheduled") setDeliveryType("standard"); setScheduleOpen(false); }} />
       ) : null}
       <PlaceOrderSheet open={confirming} onClose={() => setConfirming(false)} onPlace={() => void place()} address={addresses.find((a) => a.id === addressId) ?? null} total={summary.total} payment={payment} upi={Boolean(upi)} upiNow={Boolean(upi?.payNow) && !razorpayEnabled} />
-      <Modal open={addOpen} onClose={() => (mapStep ? setMapStep(false) : setAddOpen(false))} title={mapStep ? "Select Your Location" : "Location information"} size="screen">
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={mapStep ? "Location information" : "Add address details"} size="screen">
         <AddressWizard mapOpen={mapStep} onMapOpenChange={setMapStep} defaultName={user.name} defaultPhone={user.phone} onCancel={addresses.length ? () => setAddOpen(false) : undefined} onSaved={(a) => { setAddresses((cur) => [a, ...cur.filter((x) => x.id !== a.id)]); setAddressId(a.id); setAddOpen(false); }} />
       </Modal>
     </div>

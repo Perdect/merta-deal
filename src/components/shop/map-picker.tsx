@@ -52,7 +52,7 @@ const distanceLabel = (m: number) => (m < 25 ? null : m < 950 ? `${Math.round(m 
  * card and Confirm stays disabled. Tapping search opens the "Select Address" sheet over the map.
  * Map data © OpenStreetMap contributors.
  */
-export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Continue", requireServiceable = true, onManual }: { initial?: LatLng | null; onConfirm: (p: PickedLocation) => void; confirmLabel?: string; /** Block confirming outside delivery zones (customers); admins pinning landmarks pass false. */ requireServiceable?: boolean; /** Offered when location is denied or the map fails: type the address without a pin. */ onManual?: () => void }) {
+export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Continue", requireServiceable = true, onManual, intro = false }: { initial?: LatLng | null; onConfirm: (p: PickedLocation) => void; confirmLabel?: string; /** Start with "Select a delivery location" (Search Location / Current Location) until the customer searches, locates or moves the map. */ intro?: boolean; /** Block confirming outside delivery zones (customers); admins pinning landmarks pass false. */ requireServiceable?: boolean; /** Offered when location is denied or the map fails: type the address without a pin. */ onManual?: () => void }) {
   const boxRef = React.useRef<HTMLDivElement>(null);
   const mapRef = React.useRef<LMap | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
@@ -68,6 +68,8 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
   const [searching, setSearching] = React.useState(false);
   const [locating, setLocating] = React.useState(false);
   const [me, setMe] = React.useState<LatLng | null>(null);
+  // Until the customer has chosen a way to place the pin, the card asks how (delivery-app style).
+  const [chosen, setChosen] = React.useState(!intro);
   const lookupSeq = React.useRef(0);
   const searchSeq = React.useRef(0);
   const session = React.useRef("");
@@ -106,7 +108,7 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
       const map = L.map(boxRef.current, { zoomControl: false, attributionControl: true }).setView([start.lat, start.lng], initial ? 17 : 15);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors' }).addTo(map);
       map.attributionControl?.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noreferrer">Leaflet</a>');
-      map.on("movestart", () => { setMoving(true); clearTimeout(timer); });
+      map.on("movestart", () => { setMoving(true); setChosen(true); clearTimeout(timer); });
       map.on("moveend", () => { setMoving(false); clearTimeout(timer); timer = setTimeout(() => lookup(map.getCenter()), 450); });
       mapRef.current = map; setReady(true);
       setTimeout(() => map.invalidateSize(), 60);
@@ -127,6 +129,7 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
   }, []);
 
   const locate = () => {
+    setChosen(true);
     if (!navigator.geolocation || !window.isSecureContext) { toast.error("Location isn't available here. Search or move the map instead."); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition((pos) => {
@@ -173,6 +176,7 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
     }
     session.current = ""; // a Google session ends with a selection
     if (!at) { toast.error("Couldn't open that place. Try another result or move the map."); return; }
+    setChosen(true);
     mapRef.current?.setView([at.lat, at.lng], 17);
     setSearchOpen(false);
   };
@@ -218,9 +222,20 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
               {locating ? <Loader2 className="h-5 w-5 animate-spin" /> : <LocateFixed className="h-5 w-5" />}
             </button>
           </div>
-          {blocked ? (
+          {blocked && chosen ? (
             <p role="alert" className="bg-danger-50 px-4 py-2.5 text-center text-sm font-semibold text-[#8a1f18]">We are not serviceable at this location. Please select a different location.</p>
           ) : null}
+          {!chosen ? (
+            <div className="rounded-t-2xl bg-card px-4 pb-[calc(1rem+var(--safe-bottom))] pt-4 text-center shadow-sheet">
+              <p className="font-display text-lg font-bold text-ink">Select a delivery location</p>
+              <p className="mt-0.5 text-sm text-ink-3">Or drag the map to place the pin yourself.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button size="lg" variant="outline" className="h-12 rounded-xl border-brand-600 text-base text-brand-700" onClick={() => { setQuery(""); setResults(null); setSearchOpen(true); }}><Search className="h-4 w-4" aria-hidden />Search Location</Button>
+                <Button size="lg" className="h-12 rounded-xl text-base" loading={locating} onClick={locate}><LocateFixed className="h-4 w-4" aria-hidden />Current Location</Button>
+              </div>
+              {onManual ? <button type="button" onClick={onManual} className="tap mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand-700 underline-offset-2 hover:underline">Enter address manually</button> : null}
+            </div>
+          ) : (
           <div className="rounded-t-2xl bg-card px-4 pb-[calc(1rem+var(--safe-bottom))] pt-4 shadow-sheet">
             <p className="font-display text-lg font-bold leading-tight text-ink">{looking && !place?.formatted ? (serviceable === null ? "Checking this spot…" : "Finding the address…") : title}</p>
             <p className="mt-0.5 min-h-5 text-sm text-ink-3">{looking && !place?.formatted ? (serviceable === null ? "" : "You can continue; the address text is only a suggestion.") : subtitle}</p>
@@ -230,6 +245,7 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
             <Button size="lg" fullWidth className="mt-3 h-12 rounded-xl text-base" disabled={!failed && (!place || moving || (requireServiceable && serviceable !== true))} onClick={() => onConfirm(place ?? { ...(initial ?? site.center) })}>{confirmLabel}</Button>
             {onManual ? <button type="button" onClick={onManual} className="tap mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-brand-700 underline-offset-2 hover:underline">Can&rsquo;t find it? Enter address manually</button> : null}
           </div>
+          )}
         </div>
       </div>
 

@@ -22,13 +22,12 @@ export function AddressSheet({ open, onClose, addresses, selectedId, onPick, def
   defaultName?: string | null; defaultPhone?: string | null;
 }) {
   const [adding, setAdding] = React.useState(false);
-  // The map step owns the screen header: the title becomes "Select Your Location" and the header's
-  // back arrow returns to the address details rather than closing the whole thing.
-  const [mapStep, setMapStep] = React.useState(false);
+  // A new address starts on the map ("Location information"), then the details ("Add address details").
+  const [mapStep, setMapStep] = React.useState(true);
   const wizard = open && (adding || addresses.length === 0);
   // Reset the inner step whenever the sheet closes so it reopens on the list.
   const [wasOpen, setWasOpen] = React.useState(open);
-  if (wasOpen !== open) { setWasOpen(open); if (!open) { setAdding(false); setMapStep(false); } }
+  if (wasOpen !== open) { setWasOpen(open); if (!open) { setAdding(false); setMapStep(true); } }
 
   return (
     <>
@@ -42,7 +41,7 @@ export function AddressSheet({ open, onClose, addresses, selectedId, onPick, def
               </button>
             </li>); })}
           <li>
-            <button type="button" onClick={() => setAdding(true)} className="flex w-full items-center gap-3 px-1 py-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600">
+            <button type="button" onClick={() => { setMapStep(true); setAdding(true); }} className="flex w-full items-center gap-3 px-1 py-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700"><Plus className="h-5 w-5" strokeWidth={2.2} /></span>
               <span className="flex-1 text-[15px] font-bold text-brand-700">Add new address</span>
               <ChevronRight className="h-5 w-5 text-ink-3" aria-hidden />
@@ -51,7 +50,7 @@ export function AddressSheet({ open, onClose, addresses, selectedId, onPick, def
         </ul>
       </BottomSheet>
 
-      <Modal open={wizard} onClose={mapStep ? () => setMapStep(false) : addresses.length ? () => setAdding(false) : onClose} title={mapStep ? "Select Your Location" : "Location information"} size="screen">
+      <Modal open={wizard} onClose={addresses.length ? () => setAdding(false) : onClose} title={mapStep ? "Location information" : "Add address details"} size="screen">
         <AddressWizard mapOpen={mapStep} onMapOpenChange={setMapStep} defaultName={defaultName} defaultPhone={defaultPhone} onCancel={addresses.length ? () => setAdding(false) : onClose} onSaved={(a) => { setAdding(false); onPick(a, true); }} />
       </Modal>
     </>
