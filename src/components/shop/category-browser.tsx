@@ -1,4 +1,6 @@
 "use client";
+import { useLineProducts } from "@/hooks/use-line-products";
+import { ProductGridSkeleton } from "@/components/ui/states";
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -49,6 +51,9 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
   const top = React.useRef<HTMLDivElement>(null);
   // The panel a customer switches to fades in; the one the page arrives with is simply there.
   const [switched, setSwitched] = React.useState(false);
+  // A tab whose list did not come with the page loads it from the CDN-cached feed when it is opened.
+  const activeTab = tabs.find((t) => t.slug === active);
+  const fetched = useLineProducts(activeTab && activeTab.tiles.length === 0 && activeTab.count > 0 && !products[activeTab.slug] ? `/api/search/all?category=${encodeURIComponent(activeTab.slug)}` : null);
   const select = (slug: string, focus = false) => {
     if (slug !== active) {
       setSwitched(true);
@@ -97,7 +102,8 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
       </div>
 
       {tabs.map((t) => {
-        const listed = products[t.slug];
+        const listed = products[t.slug] ?? (t.slug === active && fetched.status === "ready" ? fetched.data ?? undefined : undefined);
+        const pending = !products[t.slug] && t.tiles.length === 0 && t.count > 0 && t.slug === active && fetched.status !== "ready";
         return (
           <section key={t.slug} role="tabpanel" id={`panel-${t.slug}`} aria-labelledby={`tab-${t.slug}`} hidden={t.slug !== active} className={cn("pt-2.5", switched && "motion-safe:animate-fade-in")}>
             <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -117,6 +123,13 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
                   </li>
                 ))}
               </ul>
+            ) : pending ? (
+              fetched.status === "error" ? (
+                <div className="rounded-xl border border-line bg-surface px-4 py-6 text-center">
+                  <p className="text-sm text-ink-2">Couldn&rsquo;t load {t.name} just now.</p>
+                  <button type="button" onClick={fetched.retry} className="tap mt-2 inline-flex min-h-11 items-center rounded-full border border-line-2 px-5 text-sm font-semibold text-brand-700">Try again</button>
+                </div>
+              ) : <ProductGridSkeleton count={Math.min(12, t.count)} />
             ) : listed && listed.items.length ? (
               <>
                 <ProductGrid products={listed.items} signedIn={signedIn} priorityCount={t.slug === active ? 4 : 0} />

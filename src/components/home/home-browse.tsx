@@ -1,4 +1,7 @@
 "use client";
+import { useLineProducts } from "@/hooks/use-line-products";
+import { ProductGrid } from "@/components/shop/product-card";
+import { ProductGridSkeleton } from "@/components/ui/states";
 import * as React from "react";
 import { LayoutGrid } from "lucide-react";
 import type { CategoryTab } from "@/lib/data/catalog";
@@ -31,8 +34,8 @@ const ALL = "__all__";
 export function HomeBrowse({ tabs, items, lines, lead }: {
   tabs: CategoryTab[];
   items: BrowseItem[];
-  /** One block per line (key = the line's slug) with everything it sells: shown when that chip is chosen. */
-  lines?: BrowseItem[];
+  /** The lines that sell something (key = slug): their products are fetched when that chip is chosen. */
+  lines?: { key: string; title: string; count: number }[];
   /** Banner and offers: shown under "All" only. */
   lead?: React.ReactNode;
 }) {
@@ -44,6 +47,8 @@ export function HomeBrowse({ tabs, items, lines, lead }: {
   // A line the customer picked but that has no row of its own (nothing listed yet) still gets an answer.
   const shown = active === ALL ? items : lines ? [] : items.filter((i) => i.key === active);
   const fullLine = active === ALL ? undefined : lines?.find((l) => l.key === active);
+  // The chosen line's products come from the CDN-cached feed the first time it is picked (not with the page).
+  const line = useLineProducts(fullLine ? `/api/search/all?line=${encodeURIComponent(fullLine.key)}` : null);
   const activeTab = tabs.find((t) => t.slug === active);
 
   /** Choose a tab and keep its pill in view: on a phone the track scrolls, and the choice must not sit off-screen. */
@@ -100,11 +105,18 @@ export function HomeBrowse({ tabs, items, lines, lead }: {
           </div>
         ))}
 
-        {lines?.map((l) => (
-          <div key={`line-${l.key}`} hidden={l !== fullLine} className={cn(l !== fullLine && "hidden")}>
-            {l.node}
-          </div>
-        ))}
+        {fullLine ? (
+          <section aria-labelledby="home-line-title">
+            <h2 id="home-line-title" className="mb-2.5 px-4 font-display text-lg font-bold text-ink sm:px-0">{fullLine.title}</h2>
+            {line.status === "ready" && line.data ? <ProductGrid products={line.data.items} priorityCount={4} className="px-4 sm:px-0" />
+              : line.status === "error" ? (
+                <div className="mx-4 rounded-lg border border-line bg-card p-5 text-center sm:mx-0">
+                  <p className="text-sm text-ink-2">Couldn&rsquo;t load {fullLine.title} just now.</p>
+                  <button type="button" onClick={line.retry} className="tap mt-2 inline-flex min-h-11 items-center rounded-full border border-line-2 px-5 text-sm font-semibold text-brand-700">Try again</button>
+                </div>
+              ) : <div className="px-4 sm:px-0"><ProductGridSkeleton count={Math.min(12, fullLine.count)} /></div>}
+          </section>
+        ) : null}
 
         {active !== ALL && shown.length === 0 && !fullLine ? (
           <section className="px-4 sm:px-0">

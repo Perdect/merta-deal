@@ -1,4 +1,5 @@
 "use client";
+import { site } from "@/config/site";
 import * as React from "react";
 import { MapPin, ChevronDown, AlertCircle } from "lucide-react";
 import type { Address, CartSummary } from "@/types/app";
@@ -25,6 +26,9 @@ import { addressLine, addressTitle } from "./address-sheet";
  *   signed in             → "Proceed to Pay" opens the payment step
  * The rules (minimum order, stock, serviceability) come from cart_summary, never from here.
  */
+/** Farther than this from the shop, a pinned address is a wrong pin, not a delivery (the city is a few km across). */
+const FAR_PIN_KM = 25;
+
 export function useCheckoutGate({ summary, addresses: serverAddresses, signedIn, isGuest, verifyMobile = false }: { summary: CartSummary | null; addresses: Address[]; signedIn: boolean; isGuest: boolean; /** Setting `order_mobile_otp_required`: a guest confirms the number by OTP before paying. */ verifyMobile?: boolean }) {
   const added = useCheckoutStore((s) => s.added);
   const chosenId = useCheckoutStore((s) => s.addressId);
@@ -45,7 +49,11 @@ export function useCheckoutGate({ summary, addresses: serverAddresses, signedIn,
     : !s.meets_min_order ? `Minimum order is ${formatINR(s.min_order_amount)}. Add ${formatINR(s.min_order_amount - s.subtotal)} more to continue.`
     : s.issues.length ? "Some items are no longer available in the quantity you chose. Update the quantities to continue."
     : null;
-  const unserved = Boolean(selectedAddress && s && !s.serviceable);
+  // An address whose map pin sits far outside the delivery area (one saved before 23 Nov 2026 could: its
+  // pincode matched while the pin was 100 km away) would be charged per kilometre for the whole distance.
+  // Such an address is treated as not deliverable until it gets a correct pin, instead of showing that fee.
+  const farPin = Boolean(selectedAddress && s && selectedAddress.lat != null && Number(s.distance_km) > FAR_PIN_KM);
+  const unserved = Boolean(selectedAddress && s && (!s.serviceable || farPin));
   const mustVerify = verifyMobile && isGuest;
   const needsLogin = !signedIn || mustVerify;
 
@@ -65,7 +73,7 @@ export function useCheckoutGate({ summary, addresses: serverAddresses, signedIn,
     openDrawer("pay");
   };
 
-  return { addresses, addressId, selectedAddress, cartBlocker, unserved, serviceMessage: s?.service_message ?? null, needsLogin, mustVerify, ctaLabel, ctaDisabled, proceed };
+  return { addresses, addressId, selectedAddress, cartBlocker, unserved, serviceMessage: farPin ? `The map pin on this address is ${Math.round(Number(s?.distance_km ?? 0))} km from ${site.city}. Add the exact location again.` : s?.service_message ?? null, needsLogin, mustVerify, ctaLabel, ctaDisabled, proceed };
 }
 
 /** "Delivering to Home · 12, Sadar Bazaar" with a tap target to change it (cart header / cart page). */

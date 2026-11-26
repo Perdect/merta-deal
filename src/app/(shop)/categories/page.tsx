@@ -10,11 +10,12 @@ export const dynamic = "force-dynamic";
 /** Compact quick-commerce style category screen: tabs → sub-category tiles, or products for leaf categories. */
 export default async function CategoriesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const [{ tab }, tabs] = await Promise.all([searchParams, getCategoryTabs()]);
-  // Categories without sub-categories show their products right on this screen.
-  const leaf = tabs.filter((t) => t.tiles.length === 0);
-  // Every product of the line is shown here: the owner asked for no "See all" step.
-  const lists = await Promise.all(leaf.map((t) => searchAllProducts({ category: t.slug, sort: "popular" })));
-  const products = Object.fromEntries(leaf.map((t, i) => [t.slug, { items: lists[i].items, total: lists[i].total }]));
+  // Every product of a line is shown (the owner asked for no "See all" step), but only the opening tab's list
+  // comes with the page; the others load from the CDN-cached feed when their tab is picked (26 Nov 2026: all
+  // four lines in the page made it ~1 MB).
+  const first = tabs.find((t) => t.slug === tab) ?? tabs[0];
+  const list = first && first.tiles.length === 0 ? await searchAllProducts({ category: first.slug, sort: "popular" }) : null;
+  const products = first && list && !list.error ? { [first.slug]: { items: list.items, total: list.total } } : {};
   return (
     <div className="bg-card px-4 pb-6 pt-1 sm:rounded-2xl sm:px-5 lg:mt-4 lg:border lg:border-line lg:py-5">
       {/* No gap under the bar: the category band sits flush against it, as it does on the home. */}

@@ -70,7 +70,7 @@ export default async function HomePage() {
           tabs={railTabs}
           lead={<DealZone key="deals" deals={home.deals} />}
           items={home.sections.map((s, i) => ({ key: s.key, node: <ProductSection key={s.key} section={s} first={i === 0} /> }))}
-          lines={home.lines.filter((l) => l.section.products.length).map((l) => ({ key: l.slug, node: <ProductSection key={l.section.key} section={l.section} /> }))}
+          lines={home.lines.filter((l) => l.section.products.length).map((l) => ({ key: l.slug, title: l.section.title, count: l.section.products.length }))}
         />
       ) : (
         <>
