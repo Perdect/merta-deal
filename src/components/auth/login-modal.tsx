@@ -3,12 +3,10 @@ import { notifySessionChanged } from "@/stores/me-store";
 import * as React from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import { X, Pencil } from "lucide-react";
 import { sendPhoneOtpAction, verifyPhoneOtpAction } from "@/lib/actions/auth";
 import { env } from "@/lib/env";
 import { cn } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/states";
 import { InstallButtons } from "@/components/pwa/install-buttons";
@@ -27,14 +25,12 @@ import { OtpInput } from "./otp-input";
  */
 export function LoginModal({ open, onClose, onVerified, eta, title = "Login to start ordering", defaultMobile, previewStep }: { open: boolean; onClose: () => void; /** Called instead of `onClose` once the code is accepted, for hosts that carry on with what the customer was doing. */ onVerified?: () => void; eta: string; /** Heading, e.g. "Login to place your order" from the cart. */ title?: string; /** Mobile number already given with the delivery address: pre-filled so it is not typed twice. Pass it as `key` too so a new address refreshes it. */ defaultMobile?: string | null; /** Development preview only: open on the code step without sending anything. */ previewStep?: "otp" }) {
   const hydrated = useHydrated();
-  const router = useRouter();
   const [mobile, setMobile] = React.useState(() => { const d = (defaultMobile ?? "").replace(/\D/g, "").slice(-10); return /^[6-9]\d{9}$/.test(d) ? d : ""; });
   const [step, setStep] = React.useState<"mobile" | "otp">(previewStep ?? "mobile");
   const [otp, setOtp] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [cooldown, setCooldown] = React.useState(previewStep ? 24 : 0);
-  const [guestId, setGuestId] = React.useState("");
   React.useEffect(() => {
     if (cooldown <= 0) return;
     const t = setInterval(() => setCooldown((c) => (c > 0 ? c - 1 : 0)), 1000);
@@ -51,20 +47,15 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
   const verifyOtp = async (code = otp) => {
     if (code.length !== 6 || busy) return;
     setBusy(true); setError(null);
-    const r = await verifyPhoneOtpAction(mobile, code, guestId || undefined);
+    const r = await verifyPhoneOtpAction(mobile, code);
     if (!r.ok) { setBusy(false); setOtp(""); setError(r.error); return; }
-    // Signed in: the chrome reloads its personal data and the page re-renders for the account; the sheet closes with it.
-    notifySessionChanged();
-    router.refresh();
+    // Signed in: close at once. The action's own answer already carries the page drawn for the account (setting
+    // the session cookie re-renders it), so no second router.refresh(); the chrome reloads its personal data.
     (onVerified ?? onClose)();
+    notifySessionChanged();
     setBusy(false);
   };
 
-  // The guest session's id goes along with the sign-in so the server can hand its cart and addresses to the account.
-  React.useEffect(() => {
-    if (!open) return;
-    createClient().auth.getUser().then(({ data }) => setGuestId(data.user?.is_anonymous ? data.user.id : "")).catch(() => {});
-  }, [open]);
   // Scroll lock (iOS-safe), Escape, focus trap, focus return and Back-closes-it — shared with Modal.
   const dialogRef = useDialog(open, onClose);
   if (!open || !hydrated) return null;

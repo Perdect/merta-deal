@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getSessionUser } from "@/lib/supabase/server";
 import { CheckCircle2, XCircle, Terminal } from "lucide-react";
 import { integrationStatus } from "@/lib/env";
 import { Logo } from "@/components/ui/misc";
@@ -8,7 +10,13 @@ export const metadata: Metadata = { title: "Setup status", robots: { index: fals
 export const dynamic = "force-dynamic";
 
 /** Honest configuration dashboard: what is live and exactly which env vars unlock each integration. */
-export default function SetupPage() {
+export default async function SetupPage() {
+  // Lists which integrations are live and the names of their settings: for the owner only. In production it
+  // answers only to an admin (anyone else gets a plain 404); in development it stays open for setting up.
+  if (process.env.NODE_ENV === "production") {
+    const me = await getSessionUser().catch(() => null);
+    if (!me || (me.role !== "admin" && me.role !== "super_admin")) notFound();
+  }
   const items = integrationStatus();
   const core = items.find((i) => i.key === "supabase")!;
   return (

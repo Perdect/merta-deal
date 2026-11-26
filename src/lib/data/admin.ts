@@ -53,10 +53,14 @@ export const getAttentionItems = cache(async (): Promise<AttentionItems> => {
   const supabase = await createClient();
   const [reviews, tickets, refunds, ready] = await Promise.all([
     supabase.from("reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    supabase.from("support_tickets").select("id, ticket_number, subject, priority, created_at").in("status", ["open", "in_progress"]).order("priority", { ascending: false }).order("created_at").limit(8),
-    supabase.from("payments").select("id, order_id, amount, refund_amount, created_at, order:orders(order_number)").eq("refund_required", true).neq("status", "refunded").order("created_at").limit(8),
+    supabase.from("support_tickets").select("id, ticket_number, subject, priority, created_at").in("status", ["open", "in_progress"]).order("priority", { ascending: false }).order("created_at").limit(500),
+    supabase.from("payments").select("id, order_id, amount, refund_amount, created_at, order:orders(order_number)").eq("refund_required", true).neq("status", "refunded").order("created_at").limit(500),
     supabase.from("orders").select("id, order_number, ready_at, created_at").eq("status", "ready_for_pickup").order("ready_at", { ascending: true, nullsFirst: false }).limit(20),
   ]);
+  // A read that failed must show as "Couldn't load", never as zero (the dashboard catches the throw).
+  const failed = [reviews, tickets, refunds, ready].find((r) => r.error);
+  if (failed?.error) throw new Error(`Could not load the attention list: ${failed.error.message}`);
+  // The dashboard counts and sums these lists, so they are read in full (up to 500), not just the first few.
   let unassignedReady = (ready.data ?? []) as unknown as AttentionItems["unassignedReady"];
   if (unassignedReady.length) {
     const { data: live } = await supabase.from("delivery_assignments").select("order_id").in("order_id", unassignedReady.map((o) => o.id)).in("status", ["offered", "accepted", "picked_up"]);

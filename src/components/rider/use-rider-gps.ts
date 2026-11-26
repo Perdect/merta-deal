@@ -14,6 +14,9 @@ const num = (v: number | null | undefined) => (typeof v === "number" && Number.i
  * and restarts the watch when the tab becomes visible again (browsers throttle hidden tabs —
  * true background tracking needs the native wrapper; the profile page says so).
  */
+/** How often the last fix is sent again while the rider stands still. */
+const RESEND_MS = 20_000;
+
 export function useRiderGps(enabled: boolean) {
   const setGps = useRiderStore((s) => s.setGps);
 
@@ -26,6 +29,9 @@ export function useRiderGps(enabled: boolean) {
     let lastSent: { at: number; lat: number; lng: number } | null = null;
     let inflight = false;
     let stopped = false;
+    // The newest fix the phone reported, and one that arrived while a send was on its way (sent right after).
+    let latest: GpsFix | null = null;
+    let queued: GpsFix | null = null;
 
     const send = async (fix: GpsFix) => {
       if (inflight) return;
@@ -34,14 +40,17 @@ export function useRiderGps(enabled: boolean) {
       inflight = false;
       if (stopped) return;
       if (error) { setGps({ sendError: error.message }); return; }
-      lastSent = { at: fix.at, lat: fix.lat, lng: fix.lng };
+      lastSent = { at: Date.now(), lat: fix.lat, lng: fix.lng };
       setGps({ lastSentAt: fix.at, sendError: null });
+      if (queued && queued !== fix) { const next = queued; queued = null; void send(next); }
     };
 
     const onPosition = (pos: GeolocationPosition) => {
       const c = pos.coords;
       const fix: GpsFix = { lat: c.latitude, lng: c.longitude, accuracy: num(c.accuracy), heading: num(c.heading), speed: num(c.speed), at: Date.now() };
       setGps({ status: "watching", fix, error: null });
+      latest = fix;
+      if (inflight) { queued = fix; return; }
       const elapsed = lastSent ? fix.at - lastSent.at : Infinity;
       const movedM = lastSent ? haversineKm(lastSent.lat, lastSent.lng, fix.lat, fix.lng) * 1000 : Infinity;
       if (elapsed >= MIN_INTERVAL_MS || movedM >= MIN_MOVE_M) void send(fix);
@@ -60,10 +69,21 @@ export function useRiderGps(enabled: boolean) {
     };
     const onVisibility = () => { if (document.visibilityState === "visible") start(); };
 
+    // A rider standing still gets no new fix from the browser, so the shop and the customer would see the
+    // location go stale. The last real fix (if the phone reported it within two minutes) is sent again every
+    // 20 s; an older one is not, so the map never claims a position the phone has not confirmed lately.
+    const keepAlive = setInterval(() => {
+      if (!latest || inflight || document.visibilityState !== "visible") return;
+      if (Date.now() - latest.at > 120_000) return;
+      if (lastSent && Date.now() - lastSent.at < RESEND_MS) return;
+      void send(latest);
+    }, 5_000);
+
     start();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
+      clearInterval(keepAlive);
       document.removeEventListener("visibilitychange", onVisibility);
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       setGps({ status: "idle" });

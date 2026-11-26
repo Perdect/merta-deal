@@ -3,7 +3,11 @@ import * as React from "react";
 import Link from "next/link";
 import { User } from "lucide-react";
 import { useMeStore } from "@/stores/me-store";
-import { LoginModal } from "@/components/auth/login-modal";
+import dynamic from "next/dynamic";
+
+/* The sign-in popup (and the Supabase client it uses) loads only when "Profile" is tapped: it was ~70 KB of
+   compressed JavaScript on every shop page for a popup most visitors never open. */
+const LoginModal = dynamic(() => import("@/components/auth/login-modal").then((m) => m.LoginModal), { ssr: false });
 
 /**
  * Desktop account button. Signed in: the first name (unread dot) and a link to the account. Signed out or
@@ -19,7 +23,7 @@ export function AccountLink({ eta = "minutes" }: { eta?: string }) {
     return (
       <>
         <button type="button" onClick={() => setOpen(true)} className={cls}><User className="h-5 w-5" strokeWidth={1.75} aria-hidden /><span className="text-sm font-semibold">Profile</span></button>
-        <LoginModal open={open} onClose={() => setOpen(false)} eta={eta} title="Login to your account" />
+        {open ? <LoginModal open={open} onClose={() => setOpen(false)} eta={eta} title="Login to your account" /> : null}
       </>
     );
   }

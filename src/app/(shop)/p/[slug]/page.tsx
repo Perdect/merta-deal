@@ -3,8 +3,19 @@ import type { Metadata } from "next";
 /** Static per product (rendered on first visit, then cached), refreshed every minute and on catalogue changes; nothing personal is rendered here. */
 export const revalidate = 60;
 export const dynamicParams = true;
-export function generateStaticParams() { return []; }
+/**
+ * Every active product is built with the deploy (26 Nov 2026: a product page was rendered on its first visit
+ * after each deploy, 1–11 s for whoever came first, often a visitor from Google or WhatsApp). A product added
+ * later is still rendered on its first visit; a failed read here only means none are built ahead.
+ */
+export async function generateStaticParams() {
+  try {
+    const { data } = await createPublicClient().from("products").select("slug").eq("is_active", true).limit(1000);
+    return (data ?? []).filter((p) => p.slug).map((p) => ({ slug: p.slug as string }));
+  } catch { return []; }
+}
 import Link from "next/link";
+import { createPublicClient } from "@/lib/supabase/public";
 import { notFound } from "next/navigation";
 import { ChevronRight, Star, Mail, Phone } from "lucide-react";
 import { getProductDetail, getPublicSettings } from "@/lib/data/catalog";

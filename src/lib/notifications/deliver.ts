@@ -44,6 +44,9 @@ export async function deliverPendingPush(limit = 100, opts: { /** Types another 
   let sent = 0, skipped = 0, failed = 0; const done: string[] = []; const failures: { id: string; detail?: string }[] = [];
   for (const n of rows ?? []) {
     const d = (n.data ?? {}) as Record<string, unknown>;
+    // A request offered again (dispatch re-offers a waiting order every few minutes and refreshes the same
+    // notification, counting data.offers) must not buzz the phone again each time: the first offer rang.
+    if (n.type === "delivery_offer" && Number(d.offers ?? 1) > 1) { done.push(n.id); continue; }
     const res = await pushProvider.send({ userId: n.user_id, title: n.title, body: n.body, url: pushUrlFor(n.type, d), data: d, type: n.type });
     if (res.sent) { sent++; done.push(n.id); }
     else if (res.reason === "no_recipient") { skipped++; done.push(n.id); }

@@ -303,7 +303,9 @@ function LiveCode({ orderId, legacyOtp, locked, refreshKey, className }: { order
       </section>
     );
   }
-  if (locked || info?.locked) return <LockedCard className={className} orderId={orderId} />;
+  // The order's own lock comes from customer_delivery_code (the per-order total, 0063). The tracking flag counts
+  // the per-code limit (5), after which the customer just needs a NEW code from "Show code", not support.
+  if (info ? info.locked : locked) return <LockedCard className={className} orderId={orderId} />;
   if (!info?.available) return null;
   return <CodeCard info={info} live={live} expired={expired} shown={shown} busy={busy} problem={problem} orderId={orderId} className={className} onToggle={() => setShown((v) => !v)} onReveal={reveal} />;
 }

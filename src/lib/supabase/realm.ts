@@ -16,7 +16,7 @@ export type Realm = "shop" | "staff";
 
 export const REALM_HEADER = "x-md-realm";
 
-const STAFF_PATH = /^\/(admin|rider|q|api\/admin)(\/|$)/;
+const STAFF_PATH = /^\/(admin|rider|q|setup|api\/admin)(\/|$)/;
 
 export function realmForPath(path: string): Realm {
   return STAFF_PATH.test(path) ? "staff" : "shop";

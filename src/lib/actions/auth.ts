@@ -112,10 +112,19 @@ export async function verifyPhoneOtpAction(phone: string, token: string, guestUs
   const m = mobileSchema.safeParse(phone);
   if (!m.success) return { ok: false, error: "Enter a valid mobile number" };
   const supabase = await createClient();
+  // The guest whose cart and addresses move to the account is the one this request is signed in as, read from
+  // the verified session BEFORE the code is checked; an id sent by the browser is ignored (it could name
+  // somebody else's guest session). `guestUserId` stays in the signature for older clients only.
+  void guestUserId;
+  const { data: claims } = await supabase.auth.getClaims();
+  const guestId = claims?.claims?.is_anonymous && typeof claims.claims.sub === "string" ? claims.claims.sub : undefined;
   const { data, error } = await supabase.auth.verifyOtp({ phone: toE164(m.data), token: token.replace(/\D/g, ""), type: "sms" });
   if (error) return { ok: false, error: friendlyError(error) };
-  await mergeGuest(supabase, guestUserId, data.user!.id);
-  const { data: profile } = await supabase.from("profiles").select("role, full_name, is_guest").eq("id", data.user!.id).maybeSingle();
+  // The cart move and the profile read do not depend on each other: run them together.
+  const [, { data: profile }] = await Promise.all([
+    mergeGuest(supabase, guestId, data.user!.id),
+    supabase.from("profiles").select("role, full_name, is_guest").eq("id", data.user!.id).maybeSingle(),
+  ]);
   // A number signing in by OTP for the first time gets its account here; the profile trigger named it "Guest"
   // (no name was given), so clear that and the account page asks for the name instead.
   if (profile && !profile.is_guest && profile.full_name === "Guest") await supabase.from("profiles").update({ full_name: null }).eq("id", data.user!.id);

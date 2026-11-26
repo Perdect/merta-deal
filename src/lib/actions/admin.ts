@@ -55,11 +55,36 @@ function revalidate(...paths: string[]) { for (const p of paths) revalidatePath(
  * Users
  * ---------------------------------------------------------------------------------------------- */
 
+/**
+ * The same rules the user editor applies (admin-users.ts), for the one-tap role and active switches: never
+ * yourself, and an admin or super admin account only by a super admin. The UI hid these options; the server
+ * now refuses them too.
+ */
+async function userChangeRefusal(supabase: Awaited<ReturnType<typeof requireAdmin>>, targetId: string): Promise<string | null> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return "Please sign in again.";
+  if (user.id === targetId) return "You cannot deactivate yourself or change your own role.";
+  const [{ data: me }, { data: target }] = await Promise.all([
+    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("role").eq("id", targetId).maybeSingle(),
+  ]);
+  if (!target) return "This user no longer exists.";
+  if ((target.role === "admin" || target.role === "super_admin") && me?.role !== "super_admin") return "Only a super admin can change an admin account.";
+  return null;
+}
+
 export async function setUserRoleAction(userId: string, role: Enums<"user_role">): Promise<ActionResult> {
   const parsed = z.object({ userId: uuid, role: z.enum(["customer", "rider", "admin", "super_admin"]) }).safeParse({ userId, role });
   if (!parsed.success) return invalid(parsed);
   try {
     const supabase = await requireAdmin();
+    const refusal = await userChangeRefusal(supabase, parsed.data.userId);
+    if (refusal) return { ok: false, error: refusal };
+    if (parsed.data.role === "admin" || parsed.data.role === "super_admin") {
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: me } = await supabase.from("profiles").select("role").eq("id", user?.id ?? "").maybeSingle();
+      if (me?.role !== "super_admin") return { ok: false, error: "Only a super admin can make someone an admin." };
+    }
     const { error } = await supabase.rpc("admin_set_user_role", { p_user_id: parsed.data.userId, p_role: parsed.data.role });
     if (error) return fail(error);
     revalidate("/admin/users", `/admin/users/${userId}`);
@@ -72,6 +97,8 @@ export async function setUserActiveAction(userId: string, isActive: boolean): Pr
   if (!parsed.success) return invalid(parsed);
   try {
     const supabase = await requireAdmin();
+    const refusal = await userChangeRefusal(supabase, parsed.data.userId);
+    if (refusal) return { ok: false, error: refusal };
     const { data: before } = await supabase.from("profiles").select("is_active").eq("id", userId).maybeSingle();
     const { error } = await supabase.from("profiles").update({ is_active: isActive }).eq("id", userId);
     if (error) return fail(error);
