@@ -8,7 +8,7 @@ import { cn, haversineKm, timeAgo } from "@/lib/utils";
 import { useRoadRoute } from "@/components/shop/tracking/road-route";
 
 type Point = { lat: number; lng: number };
-type Props = { store: Point & { name: string }; customer: Point | null; rider: TrackingLocation | null; trail: Point[]; className?: string; showRoute?: boolean };
+type Props = { store: Point & { name: string }; customer: Point | null; rider: TrackingLocation | null; trail: Point[]; className?: string; showRoute?: boolean; /** Where the road route goes (default the customer); "store" = from the rider to the shop. */ routeTo?: "store" | "customer" };
 
 /**
  * Live delivery map. Uses Google Maps when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is set. Without a key it
@@ -23,7 +23,7 @@ export function LiveMap(props: Props) {
           <AdvancedMarker position={props.store} title={props.store.name}><Pin icon={<StoreIcon className="h-4 w-4" />} color="#329537" /></AdvancedMarker>
           {props.customer ? <AdvancedMarker position={props.customer} title="Delivery address"><Pin icon={<Home className="h-4 w-4" />} color="#2563EB" /></AdvancedMarker> : null}
           {props.rider ? <AdvancedMarker position={{ lat: props.rider.lat, lng: props.rider.lng }} title="Rider"><Pin icon={<Bike className="h-4 w-4" />} color="#F2A93B" pulse /></AdvancedMarker> : null}
-          <FitAndTrail store={props.store} customer={props.customer} rider={props.rider} trail={props.trail} showRoute={props.showRoute} />
+          <FitAndTrail store={props.store} customer={props.customer} rider={props.rider} trail={props.trail} showRoute={props.showRoute} routeTo={props.routeTo} />
         </Map>
       </div>
     </APIProvider>
@@ -40,7 +40,7 @@ export function Pin({ icon, color, pulse }: { icon: React.ReactNode; color: stri
  * route when the Routes call answers. `store` may be missing (a pickup point without coordinates):
  * it is then simply left out, never replaced by a made-up position. `refit` re-runs the fit on demand.
  */
-export function FitAndTrail({ store, customer, rider, trail, showRoute, padding = 60, refit = 0 }: Omit<Props, "className" | "store"> & { store: Point | null; padding?: number | google.maps.Padding; refit?: number }) {
+export function FitAndTrail({ store, customer, rider, trail, showRoute, routeTo = "customer", padding = 60, refit = 0 }: Omit<Props, "className" | "store"> & { store: Point | null; padding?: number | google.maps.Padding; refit?: number }) {
   const map = useMap();
   const polyRef = React.useRef<google.maps.Polyline | null>(null);
   React.useEffect(() => {
@@ -59,8 +59,10 @@ export function FitAndTrail({ store, customer, rider, trail, showRoute, padding 
   }, [map, trail]);
   // Google's road route (Routes API through /api/maps/eta; the older Directions service is not enabled on
   // this key, so it never drew anything): from the rider when there is a fix, else from the store.
-  const origin = rider ? { lat: rider.lat, lng: rider.lng } : store;
-  const route = useRoadRoute(showRoute ? origin : null, showRoute ? customer : null);
+  // To the shop: only from a real fix (there is no route from the shop to itself).
+  const origin = rider ? { lat: rider.lat, lng: rider.lng } : routeTo === "store" ? null : store;
+  const dest = routeTo === "store" ? store : customer;
+  const route = useRoadRoute(showRoute ? origin : null, showRoute ? dest : null);
   React.useEffect(() => {
     if (!map || !route || route.path.length < 2) return;
     const casing = new google.maps.Polyline({ map, path: route.path, clickable: false, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeWeight: 9, zIndex: 2 });

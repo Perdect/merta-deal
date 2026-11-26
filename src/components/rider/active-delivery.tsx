@@ -17,7 +17,7 @@ import { useRiderStore, fixToTrackingLocation } from "./rider-store";
 import { addressLines, customerOf, navigateUrl } from "./rider-utils";
 import { useT, type TKey } from "@/lib/rider-i18n";
 
-/* The Google Maps library is fetched only when a rider opens the folded map; the home chunk stays small. */
+/* The Google Maps library is fetched only with an active delivery; the waiting home chunk stays small. */
 const LiveMap = dynamic(() => import("@/components/shop/live-map").then((m) => m.LiveMap), { ssr: false, loading: () => <div className="mt-2 h-64 animate-pulse rounded-2xl bg-surface-2" aria-busy /> });
 
 /**
@@ -174,18 +174,22 @@ function CantDeliver({ a, onReported }: { a: RiderAssignment; onReported: () => 
   );
 }
 
-/** The map stays folded until asked for, so the address and the two actions lead. */
-function FoldedMap({ a, leg }: { a: RiderAssignment; leg: "store" | "customer" }) {
+/**
+ * The trip map, open from the start (owner, 26 Nov 2026): the shop, the customer's pin (an accepted delivery
+ * carries the exact address) and this phone's own fix, with Google's road route to the stop that is next —
+ * the shop until the bag is collected, then the customer. Hide folds it away for the rest of this delivery.
+ */
+function DeliveryMap({ a, leg }: { a: RiderAssignment; leg: "store" | "customer" }) {
   const { t } = useT();
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(true);
   const fix = useRiderStore((s) => s.gps.fix);
   const customer = customerOf(a);
   return (
     <div className="mt-2">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-semibold text-ink-2 active:bg-surface-2">
+      {open ? <LiveMap store={{ lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng, name: a.pickup.name }} customer={customer.point} rider={fixToTrackingLocation(fix)} trail={[]} showRoute routeTo={leg} className="mt-2 rounded-2xl" /> : null}
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-semibold text-ink-3 active:bg-surface-2">
         <MapIcon className="h-5 w-5" aria-hidden />{open ? t("map.hide") : t("map.show")}
       </button>
-      {open ? <LiveMap store={{ lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng, name: a.pickup.name }} customer={leg === "customer" ? customer.point : null} rider={fixToTrackingLocation(fix)} trail={[]} showRoute={leg === "customer"} className="mt-2" /> : null}
     </div>
   );
 }
@@ -245,7 +249,7 @@ function GoToPickup({ a, onReached }: { a: RiderAssignment; onReached: () => voi
         <p className="mt-1 text-[15px] text-ink-3">{a.order.item_count === 1 ? t("pickup.oneItemToCollect") : t("pickup.itemsToCollect", { n: a.order.item_count })}</p>
       </Place>
       <ActionRow phone={a.pickup.phone} dest={{ lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng }} phoneTitle={t("action.callShop")} />
-      <FoldedMap a={a} leg="store" />
+      <DeliveryMap a={a} leg="store" />
       <Button size="lg" fullWidth className={nextBtn} onClick={onReached}>{t("pickup.reached")} <ChevronRight className="h-6 w-6" aria-hidden /></Button>
     </div>
   );
@@ -297,7 +301,7 @@ function GoToCustomer({ a, onReached }: { a: RiderAssignment; onReached: () => v
       </Place>
       <CashLine a={a} />
       <ActionRow phone={c.phone} dest={c.point} phoneTitle={t("action.callCustomer")} />
-      <FoldedMap a={a} leg="customer" />
+      <DeliveryMap a={a} leg="customer" />
       <Button size="lg" fullWidth className={nextBtn} onClick={onReached}>{t("customer.reached")} <ChevronRight className="h-6 w-6" aria-hidden /></Button>
     </div>
   );

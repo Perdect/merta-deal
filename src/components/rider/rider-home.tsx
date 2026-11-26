@@ -13,6 +13,10 @@ import { ActiveDelivery, DeliveryComplete, type ActiveDeliveryDemo, type Complet
 import { RequestList, useRequests } from "./offer-alert";
 import { GoOnlineButton } from "./online-toggle";
 import { useT } from "@/lib/rider-i18n";
+import dynamic from "next/dynamic";
+
+/* Google Maps is fetched only when the waiting screen is shown. */
+const MyLocationMap = dynamic(() => import("./my-location-map").then((m) => m.MyLocationMap), { ssr: false, loading: () => <div className="mt-5 h-48 animate-pulse rounded-2xl bg-surface-2" aria-busy /> });
 
 /**
  * Rider home: one state at a time, top to bottom.
@@ -153,6 +157,7 @@ function WaitingCard() {
         {live ? <Wifi className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden /> : <WifiOff className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden />}
         <span>{live ? t("home.waitingLive") : t("home.waitingPolling")}</span>
       </p>
+      <MyLocationMap className="mt-5 h-48" />
     </section>
   );
 }
