@@ -46,6 +46,7 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const feedRef = React.useRef<AlertFeed | null>(null);
   const seenRef = React.useRef<Set<string>>(new Set());
+  const hiding = React.useRef<Set<string>>(new Set());
 
   // Consecutive failures while the browser is online usually mean the site was redeployed under an
   // open tab (its server-action ids no longer exist): reload once so the popup keeps working.
@@ -58,10 +59,12 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
       setLoadError(null);
       setOffset(new Date(r.data.now).getTime() - Date.now());
       const firstRead = feedRef.current === null;
-      feedRef.current = r.data;
-      setFeed(r.data);
+      // An order tapped "Got it" / Accept a moment ago stays hidden while its request is on the way.
+      const data = hiding.current.size ? { ...r.data, orders: r.data.orders.filter((o) => !hiding.current.has(o.id)) } : r.data;
+      feedRef.current = data;
+      setFeed(data);
       // Orders that arrived since the last read re-open the popup even if it was collapsed.
-      const fresh = r.data.orders.filter((o) => !seenRef.current.has(o.id));
+      const fresh = data.orders.filter((o) => !seenRef.current.has(o.id));
       fresh.forEach((o) => seenRef.current.add(o.id));
       if (fresh.length) setCollapsed(false);
       // This read also runs on a timer, so it notices a new order even when Realtime delivered nothing:
@@ -152,22 +155,27 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
     try { new BroadcastChannel(CHANNEL).postMessage({ type: "snooze", id }); } catch { /* unsupported */ }
   };
 
+  // Optimistic: the popup lets go of the order (and stops ringing for it) the moment it is tapped; the
+  // server's answer follows. A refusal brings it back with the reason.
   const accept = async (o: AlertOrder) => {
-    if (busy) return;
-    setBusy(o.id);
+    if (busy || hiding.current.has(o.id)) return;
+    hiding.current.add(o.id);
+    const requireAccept = feedRef.current?.require_accept !== false;
+    const next = { ...(feedRef.current ?? { now: new Date().toISOString(), ring_seconds: 0, reminder_seconds: 0, orders: [] }), orders: (feedRef.current?.orders ?? orders).filter((x) => x.id !== o.id) };
+    feedRef.current = next; setFeed(next);
     try {
       const r = await acceptOrderAction(o.id);
-      if (!r.ok) { toast.error("Could not accept", r.error); await load(); return; }
-      const requireAccept = feedRef.current?.require_accept !== false;
+      if (!r.ok) { hiding.current.delete(o.id); toast.error(requireAccept ? "Could not accept" : "Could not save", r.error); await load(); return; }
       if (r.data.already) toast.info(`Order ${o.order_number} was already ${requireAccept ? "accepted" : "seen"} by ${r.data.accepted_by_name ?? "another admin"}`);
       else if (requireAccept) toast.success(`Order ${o.order_number} accepted`, "Pack it, then tap Packed to call a rider.");
       else toast.success(`Order ${o.order_number} noted`, "It is already confirmed. Pack it, then tap Packed to call a rider.");
-      const next = { ...(feedRef.current ?? { now: new Date().toISOString(), ring_seconds: 0, reminder_seconds: 0, orders: [] }), orders: orders.filter((x) => x.id !== o.id) };
-      feedRef.current = next; setFeed(next);
       try { new BroadcastChannel(CHANNEL).postMessage({ type: "reload" }); } catch { /* unsupported */ }
       router.refresh();
-    } catch { toast.error("Could not accept", "Check your connection and try again."); }
-    finally { setBusy(null); }
+    } catch {
+      hiding.current.delete(o.id);
+      toast.error(requireAccept ? "Could not accept" : "Could not save", "Check your connection and try again.");
+      void load();
+    } finally { setTimeout(() => hiding.current.delete(o.id), 5000); }
   };
 
   // Direct UPI: "received" records the bank reference and confirms the order in one step.

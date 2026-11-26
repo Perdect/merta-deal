@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError } from "@/lib/utils";
@@ -31,7 +30,8 @@ export async function acceptOrderAction(orderId: string): Promise<ActionResult<A
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("admin_accept_order", { p_order_id: parsed.data });
     if (error) return { ok: false, error: friendlyError(error) };
-    revalidatePath(`/admin/orders/${parsed.data}`); revalidatePath("/admin/orders"); revalidatePath("/admin");
+    // No revalidatePath here: it made the action re-render the whole page it was posted from before
+    // answering (the "Got it" spinner), and the admin pages are dynamic anyway. The caller refreshes.
     return { ok: true, data: data as unknown as AcceptResult };
   } catch (e) { return { ok: false, error: friendlyError(e) }; }
 }
