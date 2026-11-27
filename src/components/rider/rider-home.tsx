@@ -64,7 +64,9 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
     return () => clearInterval(id);
   }, [refresh, realtime]);
 
-  const current = active[0] ?? null;
+  // Up to rider_max_active_orders at once (0068): the rider picks which one the screen shows.
+  const [pick, setPick] = React.useState<string | null>(null);
+  const current = active.find((x) => x.id === pick) ?? active[0] ?? null;
   // Nothing to act on: the day's numbers lead. Something to act on: it leads, the numbers follow.
   const calm = !completed && !current && (status !== "active" || !isOnline || requests.shown.length === 0);
   const today = <TodayPanel stats={stats} refreshing={refreshing} onRefresh={() => refresh()} />;
@@ -76,8 +78,11 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
       {completed ? <DeliveryComplete completed={completed} onDone={() => { setCompleted(null); void refresh(); }} />
         : current ? (
           <>
-            <ActiveDelivery assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { setCompleted(c); void refresh(true); }} demo={demo} />
-            {requests.open > 0 ? <p className="flex items-start gap-2.5 rounded-[20px] bg-card px-4 py-3 text-[15px] font-semibold text-ink-2 shadow-card" role="status"><BellRing className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />{requests.open === 1 ? t("req.whileBusyOne") : t("req.whileBusy", { n: requests.open })}</p> : null}
+            {active.length > 1 ? <OrderSwitch active={active} current={current.id} onPick={setPick} /> : null}
+            <ActiveDelivery key={current.id} assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { setCompleted(c); void refresh(true); }} demo={demo} />
+            {/* A rider below the limit is offered more orders while on a delivery (0068): the requests are listed here. */}
+            {requests.shown.length > 0 && status === "active" ? <RequestList />
+            : requests.open > 0 ? <p className="flex items-start gap-2.5 rounded-[20px] bg-card px-4 py-3 text-[15px] font-semibold text-ink-2 shadow-card" role="status"><BellRing className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />{requests.open === 1 ? t("req.whileBusyOne") : t("req.whileBusy", { n: requests.open })}</p> : null}
           </>
         )
         : status !== "active" ? null
@@ -209,5 +214,27 @@ function TodayPanel({ stats, refreshing, onRefresh }: { stats: RiderHomeData["st
         <span className="inline-flex shrink-0 items-center gap-0.5 text-[14px] font-bold text-brand-700">{t("home.view")}<ChevronRight className="h-4.5 w-4.5" aria-hidden /></span>
       </Link>
     </section>
+  );
+}
+
+/** Two (or more) orders on hand: one chip per order, the chosen one drawn on the screen below. */
+function OrderSwitch({ active, current, onPick }: { active: RiderAssignment[]; current: string; onPick: (id: string) => void }) {
+  const { t } = useT();
+  return (
+    <div className="space-y-2">
+      <p className="px-1 text-[14px] font-bold text-ink-2">{t("multi.onHand", { n: active.length })}</p>
+      <div role="tablist" aria-label={t("multi.onHand", { n: active.length })} className="grid grid-flow-col auto-cols-fr gap-2">
+        {active.map((x) => {
+          const on = x.id === current;
+          return (
+            <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => onPick(x.id)}
+              className={cn("min-w-0 rounded-2xl px-3 py-2.5 text-left shadow-card select-none", on ? "bg-brand-600 text-white" : "bg-card text-ink active:bg-surface-2")}>
+              <span className="block truncate text-[15px] font-extrabold tabular">#{x.order.order_number.slice(-4)}</span>
+              <span className={cn("block truncate text-[13px] font-semibold", on ? "text-white/85" : "text-ink-3")}>{x.status === "picked_up" ? t("multi.toCustomer") : t("multi.toWarehouse")}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

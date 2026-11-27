@@ -42,7 +42,7 @@ export function OrderRowAction({ orderId, orderNumber, step, viewHref }: { order
     setBusy(false);
     if (!r.ok) { toast.error(`Order ${orderNumber}`, r.error); router.refresh(); return; }
     if (step.key === "accept") toast.success(`Order ${orderNumber} accepted`);
-    else toast.success(r.data.assignment_id ? `Order ${orderNumber} packed · rider requested` : `Order ${orderNumber} packed`, r.data.assignment_id ? undefined : "No rider is online right now; the request goes out as soon as one comes online.");
+    else toast.success(r.data.assignment_id ? `Order ${orderNumber} packed · rider requested` : `Order ${orderNumber} packed`, r.data.assignment_id ? undefined : "No free rider right now. It goes out as soon as one is free; the alert says why.");
     router.refresh();
   };
   return (

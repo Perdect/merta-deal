@@ -269,11 +269,32 @@ ok("accepting one request from the list works", listTake.ok === true && listTake
 const fullRow = (await fnv(`public.rider_assignments(array['accepted','picked_up'])`)).find((a) => a.order.id === w1);
 ok("the full address, the customer's name and phone arrive with the acceptance", fullRow && Boolean(fullRow.order.address.house) && Boolean(fullRow.order.address.phone) && Boolean(fullRow.order.address.full_name));
 const otherOpen = reoffered.find((a) => a.order.id === w3);
-ok("a second accept while on a delivery is refused", /ALREADY_ON_DELIVERY/.test((await err(`select public.rider_respond_assignment($1::uuid, true)`, [otherOpen.id])) ?? ""));
+// 0068: rider_max_active_orders (2 by default) is how many orders one rider may hold. First the old rule, 1.
+await as(null); await q(`update settings set value = '1'::jsonb where key = 'rider_max_active_orders'`); await as(RIDER1);
+ok("with one order at a time, a second accept while on a delivery is refused", /ALREADY_ON_DELIVERY/.test((await err(`select public.rider_respond_assignment($1::uuid, true)`, [otherOpen.id])) ?? ""));
 ok("the other request stays open until its time runs out", (await assignment(otherOpen.id)).status === "offered");
 await as(null); await q(`update delivery_assignments set expires_at = now() - interval '1 second' where id = $1`, [otherOpen.id]);
+// An earlier "nobody online" alert for this order would hold back a new one for the repeat window.
+await q(`delete from notifications where type = 'dispatch_no_rider' and data ->> 'order_id' = $1`, [w3]);
 ok("and a rider who is on a delivery is not offered it again", (await offersOf(RIDER1)).length === 0);
 ok("with nobody free, the waiting order is flagged for the admin", (await order(w3)).exception === "no_rider");
+const busyNote = (await q(`select body from notifications where user_id = $1 and type = 'dispatch_no_rider' and data ->> 'order_id' = $2 order by created_at`, [ADMIN, w3])).map((n) => n.body).join(" | ");
+const w1No = (await one(`select order_number from orders where id = $1`, [w1])).order_number;
+ok("the no-rider alert says the online riders are busy and names the order each one holds", /busy/.test(busyNote) && busyNote.includes(w1No) && !/not within/.test(busyNote.split(" | ").pop() ?? ""), busyNote.slice(-300));
+await as(ADMIN);
+const live1 = (await fnv(`public.admin_live_riders()`)).find((r) => r.id === rider1Id);
+ok("Assign rider sees the rider's count and that they have no room", live1 && live1.active_count === 1 && live1.can_take === false, JSON.stringify(live1));
+// Now two at a time: the same rider gets the waiting order and can take it alongside the first.
+await as(null); await q(`update settings set value = '2'::jsonb where key = 'rider_max_active_orders'`); await q(`select public.dispatch_pending()`);
+const second = await offersOf(RIDER1, w3);
+ok("with two at a time, a rider on a delivery is offered the waiting order", second.length === 1);
+await as(RIDER1);
+const take2 = await fnv(`public.rider_respond_assignment($1::uuid, true)`, [second[0]?.id]);
+ok("and can accept it while holding the first", take2?.ok === true && take2.status === "accepted" && (await one(`select count(*)::int n from delivery_assignments where rider_id = $1 and status in ('accepted','picked_up')`, [rider1Id])).n === 2);
+ok("the no-rider flag is cleared when a rider takes it", (await order(w3)).exception == null);
+await as(ADMIN);
+const live2 = (await fnv(`public.admin_live_riders()`)).find((r) => r.id === rider1Id);
+ok("at two the rider is full", live2 && live2.active_count === 2 && live2.can_take === false);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

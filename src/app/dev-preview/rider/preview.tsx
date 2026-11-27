@@ -87,7 +87,7 @@ const codeBefore0063 = (): RiderDeliveryCodeState => {
   return c;
 };
 
-type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login" };
+type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; /** A second order on hand (0068: up to rider_max_active_orders). */ also?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login" };
 const atCustomer = { ...active, status: "picked_up", picked_up_at: "2026-11-23T09:20:00Z", arrived_pickup_at: "2026-11-23T09:10:00Z", arrived_customer_at: "2026-11-23T09:31:00Z", order: { ...active.order, status: "out_for_delivery" } } as RiderAssignment;
 const SCREENS: Record<string, Screen> = {
   offline: { group: "Home", label: "Offline", online: false },
@@ -103,6 +103,7 @@ const SCREENS: Record<string, Screen> = {
   "step-2": { group: "Delivery", label: "2 Collect the order", active: { ...active, arrived_pickup_at: "2026-11-23T09:10:00Z" } as RiderAssignment },
   "step-3": { group: "Delivery", label: "3 Go to the customer", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment },
   "step-3-long": { group: "Delivery", label: "3 Long address, prepaid", active: { ...atCustomer, arrived_customer_at: null, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi", address: longAddress, delivery_instructions: "Please call when you reach the school gate, the lane is narrow and the dog is loud." } } as unknown as RiderAssignment },
+  "two-orders": { group: "Delivery", label: "Two orders on hand", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, also: { ...active, id: "a2", order: { ...active.order, id: "o2", order_number: "MD2611001081" } } as RiderAssignment, offers: OFFERS.one },
   "step-3-requests": { group: "Delivery", label: "3 With requests waiting", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, offers: OFFERS.three },
   "code-sent": { group: "Code", label: "OTP sent by SMS", active: atCustomer, demo: { code: code({ resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 42 } }) } },
   "code-sending": { group: "Code", label: "OTP being sent", active: atCustomer, demo: { code: code({ sms: { status: "pending", live: false, phone_tail: null } }) } },
@@ -157,7 +158,7 @@ export function RiderPreview({ still = true }: { still?: boolean }) {
   const sc = SCREENS[state] ?? SCREENS.waiting;
   const page = sc.page ?? "home";
   const rider = React.useMemo(() => ({ ...riderBase, is_online: sc.online !== false, status: sc.status ?? "active" }) as DeliveryPartner, [sc.online, sc.status]);
-  const initial = React.useMemo(() => ({ stats: stats(rider, sc.active ? 1 : 0), offers: [], active: sc.active ? [sc.active] : [] }), [rider, sc.active]);
+  const initial = React.useMemo(() => ({ stats: stats(rider, sc.active ? (sc.also ? 2 : 1) : 0), offers: [], active: sc.active ? [sc.active, ...(sc.also ? [sc.also] : [])] : [] }), [rider, sc.active, sc.also]);
   // Requests behave as the server's do: each has a time limit, and one that runs out comes back as a new offer of the same order.
   const onHome = page === "home";
   const requests = React.useMemo(() => {

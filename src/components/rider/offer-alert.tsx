@@ -132,6 +132,8 @@ export function RequestsProvider({ push, enabled, children, source = fromServer,
         fresh.forEach((o) => seen.set(o.order.id, at)); writeSeen(seen);
         setRing((cur) => ({ ...cur, ...Object.fromEntries(fresh.map((o) => [o.order.id, at + RING_MS])) }));
         if (!busyNow) vibrate([300, 120, 300]);
+        // On a delivery (a rider may hold two orders, 0068): no long ring while riding, one tone and a buzz.
+        else { pingRef.current(); vibrate([200, 100, 200]); }
       } else if (!first && !busyNow && at - remindedAt.current > REMIND_GAP_MS) {
         // The same order, offered again: one short tone, never a second ring.
         remindedAt.current = at; pingRef.current(); vibrate(150);
@@ -220,7 +222,8 @@ function RequestStrip({ home }: { home: string }) {
   const onDelivery = useRiderStore((s) => s.activeDelivery);
   const isOnline = useRiderStore((s) => s.isOnline);
   const keyboard = useKeyboardOpen();
-  if (pathname === home || open === 0 || onDelivery || !isOnline || keyboard) return null;
+  // Shown on a delivery too: a rider below rider_max_active_orders is offered more (0068).
+  if (pathname === home || open === 0 || (!isOnline && !onDelivery) || keyboard) return null;
   return (
     <Link href="/rider" className="fixed inset-x-3 z-[45] mx-auto flex min-h-14 max-w-lg items-center gap-3 rounded-[20px] bg-brand-600 px-4 py-2.5 text-white shadow-float motion-safe:animate-slide-up" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 10px)" }}>
       <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">

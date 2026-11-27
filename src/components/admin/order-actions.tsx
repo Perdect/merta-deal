@@ -46,7 +46,7 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
   };
 
   const pickup = t.pickup.lat != null && t.pickup.lng != null ? { lat: t.pickup.lat, lng: t.pickup.lng } : null;
-  const online = riders.filter((r) => !r.busy || r.current_order?.id === o.id).map((r) => ({ ...r, km: r.lat != null && r.lng != null && pickup ? haversineKm(r.lat, r.lng, pickup.lat, pickup.lng) : null })).sort((a, b) => (a.km ?? 999) - (b.km ?? 999));
+  const online = riders.filter((r) => !r.busy || r.can_take || r.current_order?.id === o.id).map((r) => ({ ...r, km: r.lat != null && r.lng != null && pickup ? haversineKm(r.lat, r.lng, pickup.lat, pickup.lng) : null })).sort((a, b) => (a.km ?? 999) - (b.km ?? 999));
   const visibleRiders = online.filter((r) => !riderQ || (r.name ?? "").toLowerCase().includes(riderQ.toLowerCase()) || (r.vehicle_number ?? "").toLowerCase().includes(riderQ.toLowerCase()));
   const canAssign = ASSIGNABLE.includes(o.status) && (!t.assignment || t.assignment.status === "offered");
   const canCancel = CANCELLABLE.includes(o.status);
@@ -81,7 +81,7 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
                 <Avatar name={r.name} src={r.avatar_url} size={38} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{r.name ?? "Rider"} <span className="ml-1 text-xs font-normal capitalize text-ink-3">{r.vehicle_type}{r.vehicle_number ? ` · ${r.vehicle_number}` : ""}</span></p>
-                  <p className="flex items-center gap-2 text-xs text-ink-3"><StarRating value={r.rating_avg} size={11} />{r.km != null ? <span className="tabular">{r.km.toFixed(1)} km from pickup</span> : <span className="inline-flex items-center gap-1"><MapPinOff className="h-3 w-3" /> no GPS fix</span>}{r.last_location_at ? <span>· seen {timeAgo(r.last_location_at)}</span> : null}{r.busy ? <Badge tone="info" size="xs">on this order</Badge> : null}</p>
+                  <p className="flex items-center gap-2 text-xs text-ink-3"><StarRating value={r.rating_avg} size={11} />{r.km != null ? <span className="tabular">{r.km.toFixed(1)} km from pickup</span> : <span className="inline-flex items-center gap-1"><MapPinOff className="h-3 w-3" /> no GPS fix</span>}{r.last_location_at ? <span>· seen {timeAgo(r.last_location_at)}</span> : null}{r.current_order?.id === o.id ? <Badge tone="info" size="xs">on this order</Badge> : r.busy ? <Badge tone="warning" size="xs">{r.active_count ?? 1} order{(r.active_count ?? 1) === 1 ? "" : "s"} on hand</Badge> : null}</p>
                 </div>
                 <Button size="sm" className="pointer-coarse:h-11" loading={busy === r.id} disabled={busy !== null} onClick={() => run(r.id, () => assignRiderAction(o.id, r.id), `Offer sent to ${r.name ?? "rider"}`).then((ok) => ok && setAssignOpen(false))}>Assign</Button>
               </li>

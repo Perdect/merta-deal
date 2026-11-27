@@ -152,7 +152,7 @@ export function friendlyError(err: unknown): string {
     ACCOUNT_REQUIRED: "Apply from the Deliver with Merta Deal page; we create your delivery partner sign-in after a call.",
     OFFER_EXPIRED: "This delivery request has expired.",
     OFFER_TAKEN: "Another rider accepted this delivery first.",
-    ALREADY_ON_DELIVERY: "Finish your current delivery before accepting another.",
+    ALREADY_ON_DELIVERY: "You already carry the most orders allowed at once. Deliver one before accepting another.",
     RIDER_NOT_ACTIVE: "Your delivery partner account is not active yet: it is waiting for approval or has been paused. Contact Merta Deal.",
     NOT_A_RIDER: "This account is not registered as a delivery partner.",
     PRICE_ABOVE_MRP: "Selling price cannot be higher than MRP.",

@@ -52,7 +52,7 @@ export function OrderPanel({ order: o, onOrder, packing, setPacking, lastScan, p
     onOrder(d.order);
     if (!d.ok) { setMissing(d.missing ?? []); setPackKey(newKey()); return; }
     setPacking(false);
-    toast.success(d.already ? "Already packed" : d.assignment_id ? "Packed · rider requested" : "Packed", d.assignment_id || d.already ? undefined : "No rider is online right now; the request goes out as soon as one comes online.");
+    toast.success(d.already ? "Already packed" : d.assignment_id ? "Packed · rider requested" : "Packed", d.assignment_id || d.already ? undefined : "No free rider right now. It goes out as soon as one is free; the alert says why.");
   });
   const assign = (riderId: string) => run("assign", () => assignRiderAction(o.id, riderId), (d) => { setAssignOpen(false); onOrder(d.order); toast.success(d.already ? "Rider already on this order" : "Offer sent to the rider"); });
   const dispatch = () => run("dispatch", () => confirmDispatchAction(o.id), (d) => { setDispatchOpen(false); onOrder(d.order); toast.success(d.already ? "Already out for delivery" : "Handed over · out for delivery"); });

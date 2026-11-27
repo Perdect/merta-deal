@@ -36,7 +36,7 @@ export function FulfilActions({ tracking: t, compact, className }: { tracking: O
     if (!r.ok) { toast.error(r.error); return; }
     setRejectOpen(false);
     toast.success(action === "accept" ? "Order accepted" : action === "reject" ? "Order rejected" : r.data.assignment_id ? "Packed · rider requested" : "Packed",
-      action === "ready" && !r.data.assignment_id ? "No rider is online right now; the request goes out as soon as one comes online." : undefined);
+      action === "ready" && !r.data.assignment_id ? "No free rider right now. It goes out as soon as one is free; the alert says why." : undefined);
     router.refresh();
   };
 

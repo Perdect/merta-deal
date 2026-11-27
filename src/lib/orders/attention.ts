@@ -62,7 +62,7 @@ export const REVIEW_LABEL: Record<string, string> = {
 
 const EXCEPTION: Record<string, { label: string; why: string; tone: ReasonTone; kind: AttentionKind }> = {
   delivery_failed: { kind: "delivery_failed", label: "Delivery failed", tone: "red", why: "The rider could not complete the delivery and the bag is back at the shop. Call the customer, then send a rider again or cancel." },
-  no_rider: { kind: "no_rider", label: "No rider found", tone: "red", why: "Dispatch found no free rider online in range. Assign a rider yourself or re-run dispatch." },
+  no_rider: { kind: "no_rider", label: "No rider found", tone: "red", why: "No free rider: every online rider is busy, or none is online or near the warehouse. Assign one yourself, or open a stuck order and unassign its rider." },
   unattended: { kind: "unattended", label: "Nobody accepted", tone: "red", why: "It has waited past the alert window without anyone accepting it." },
   item_exception: { kind: "item_exception", label: "Item unavailable", tone: "amber", why: "The customer has been asked to approve a change to an item. Open the order to see their answer or resolve it for them." },
 };

@@ -253,7 +253,7 @@ export const getOrderAssignments = cache(async (orderId: string): Promise<Assign
   return (data ?? []) as unknown as AssignmentRow[];
 });
 
-export type LiveRider = { id: string; user_id: string; name: string | null; phone: string | null; avatar_url: string | null; vehicle_type: Enums<"vehicle_type">; vehicle_number: string | null; rating_avg: number; lat: number | null; lng: number | null; last_location_at: string | null; busy: boolean; current_order: { id: string; order_number: string; status: string } | null };
+export type LiveRider = { id: string; user_id: string; name: string | null; phone: string | null; avatar_url: string | null; vehicle_type: Enums<"vehicle_type">; vehicle_number: string | null; rating_avg: number; lat: number | null; lng: number | null; last_location_at: string | null; busy: boolean; /** Orders the rider holds now and whether that is below rider_max_active_orders (0068; absent before it). */ active_count?: number; can_take?: boolean; current_order: { id: string; order_number: string; status: string } | null };
 export const getLiveRiders = cache(async (): Promise<LiveRider[]> => {
   const { data } = await adminRpc<LiveRider[]>("admin_live_riders");
   return data ?? [];

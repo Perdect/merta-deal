@@ -38,6 +38,8 @@ const CUST = "30000000-0000-4000-8000-000000000002", RIDER1 = "40000000-0000-400
 
 await q(`update settings set value = '{"open":"00:00","close":"23:59"}'::jsonb where key = 'business_hours'`);
 await q(`update settings set value = 'true'::jsonb where key = 'business_open'`);
+// These checks follow one order per rider (0068's rider_max_active_orders = 1); the two-at-a-time rule is checked in test-dispatch.
+await q(`update settings set value = '1'::jsonb where key = 'rider_max_active_orders'`);
 // Deterministic riders: everyone offline and unplaced until a test puts them somewhere.
 await q(`update delivery_partners set is_online = false, current_lat = null, current_lng = null`);
 await q(`update delivery_assignments set status = 'cancelled' where status in ('offered','accepted','picked_up')`);
