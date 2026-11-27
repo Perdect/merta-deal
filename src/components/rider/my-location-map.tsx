@@ -3,6 +3,9 @@ import * as React from "react";
 import { APIProvider, AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
 import { Bike, LocateFixed } from "lucide-react";
 import { env, isMapsConfigured } from "@/lib/env";
+import { isKeyRefused, listenForKeyRefusal } from "@/lib/maps-key";
+
+listenForKeyRefusal();
 import { useRiderStore } from "./rider-store";
 import { useT } from "@/lib/rider-i18n";
 
@@ -47,7 +50,7 @@ export function MyLocationMap({ className }: { className?: string }) {
       <div className="relative h-full overflow-hidden rounded-2xl">
         <APIProvider apiKey={env.mapsKey}>
           <Map defaultCenter={at} defaultZoom={16} mapId={env.mapsMapId} gestureHandling="cooperative" disableDefaultUI clickableIcons={false}
-            onTilesLoaded={() => setTiles(true)} className="h-full w-full">
+            onTilesLoaded={() => { if (!isKeyRefused()) setTiles(true); }} className="h-full w-full">
             {tiles ? (
               <>
                 <AdvancedMarker position={at} title={t("map.you")} zIndex={5}>

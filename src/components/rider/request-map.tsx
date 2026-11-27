@@ -3,6 +3,9 @@ import * as React from "react";
 import { APIProvider, AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
 import { Bike, MapPin, Store as StoreIcon } from "lucide-react";
 import { env, isMapsConfigured } from "@/lib/env";
+import { isKeyRefused, listenForKeyRefusal } from "@/lib/maps-key";
+
+listenForKeyRefusal();
 import { RoadRouteLine, type RoadRoute } from "@/components/shop/tracking/road-route";
 
 type Point = { lat: number; lng: number };
@@ -39,7 +42,7 @@ export function RequestMap({ shop, drop, rider, route, className, children }: { 
     <div className={className}>
       <APIProvider apiKey={env.mapsKey}>
         <Map defaultCenter={drop} defaultZoom={14} mapId={env.mapsMapId} gestureHandling="none" disableDefaultUI clickableIcons={false} keyboardShortcuts={false}
-          onTilesLoaded={() => setTiles(true)} className="h-full w-full">
+          onTilesLoaded={() => { if (!isKeyRefused()) setTiles(true); }} className="h-full w-full">
           {tiles ? (
             <>
               {route ? <RoadRouteLine route={route} /> : null}

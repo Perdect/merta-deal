@@ -7,7 +7,7 @@ type Point = { lat: number; lng: number };
 export type RoadRoute = { path: Point[]; km: number; minutes: number };
 
 /** Google's encoded polyline format → points. */
-function decode(encoded: string): Point[] {
+export function decode(encoded: string): Point[] {
   const out: Point[] = [];
   let i = 0, lat = 0, lng = 0;
   while (i < encoded.length) {

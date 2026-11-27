@@ -6,6 +6,9 @@ import { env, isMapsConfigured } from "@/lib/env";
 import type { TrackingLocation } from "@/types/app";
 import { cn, haversineKm, timeAgo } from "@/lib/utils";
 import { useRoadRoute } from "@/components/shop/tracking/road-route";
+import { isKeyRefused, listenForKeyRefusal } from "@/lib/maps-key";
+
+listenForKeyRefusal();
 
 type Point = { lat: number; lng: number };
 type Props = { store: Point & { name: string }; customer: Point | null; rider: TrackingLocation | null; trail: Point[]; className?: string; showRoute?: boolean; /** Where the road route goes (default the customer); "store" = from the rider to the shop. */ routeTo?: "store" | "customer" };
@@ -15,15 +18,21 @@ type Props = { store: Point & { name: string }; customer: Point | null; rider: T
  * renders an honest fallback (distance, last GPS fix, open-in-maps link) — never a fake map.
  */
 export function LiveMap(props: Props) {
+  // Pins go on once the tiles have loaded with a key Google accepted, and then stay: adding or removing a
+  // marker on a map whose key was refused throws and took the whole screen to the error page.
+  const [pins, setPins] = React.useState(false);
   if (!isMapsConfigured()) return <MapFallback {...props} />;
   return (
     <APIProvider apiKey={env.mapsKey}>
       <div className={cn("overflow-hidden rounded-lg border border-line", props.className)}>
-        <Map defaultCenter={props.store} defaultZoom={14} mapId={env.mapsMapId} gestureHandling="greedy" disableDefaultUI className="h-64 w-full sm:h-80">
+        <Map defaultCenter={props.store} defaultZoom={14} mapId={env.mapsMapId} gestureHandling="greedy" disableDefaultUI className="h-64 w-full sm:h-80"
+          onTilesLoaded={() => { if (!isKeyRefused()) setPins(true); }}>
+          {pins ? <>
           <AdvancedMarker position={props.store} title={props.store.name}><Pin icon={<StoreIcon className="h-4 w-4" />} color="#329537" /></AdvancedMarker>
           {props.customer ? <AdvancedMarker position={props.customer} title="Delivery address"><Pin icon={<Home className="h-4 w-4" />} color="#2563EB" /></AdvancedMarker> : null}
           {props.rider ? <AdvancedMarker position={{ lat: props.rider.lat, lng: props.rider.lng }} title="Rider"><Pin icon={<Bike className="h-4 w-4" />} color="#F2A93B" pulse /></AdvancedMarker> : null}
           <FitAndTrail store={props.store} customer={props.customer} rider={props.rider} trail={props.trail} showRoute={props.showRoute} routeTo={props.routeTo} />
+          </> : null}
         </Map>
       </div>
     </APIProvider>

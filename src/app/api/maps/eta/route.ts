@@ -16,24 +16,28 @@ export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   const [olat, olng, dlat, dlng] = ["olat", "olng", "dlat", "dlng"].map((k) => Number(p.get(k)));
   if ([olat, olng, dlat, dlng].some((n) => Number.isNaN(n))) return NextResponse.json({ error: "olat, olng, dlat, dlng required" }, { status: 400 });
-  const withPath = p.get("path") === "1";
+  // nav=1 (the rider's in-app navigation) also returns the turn-by-turn steps, in the rider's language.
+  const withSteps = p.get("nav") === "1";
+  const withPath = withSteps || p.get("path") === "1";
+  const lang = p.get("lang") === "hi" ? "hi" : "en-IN";
   const key = serverEnv().mapsServerKey;
   if (key) {
     try {
       const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": withPath ? "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline" : "routes.duration,routes.distanceMeters", Referer: `${site.url}/` },
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": ["routes.duration", "routes.distanceMeters", ...(withPath ? ["routes.polyline.encodedPolyline"] : []), ...(withSteps ? ["routes.legs.steps.distanceMeters", "routes.legs.steps.polyline.encodedPolyline", "routes.legs.steps.navigationInstruction"] : [])].join(","), Referer: `${site.url}/` },
         body: JSON.stringify({
           origin: { location: { latLng: { latitude: olat, longitude: olng } } },
           destination: { location: { latLng: { latitude: dlat, longitude: dlng } } },
-          travelMode: "TWO_WHEELER", routingPreference: "TRAFFIC_AWARE", regionCode: "IN",
+          travelMode: "TWO_WHEELER", routingPreference: "TRAFFIC_AWARE", regionCode: "IN", ...(withSteps ? { languageCode: lang } : {}),
         }),
         cache: "no-store",
       });
-      const d = await r.json() as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string } }[]; error?: { status?: string; message?: string } };
+      const d = await r.json() as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string }; legs?: { steps?: { distanceMeters?: number; polyline?: { encodedPolyline?: string }; navigationInstruction?: { maneuver?: string; instructions?: string } }[] }[] }[]; error?: { status?: string; message?: string } };
       const route = d.routes?.[0];
       if (r.ok && route?.duration && route.distanceMeters != null) {
-        return NextResponse.json({ estimate: false, distance_km: route.distanceMeters / 1000, duration_min: Math.max(1, Math.round(parseFloat(route.duration) / 60)), source: "google_routes", ...(withPath && route.polyline?.encodedPolyline ? { polyline: route.polyline.encodedPolyline } : {}) });
+        return NextResponse.json({ estimate: false, distance_km: route.distanceMeters / 1000, duration_min: Math.max(1, Math.round(parseFloat(route.duration) / 60)), source: "google_routes", ...(withPath && route.polyline?.encodedPolyline ? { polyline: route.polyline.encodedPolyline } : {}),
+          ...(withSteps ? { steps: (route.legs ?? []).flatMap((l) => l.steps ?? []).filter((st) => st.polyline?.encodedPolyline).map((st) => ({ m: st.distanceMeters ?? 0, p: st.polyline!.encodedPolyline!, i: st.navigationInstruction?.instructions ?? "", k: st.navigationInstruction?.maneuver ?? "" })) } : {}) });
       }
       console.warn("maps/eta: Google Routes returned", r.status, d.error?.status ?? "", (d.error?.message ?? "").slice(0, 200));
     } catch (e) { console.warn("maps/eta: Google Routes failed", (e as Error).message); }

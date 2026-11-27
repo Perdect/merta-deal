@@ -16,8 +16,11 @@ import { cn, formatINR, formatTime } from "@/lib/utils";
 import { useRiderStore, fixToTrackingLocation } from "./rider-store";
 import { addressLines, customerOf, navigateUrl } from "./rider-utils";
 import { useT, type TKey } from "@/lib/rider-i18n";
+import { isMapsConfigured } from "@/lib/env";
+import { primeNavVoice } from "./nav-voice";
 
 /* The Google Maps library is fetched only with an active delivery; the waiting home chunk stays small. */
+const RiderNavigation = dynamic(() => import("./rider-navigation").then((m) => m.RiderNavigation), { ssr: false });
 const LiveMap = dynamic(() => import("@/components/shop/live-map").then((m) => m.LiveMap), { ssr: false, loading: () => <div className="mt-2 h-64 animate-pulse rounded-2xl bg-surface-2" aria-busy /> });
 
 /**
@@ -197,13 +200,21 @@ function DeliveryMap({ a, leg }: { a: RiderAssignment; leg: "store" | "customer"
 const secondaryBtn = "inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-surface-2 px-3 text-[16px] font-bold text-ink select-none active:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600";
 const secondaryOff = "inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line-2 px-3 text-[15px] font-semibold text-ink-3";
 
-/** Navigate + Call, side by side: plain anchors (Google Maps directions deep link and tel:, no API key needed). */
-function ActionRow({ phone, dest, phoneTitle }: { phone: string | null; dest: { lat: number; lng: number } | null; /** Who the call goes to, for a screen reader; the button itself says "Call". */ phoneTitle: string }) {
-  const { t } = useT();
+/**
+ * Navigate + Call, side by side. Navigate opens the in-app navigation (owner, 27 Nov 2026: not the phone's
+ * own map app); only without a Maps key does it fall back to the Google Maps directions link. Call is tel:.
+ */
+function ActionRow({ phone, dest, phoneTitle, nav, open, setOpen }: { phone: string | null; dest: { lat: number; lng: number } | null; /** Who the call goes to, for a screen reader; the button itself says "Call". */ phoneTitle: string; nav: { kind: "store" | "customer"; name: string; store: { lat: number; lng: number } | null };
+  /** Navigation open: the step hides its own small map meanwhile (one Google map at a time). */ open: boolean; setOpen: (v: boolean) => void }) {
+  const { t, lang } = useT();
+  const icon = <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden><Navigation className="h-4 w-4" /></span>;
   return (
     <div className="mt-4 grid grid-cols-2 gap-2.5">
-      {dest ? <a href={navigateUrl(dest.lat, dest.lng)} target="_blank" rel="noreferrer" className={secondaryBtn}><span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden><Navigation className="h-4 w-4" /></span> {t("action.navigate")}</a> : <span className={secondaryOff}><Navigation className="h-5 w-5" aria-hidden /> {t("action.noLocation")}</span>}
+      {!dest ? <span className={secondaryOff}><Navigation className="h-5 w-5" aria-hidden /> {t("action.noLocation")}</span>
+        : isMapsConfigured() ? <button type="button" onClick={() => { primeNavVoice(t("nav.started"), lang); setOpen(true); }} className={secondaryBtn}>{icon} {t("action.navigate")}</button>
+        : <a href={navigateUrl(dest.lat, dest.lng)} target="_blank" rel="noreferrer" className={secondaryBtn}>{icon} {t("action.navigate")}</a>}
       {phone ? <a href={`tel:${phone}`} aria-label={phoneTitle} className={secondaryBtn}><span className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-white" aria-hidden><Phone className="h-4 w-4" /></span> {t("action.call")}</a> : <span className={secondaryOff}><Phone className="h-5 w-5" aria-hidden /> {t("action.noNumber")}</span>}
+      {open && dest ? <RiderNavigation onClose={() => setOpen(false)} dest={dest} destKind={nav.kind} destName={nav.name} store={nav.store} /> : null}
     </div>
   );
 }
@@ -242,14 +253,15 @@ const backLink = "mt-2 flex min-h-12 w-full items-center justify-center rounded-
 
 function GoToPickup({ a, onReached }: { a: RiderAssignment; onReached: () => void }) {
   const { t } = useT();
+  const [navOpen, setNavOpen] = React.useState(false);
   const lines = [[a.pickup.address_line1, a.pickup.area].filter(Boolean).join(", ")].filter(Boolean);
   return (
     <div>
       <Place icon={<StoreIcon className="h-6 w-6" />} tone="pickup" label={t("addr.shop")} title={a.pickup.name} lines={lines}>
         <p className="mt-1 text-[15px] text-ink-3">{a.order.item_count === 1 ? t("pickup.oneItemToCollect") : t("pickup.itemsToCollect", { n: a.order.item_count })}</p>
       </Place>
-      <ActionRow phone={a.pickup.phone} dest={{ lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng }} phoneTitle={t("action.callShop")} />
-      <DeliveryMap a={a} leg="store" />
+      <ActionRow phone={a.pickup.phone} dest={{ lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng }} phoneTitle={t("action.callShop")} nav={{ kind: "store", name: a.pickup.name, store: null }} open={navOpen} setOpen={setNavOpen} />
+      {navOpen ? null : <DeliveryMap a={a} leg="store" />}
       <Button size="lg" fullWidth className={nextBtn} onClick={onReached}>{t("pickup.reached")} <ChevronRight className="h-6 w-6" aria-hidden /></Button>
     </div>
   );
@@ -292,6 +304,7 @@ function Collect({ a, onNotYet, onChanged, demo }: { a: RiderAssignment; onNotYe
 
 function GoToCustomer({ a, onReached }: { a: RiderAssignment; onReached: () => void }) {
   const { t } = useT();
+  const [navOpen, setNavOpen] = React.useState(false);
   const c = customerOf(a);
   const lines = addressLines(a.order.address, (landmark) => t("addr.near", { landmark }));
   return (
@@ -300,8 +313,8 @@ function GoToCustomer({ a, onReached }: { a: RiderAssignment; onReached: () => v
         {a.order.delivery_instructions ? <p className="mt-2 flex items-start gap-2 rounded-xl bg-card px-3 py-2.5 text-[15px] text-ink"><MessageSquareText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-ink-3" aria-hidden /><span className="min-w-0 break-words"><span className="block text-[13px] font-semibold text-ink-3">{t("addr.note")}</span>{a.order.delivery_instructions}</span></p> : null}
       </Place>
       <CashLine a={a} />
-      <ActionRow phone={c.phone} dest={c.point} phoneTitle={t("action.callCustomer")} />
-      <DeliveryMap a={a} leg="customer" />
+      <ActionRow phone={c.phone} dest={c.point} phoneTitle={t("action.callCustomer")} nav={{ kind: "customer", name: c.name, store: { lat: a.pickup_lat ?? a.pickup.lat, lng: a.pickup_lng ?? a.pickup.lng } }} open={navOpen} setOpen={setNavOpen} />
+      {navOpen ? null : <DeliveryMap a={a} leg="customer" />}
       <Button size="lg" fullWidth className={nextBtn} onClick={onReached}>{t("customer.reached")} <ChevronRight className="h-6 w-6" aria-hidden /></Button>
     </div>
   );

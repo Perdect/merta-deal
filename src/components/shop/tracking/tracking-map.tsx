@@ -7,6 +7,7 @@ import type { TrackingLocation } from "@/types/app";
 import { FitAndTrail, Pin } from "@/components/shop/live-map";
 import { cn, haversineKm } from "@/lib/utils";
 import { RoadRouteLine, useRoadRoute, type RoadRoute } from "./road-route";
+import { watchKeyRefusal } from "@/lib/maps-key";
 
 type Point = { lat: number; lng: number };
 /** Where the order is before a rider has it: just placed, being packed, or packed and waiting. */
@@ -37,25 +38,6 @@ const STALE_MS = 60_000;
 const ago = (ms: number) => (ms < 45_000 ? "just now" : ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min ago` : `${Math.round(ms / 3_600_000)} hr ago`);
 /** Metres to the nearest 50 under a kilometre (a figure that would round up to 1000 m reads as 1.0 km). */
 const distance = (km: number) => (km < 0.975 ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m` : `${km.toFixed(1)} km`);
-
-/**
- * Google reports a refused key (wrong key, a referrer it does not allow, billing) by calling
- * `window.gm_authFailure` — once per page, and the loader's own status does not change. The answer is
- * remembered here so a map opened later on the same page load knows it too.
- */
-let keyRefused = false;
-const refusedListeners = new Set<() => void>();
-function watchKeyRefusal(onRefused: () => void) {
-  if (keyRefused) { onRefused(); return () => {}; }
-  refusedListeners.add(onRefused);
-  const w = window as unknown as { gm_authFailure?: () => void; __mdAuthHooked?: boolean };
-  if (!w.__mdAuthHooked) {
-    w.__mdAuthHooked = true;
-    const prev = w.gm_authFailure;
-    w.gm_authFailure = () => { prev?.(); keyRefused = true; for (const l of refusedListeners) l(); };
-  }
-  return () => { refusedListeners.delete(onRefused); };
-}
 
 /** What the caption under the map says. Every line is read from the points and the fix we actually hold. */
 function caption({ store, customer, rider, riderAssigned, pickedUp, stage = "packed", now, route = null, toShop = false }: Pick<Props, "store" | "customer" | "rider" | "riderAssigned" | "pickedUp" | "stage" | "now"> & { route?: RoadRoute | null; toShop?: boolean }) {
