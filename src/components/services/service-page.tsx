@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/shared/whatsapp-icon";
 import { ServiceRequestForm } from "@/components/services/service-request-form";
 import { getActiveCategorySlugs, getPublicSettings, liveShopLinks, searchProducts } from "@/lib/data/catalog";
-import { createClient, getSessionUser } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { paymentPhrase } from "@/lib/seo-copy";
 import { businessFacts, businessNode, jsonLdHtml } from "@/lib/seo-schema";
 import { SERVICE_LINKS, serviceCopy, type ServiceContext, type ServiceCopy, type ServiceSlug } from "@/lib/service-pages";
@@ -22,7 +22,9 @@ const listOf = (items: string[]) => (items.length < 2 ? items.join("") : `${item
 
 /** Everything these pages state about hours, coverage and timing comes from settings and delivery_zones. */
 const loadContext = cache(async () => {
-  const supabase = await createClient();
+  // Public facts only, read without cookies so the page can be cached (a cookie read made every visit a
+  // fresh Vercel render; 28 Nov 2026). Who is signed in is known in the browser (AddToCart's own store).
+  const supabase = createPublicClient();
   const [settings, zonesRes, activeCategories] = await Promise.all([
     getPublicSettings(),
     supabase.from("delivery_zones").select("name, pincode, express_supported").eq("is_active", true).order("name"),
@@ -104,7 +106,7 @@ export async function ServicePage({ slug }: { slug: ServiceSlug }) {
   const copy = serviceCopy(slug, ctx);
   const search = copy.listing ? searchProducts({ brands: copy.listing.brands, q: copy.listing.q, category: copy.listing.category, pageSize: 60 })
     : copy.category ? searchProducts({ category: copy.category.slug, pageSize: 8 }) : Promise.resolve(null);
-  const [user, listing] = await Promise.all([getSessionUser(), search]);
+  const listing = await search;
   // The catalogue decides: until there are products to list, ordering runs through the request form.
   // A listing keeps the menu order a customer expects: pizzas first, then what goes with them, cheapest first.
   const products = copy.listing
@@ -141,7 +143,7 @@ export async function ServicePage({ slug }: { slug: ServiceSlug }) {
       </header>
 
       {products.length ? (
-        <section className="mt-7 scroll-mt-20" aria-labelledby="products"><h2 id="products" className={`${h2} mb-3`}>{copy.listing?.title ?? "Available now"}</h2><ProductGrid products={products} signedIn={Boolean(user)} priorityCount={0} /></section>
+        <section className="mt-7 scroll-mt-20" aria-labelledby="products"><h2 id="products" className={`${h2} mb-3`}>{copy.listing?.title ?? "Available now"}</h2><ProductGrid products={products} priorityCount={0} /></section>
       ) : null}
 
       {/* 2. The request itself. */}

@@ -148,6 +148,6 @@ const cachedHomeData = unstable_cache(async (essentialSlugs: string[], welcomeCo
   }).filter((t) => t.images.length > 0);
 
   return { categories, sections, lines, offers, deals, night };
-}, ["home-data"], { tags: [CATALOGUE_TAG, "coupons"], revalidate: 600 });
+}, ["home-data"], { tags: [CATALOGUE_TAG, "coupons"], revalidate: 3600 });
 /** Served from the data cache for a minute: the home screen is the same for every visitor. */
 export const getHomeData = cache((essentialSlugs: string[], welcomeCode: string) => cachedHomeData(essentialSlugs, welcomeCode));

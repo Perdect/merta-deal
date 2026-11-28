@@ -139,7 +139,7 @@ export function LiveCounts() {
  * refetches, so nothing missed while away is lost, and a slow reconcile runs even while live. The pill tells
  * the admin which of these is happening.
  */
-export function LiveList({ topic, tables, pollMs = 30_000, reconcileMs = 120_000, className }: {
+export function LiveList({ topic, tables, pollMs = 60_000, reconcileMs = 600_000, className }: {
   topic: string; tables: LiveTable[]; /** Poll interval while Realtime is unavailable. */ pollMs?: number; /** Safety refetch while live. */ reconcileMs?: number; className?: string;
 }) {
   const router = useRouter();

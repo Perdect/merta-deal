@@ -72,7 +72,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   return (
     <>
       {/* The dashboard reads a lot, so its fallback poll and safety reconcile are slower than a list's. */}
-      <AdminPageHeader title="Dashboard" description="What needs you, what is moving, and how today is going. Times are IST." actions={<><LiveList topic="admin-dashboard" tables={[{ table: "orders" }, { table: "delivery_assignments" }]} pollMs={60_000} reconcileMs={180_000} /><Link href="/admin/orders" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700 pointer-coarse:h-11"><ShoppingBag className="h-4 w-4" aria-hidden />Orders</Link></>} />
+      <AdminPageHeader title="Dashboard" description="What needs you, what is moving, and how today is going. Times are IST." actions={<><LiveList topic="admin-dashboard" tables={[{ table: "orders" }, { table: "delivery_assignments" }]} pollMs={60_000} reconcileMs={600_000} /><Link href="/admin/orders" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700 pointer-coarse:h-11"><ShoppingBag className="h-4 w-4" aria-hidden />Orders</Link></>} />
 
       <DashboardTop model={model} />
 

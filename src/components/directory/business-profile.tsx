@@ -15,7 +15,6 @@ import { DAYS, DAY_LABEL, DIRECTORY, VEG_LABEL, businessJsonLd, hoursText, mapsH
 import { businessFacts, jsonLdHtml } from "@/lib/seo-schema";
 import { SERVICE_LINKS } from "@/lib/service-pages";
 import { waDigits, waHref } from "@/lib/service-requests";
-import { getSessionUser } from "@/lib/supabase/server";
 import { site } from "@/config/site";
 import { formatINR } from "@/lib/utils";
 
@@ -67,7 +66,7 @@ export async function BusinessProfile({ category, params }: { category: Business
   const b = await getBusiness(category, slug);
   if (!b) notFound();
   const d = DIRECTORY[category];
-  const [menu, settings, user] = await Promise.all([getMenu(b.id), getPublicSettings(), getSessionUser()]);
+  const [menu, settings] = await Promise.all([getMenu(b.id), getPublicSettings()]);
   const linked = [...new Set(menu.filter((m) => m.product_id && m.is_available).map((m) => m.product_id as string))];
   const products = linked.length ? await getProductsByIds(linked) : [];
   const facts = businessFacts(settings);
@@ -149,7 +148,7 @@ export async function BusinessProfile({ category, params }: { category: Business
 
       {canOrder ? (
         <section id="order" className="mt-7 scroll-mt-20">
-          {products.length ? <><h2 className={`${h2} mb-3`}>Add to your cart</h2><ProductGrid products={products} signedIn={Boolean(user)} priorityCount={0} /></> : (
+          {products.length ? <><h2 className={`${h2} mb-3`}>Add to your cart</h2><ProductGrid products={products} priorityCount={0} /></> : (
             <div className="max-w-3xl"><ServiceRequestForm kind={b.category === "bakery" ? "cake_order" : "food_order"} title={`${d.orderLabel} from ${b.name}`} hindi="ऑर्डर की जानकारी भरें, हम पुष्टि करके बताएंगे।" submit="Send order request" whatsapp={waDigits(settings.support_whatsapp)} tel={facts.tel} phone={facts.phone} context={b.name} /></div>
           )}
         </section>

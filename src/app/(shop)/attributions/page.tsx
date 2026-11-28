@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { readCategoryImageManifest, readProductImageManifest } from "@/lib/images/manifest";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { ShopPageHeader } from "@/components/shop/shop-page-header";
 import { site } from "@/config/site";
 
@@ -11,7 +11,7 @@ export const revalidate = 3600;
 export default async function AttributionsPage() {
   const manifest = readProductImageManifest();
   const catManifest = readCategoryImageManifest();
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public data, no cookies: the page can be cached (28 Nov 2026)
   const { data: cats } = await supabase.from("categories").select("slug, name").in("slug", Object.keys(catManifest));
   const catNames = new Map((cats ?? []).map((c) => [c.slug, c.name]));
   const { data: products } = await supabase.from("products").select("slug, name, pack_label").in("slug", Object.keys(manifest)).limit(2000);

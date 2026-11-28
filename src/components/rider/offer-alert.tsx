@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BellRing, MapPin, Package, Store as StoreIcon, Banknote, VolumeX, Volume2, ChevronRight, Map as MapIcon, Clock } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
-import { getRiderAssignmentsAction, respondAssignmentAction, type RespondResult } from "@/lib/actions/rider";
+import { respondAssignmentAction, type RespondResult } from "@/lib/actions/rider";
 import { deliverPendingPushAction } from "@/lib/actions/alerts";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -15,6 +15,7 @@ import { useRiderStore, GPS_STALE_MS } from "./rider-store";
 import { useNow } from "./use-now";
 import { formatKm, mapPointUrl, mmss, requestDestination } from "./rider-utils";
 import { cn, formatINR, formatTime, haversineKm } from "@/lib/utils";
+import { readRiderAssignments } from "@/lib/live-reads";
 import { useT } from "@/lib/rider-i18n";
 import { useRoadRoute } from "@/components/shop/tracking/road-route";
 import { RequestMap } from "./request-map";
@@ -77,7 +78,8 @@ export function useRequests(): Requests { return React.useContext(RequestsContex
 
 type Source = () => Promise<{ ok: true; data: RiderAssignment[] } | { ok: false; error: string }>;
 type Answer = (assignmentId: string, accept: boolean) => Promise<RespondResult>;
-const fromServer: Source = () => getRiderAssignmentsAction(["offered"]);
+// Straight from the browser to Supabase: a poll no longer wakes a Vercel function (28 Nov 2026).
+const fromServer: Source = () => readRiderAssignments(["offered"]);
 
 /**
  * Holds the rider's open delivery requests for every page of the app. They come from the server

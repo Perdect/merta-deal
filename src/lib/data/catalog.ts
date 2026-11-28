@@ -19,7 +19,7 @@ export const getHomeFeed = cache(async (lat?: number | null, lng?: number | null
  */
 export const CATALOGUE_TAG = "catalogue";
 export const SETTINGS_TAG = "settings";
-const PUBLIC_TTL = 600; // 10 min: admin changes revalidate the tags at once, so this only bounds stock drift (Vercel Hobby ISR-write budget)
+const PUBLIC_TTL = 3600; // 1 h (was 10 min until 28 Nov 2026, when the Hobby plan paused the site): admin changes revalidate the tags at once, so this only bounds stock drift from orders; the cart and checkout always check live stock
 
 const cachedCategories = unstable_cache(async (): Promise<Category[]> => {
   const { data } = await createPublicClient().from("categories").select("*").eq("is_active", true).order("sort_order");
@@ -145,7 +145,7 @@ export const getProductDetail = cache((slug: string) => cachedProductDetail(slug
 const cachedBrands = unstable_cache(async () => {
   const { data } = await createPublicClient().from("brands").select("id, name, slug").eq("is_active", true).order("name");
   return data ?? [];
-}, ["brands"], { tags: [CATALOGUE_TAG], revalidate: 300 });
+}, ["brands"], { tags: [CATALOGUE_TAG], revalidate: PUBLIC_TTL });
 export const getBrands = cache(() => cachedBrands());
 
 const cachedPublicSettings = unstable_cache(async (): Promise<Record<string, unknown>> => {

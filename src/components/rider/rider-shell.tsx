@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { Satellite, SatelliteDish, ShieldAlert, Clock, Wifi, WifiOff, MapPin, MapPinOff, Home, Bike, Wallet, User, RefreshCw } from "lucide-react";
 import type { ComponentProps } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { refreshRiderStatsAction, setRiderLanguageAction } from "@/lib/actions/rider";
+import { setRiderLanguageAction } from "@/lib/actions/rider";
+import { readRiderStats } from "@/lib/live-reads";
 import { useNotifications } from "@/hooks/use-notifications";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { PwaClient } from "@/components/pwa/pwa-client";
@@ -82,7 +83,7 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
     let t: ReturnType<typeof setTimeout> | null = null;
     const bump = () => {
       if (t) clearTimeout(t);
-      t = setTimeout(async () => { bumpAssignments(); const r = await refreshRiderStatsAction(); if (r.ok) setStats(r.data); }, 400);
+      t = setTimeout(async () => { bumpAssignments(); const r = await readRiderStats(); if (r.ok) setStats(r.data); }, 400);
     };
     const ch = supabase.channel(realtimeTopic(`rider:${rider.id}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "delivery_assignments", filter: `rider_id=eq.${rider.id}` }, bump)

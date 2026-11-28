@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { useNow } from "@/components/rider/use-now";
 import { useRinger } from "@/lib/alerts/use-ringer";
 import { shouldRing, type AlertFeed, type AlertOrder } from "@/lib/alerts/types";
-import { getOrderAlertsAction, acceptOrderAction, deliverPendingPushAction } from "@/lib/actions/alerts";
+import { acceptOrderAction, deliverPendingPushAction } from "@/lib/actions/alerts";
+import { readOrderAlerts } from "@/lib/live-reads";
 import { confirmUpiOrderPaymentAction } from "@/lib/actions/upi";
 import { PAYMENT_METHOD_LABEL } from "@/lib/order-status";
 import type { Notification } from "@/types/app";
@@ -53,7 +54,7 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
   const failures = React.useRef(0);
   const load = React.useCallback(async () => {
     try {
-      const r = await getOrderAlertsAction();
+      const r = await readOrderAlerts(); // from the browser: the 30 s poll no longer wakes Vercel
       if (!r.ok) { setLoadError(r.error); return; }
       failures.current = 0;
       setLoadError(null);

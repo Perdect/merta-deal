@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RefreshCw, BellRing, ChevronRight, CircleSlash, PowerOff, Wifi, WifiOff, CircleCheck, Banknote, Wallet, Bike } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
-import { refreshRiderHomeAction, type RiderHomeData } from "@/lib/actions/rider";
+import { type RiderHomeData } from "@/lib/actions/rider";
+import { readRiderHome } from "@/lib/live-reads";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn, formatINR } from "@/lib/utils";
@@ -51,7 +52,8 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
   const refresh = React.useCallback(async (quiet = false) => {
     if (demo) return;
     if (!quiet) setRefreshing(true);
-    const r = await refreshRiderHomeAction();
+    // Read from the browser (src/lib/live-reads.ts): the home refreshes on a timer and on every change.
+    const r = await readRiderHome();
     if (!quiet) setRefreshing(false);
     if (!r.ok) { if (!quiet) toast.error(r.error); return; }
     setStats(r.data.stats); setActive(r.data.active); setActiveDelivery(r.data.active.length > 0);

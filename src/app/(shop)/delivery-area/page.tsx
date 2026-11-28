@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppBar } from "@/components/shop/app-bar";
 import { Clock, IndianRupee, Truck, Wallet } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getActiveCategorySlugs, getPublicSettings } from "@/lib/data/catalog";
 import { site } from "@/config/site";
 import { formatINR } from "@/lib/utils";
@@ -30,7 +30,7 @@ const time12 = (t: string | null | undefined) => {
  * areas, charges and times shown here can never drift from what customers are actually charged.
  */
 export default async function DeliveryAreaPage() {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public data, no cookies: the page can be cached (28 Nov 2026)
   const [zonesRes, settings, citiesRes, active] = await Promise.all([
     supabase.from("delivery_zones").select("name, area, pincode, delivery_fee, min_order_amount, free_delivery_threshold, eta_min_minutes, eta_max_minutes, express_supported").eq("is_active", true).order("delivery_fee"),
     getPublicSettings(),

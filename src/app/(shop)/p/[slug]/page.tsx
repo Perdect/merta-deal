@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 /** Static per product (rendered on first visit, then cached), refreshed every 10 minutes and at once on catalogue changes; nothing personal is rendered here. */
-export const revalidate = 600;
+export const revalidate = 3600; // 1 h (28 Nov 2026, Hobby plan): admin changes still show at once through the catalogue tag
 export const dynamicParams = true;
 /**
  * Every active product is built with the deploy (26 Nov 2026: a product page was rendered on its first visit

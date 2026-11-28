@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Clock, MapPin, Phone, Truck, Wallet } from "lucide-react";
 import { AppBar } from "@/components/shop/app-bar";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getPublicSettings } from "@/lib/data/catalog";
 import { paymentPhrase } from "@/lib/seo-copy";
 import { site } from "@/config/site";
@@ -29,7 +29,7 @@ const num = (v: unknown, d: number) => { const n = Number(v); return Number.isFi
  * nothing here is typed in that could drift from what customers actually get.
  */
 export default async function AboutPage() {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public data, no cookies: the page can be cached (28 Nov 2026)
   const [settings, zonesRes] = await Promise.all([
     getPublicSettings(),
     supabase.from("delivery_zones").select("name, area, pincode").eq("is_active", true).order("name"),

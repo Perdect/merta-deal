@@ -31,7 +31,7 @@ const cachedZones = unstable_cache(async (): Promise<ShopZone[]> => {
   // Thrown, not returned: a failed read must not be cached as "no zones".
   if (error) throw new Error(`delivery zones: ${error.message}`);
   return (data ?? []) as ShopZone[];
-}, ["assistant-delivery-zones"], { tags: [SETTINGS_TAG], revalidate: 600 });
+}, ["assistant-delivery-zones"], { tags: [SETTINGS_TAG], revalidate: 3600 });
 
 const TITLES: Record<FactTopic, string> = {
   delivery_charge: "Delivery charge",
