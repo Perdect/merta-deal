@@ -1,13 +1,23 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
+const SRC = "/brand/login-hero-2.jpg";
+
 /**
- * The sign-in picture: the shop's own photo of a Merta Deal delivery partner holding a box of everyday
- * products (supplied by the owner on 23 Nov 2026; the other retailer's signs in the background are softened).
- * It replaced the drawn scooter illustration. Decorative, so it is hidden from screen readers. The parent
- * sets the box (`absolute inset-0 …`); the photo covers it, anchored a little above centre so the face and
- * the box of products both stay in view in a short banner and in a tall side panel.
+ * The sign-in picture: the owner's photo of a Merta Deal delivery partner handing a Merta Deal bag to a
+ * customer (26 Nov 2026). Decorative, so it is hidden from screen readers. The parent sets the box
+ * (`absolute inset-0 …`).
+ *  - default: the photo covers the box (the phone banner on /login, where height is tight);
+ *  - `whole` (28 Nov 2026, owner: "image not visible complete"): the whole square photo is shown, centred,
+ *    over a soft blurred copy of itself that fills the rest of a tall panel (the sign-in popup), so neither
+ *    person is cut off at the sides.
  */
-export function LoginArt({ className }: { className?: string }) {
-  return <Image src="/brand/login-hero-2.jpg" alt="" aria-hidden fill priority sizes="(max-width: 640px) 100vw, 480px" className={cn("object-cover object-center", className)} />;
+export function LoginArt({ className, whole = false }: { className?: string; whole?: boolean }) {
+  if (!whole) return <Image src={SRC} alt="" aria-hidden fill priority sizes="(max-width: 640px) 100vw, 480px" className={cn("object-cover object-center", className)} />;
+  return (
+    <div className={cn("overflow-hidden bg-[#e9e4da]", className)} aria-hidden>
+      <Image src={SRC} alt="" fill sizes="440px" className="scale-110 object-cover opacity-70 blur-2xl" />
+      <Image src={SRC} alt="" fill priority sizes="440px" className="object-contain" />
+    </div>
+  );
 }
