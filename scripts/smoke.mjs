@@ -3,7 +3,7 @@ const BASE = process.env.BASE ?? "http://localhost:3000";
 const checks = [
   ["/", 200], ["/categories", 200], ["/c/grocery", 200], ["/c/atta", 200], ["/search?q=aata", 200],
   ["/p/aashirvaad-shudh-chakki-atta-5-kg", 200], ["/track", 200], ["/login", 200], ["/register", 200], ["/start", 200],
-  // Retired SEO landing pages: permanent redirects (next.config.ts) so old links and search results still land somewhere useful.
+  // Retired SEO landing pages: permanent redirects (next.config.mjs) so old links and search results still land somewhere useful.
   ["/grocery-merta-city", 308], ["/kirana-store-merta", 308], ["/grocery-delivery-merta", 308], ["/masala-merta", 308], ["/fresh-grocery-merta", 308],
   ["/sitemap.xml", 200], ["/robots.txt", 200], ["/manifest.webmanifest", 200], ["/sw.js", 200], ["/offline.html", 200],
   ["/api/search/suggest?q=amul", 200], ["/api/location/serviceability?pincode=341510", 200], ["/api/qr?path=/start", 200],

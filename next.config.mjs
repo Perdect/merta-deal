@@ -1,17 +1,23 @@
-import type { NextConfig } from "next";
+// Plain JavaScript (28 Nov 2026): Hostinger's servers have an older glibc than Next's native SWC needs, and a
+// next.config.ts has to be compiled by SWC before the build can even start. Keep this file free of TypeScript.
 
 const supabaseHost = (() => { try { return process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : undefined; } catch { return undefined; } })();
 
 /** Sub-category slug -> the top-level line it was merged into by migration 0056. */
-const RETIRED_CATEGORIES: Record<string, string> = {
+/** @type {Record<string, string>} */
+const RETIRED_CATEGORIES = {
   atta: "grocery", flour: "grocery", rice: "grocery", dal: "grocery", pulses: "grocery", oil: "grocery",
   "masala-spices": "grocery", sugar: "grocery", salt: "grocery", "dry-fruits": "grocery", tea: "grocery", coffee: "grocery",
   "soft-drinks": "snacks", juice: "snacks", water: "snacks", chocolates: "snacks",
   mithai: "sweets", "bakery-cakes": "sweets",
 };
 
-const nextConfig: NextConfig = {
+/** @type {import("next").NextConfig} */
+const nextConfig = {
   reactStrictMode: true,
+  // Native packages stay outside the server bundle (webpack, used for the Hostinger build, would otherwise try
+  // to bundle their .node binaries; Turbopack externalises them by itself).
+  serverExternalPackages: ["@imgly/background-removal-node", "onnxruntime-node", "sharp"],
   images: {
     // Pictures are resized by the app's own /api/img route (src/lib/image-loader.ts), cached by the CDN for
     // a year per width. Not Vercel's metered optimizer: on 22 Nov 2026 its monthly allowance ran out and
@@ -20,7 +26,7 @@ const nextConfig: NextConfig = {
     loaderFile: "./src/lib/image-loader.ts",
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
-      ...(supabaseHost ? [{ protocol: "https" as const, hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }] : []),
+      ...(supabaseHost ? [{ protocol: /** @type {const} */ ("https"), hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }] : []),
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
       { protocol: "https", hostname: "images.unsplash.com" },
     ],

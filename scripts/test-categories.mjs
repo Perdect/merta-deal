@@ -132,7 +132,7 @@ ok("Sweets & Bakery lists both mithai and cakes", inSweets.includes("kaju-katli"
 const inSnacks = await found("snacks");
 ok("Snacks & Drinks lists the drinks and chocolates", inSnacks.includes("bisleri-bottle") && inSnacks.includes("campa-500-ml") && inSnacks.includes("cadbury-dairy-milk-20g"), JSON.stringify(inSnacks));
 ok("a line lists only its own goods", !inGrocery.includes("pineapple-cake-500-g") && !inGrocery.includes("campa-500-ml") && !inSweets.includes("bisleri-bottle"));
-// The shelf pages are gone from the database; next.config.ts redirects /c/<shelf> to its line, so the
+// The shelf pages are gone from the database; next.config.mjs redirects /c/<shelf> to its line, so the
 // customer never reaches this empty answer.
 ok("a retired shelf slug matches nothing rather than everything", (await found("bakery-cakes")).length === 0);
 const inCare = await found("personal-care");

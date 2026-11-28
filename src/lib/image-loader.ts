@@ -1,6 +1,6 @@
 "use client";
 /**
- * next/image loader for the whole app (next.config.ts → images.loaderFile).
+ * next/image loader for the whole app (next.config.mjs → images.loaderFile).
  *
  * Pictures are resized by the shop's own /api/img route, not by Vercel's metered image optimizer (its
  * monthly allowance ran out on 22 Nov 2026 and photos went missing) and not served at their stored size
