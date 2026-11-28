@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local dev harness binaries (GoTrue) — downloaded by scripts/dev-harness.sh, never committed
 supabase/local/bin/
+
+# Secrets prepared for the Hostinger web app (never commit)
+hostinger.env
