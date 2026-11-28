@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import os from "node:os";
+import { dirname, join } from "node:path";
 import { after, NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,6 +28,12 @@ export const runtime = "nodejs";
  * Vercel "Fast Origin Transfer", and with the CDN emptied on each deploy this route alone used up the Hobby
  * plan's 10 GB (2.8 GB in 12 hours). Now a miss is a ~300-byte redirect (itself cached for a year) and the
  * picture comes from Supabase Storage's CDN. Only a picture made for the first time is sent from here.
+ *
+ * Disk copies (28 Nov 2026, on Hostinger): the redirects made every product photo view count as Supabase
+ * "cached egress" (7.95 GB of the free plan's 5 GB in November). Where the server has a disk that survives
+ * deploys (Hostinger: the account's home folder; not Vercel), each resized picture is kept there too and
+ * streamed from it, with a year's Cache-Control so Hostinger's CDN keeps it as well. Supabase then sends a
+ * picture once per width (to fill the disk copy), not once per view. Without a disk it redirects as before.
  */
 const WIDTHS = [40, 48, 64, 72, 96, 128, 180, 256, 360, 414, 640, 768, 1024, 1280, 1536];
 const LOCAL = /^\/(categories|products|brand|banners|og|icons|splash)\/[\w.\-/%]+\.(webp|png|jpe?g|avif)$/i;
@@ -35,11 +44,27 @@ const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
 /** Where resized copies are kept: an existing public bucket, under a folder no upload path uses. */
 const KEEP_BUCKET = "product-images";
 const KEEP_FOLDER = "_resized";
+/** Resized copies on this server's disk (stable across deploys), or "" where there is none worth using. */
+const DISK = process.env.IMG_CACHE_DIR ?? (process.env.VERCEL ? "" : join(os.homedir(), ".cache", "merta-img"));
+async function readDisk(path: string): Promise<Buffer | null> {
+  if (!DISK) return null;
+  try { return await readFile(join(DISK, path)); } catch { return null; }
+}
+async function writeDisk(path: string, data: Buffer) {
+  if (!DISK) return;
+  try {
+    const file = join(DISK, path);
+    await mkdir(dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tmp, data);
+    await rename(tmp, file); // atomic: a reader never sees half a picture
+  } catch { /* disk full or read-only: the picture is still answered */ }
+}
 const supabaseOrigin = (() => { try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin; } catch { return ""; } })();
 
-const webp = (body: BodyInit, kept: boolean) => new NextResponse(body, {
+const webp = (body: BodyInit, source: "disk" | "kept" | "made") => new NextResponse(body, {
   status: 200,
-  headers: { "Content-Type": "image/webp", "Cache-Control": YEAR, "CDN-Cache-Control": YEAR, "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff", "X-Img-Source": kept ? "kept" : "made" },
+  headers: { "Content-Type": "image/webp", "Cache-Control": YEAR, "CDN-Cache-Control": YEAR, "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff", "X-Img-Source": source },
 });
 
 /** One name per picture, width and quality. Local files are keyed by path alone, so every deployment and preview shares them. */
@@ -67,15 +92,27 @@ export async function GET(req: NextRequest) {
   const quality = Math.min(90, Math.max(40, Number(sp.get("q")) || 72));
   const original = () => NextResponse.redirect(src, { status: 302, headers: { "Cache-Control": "public, max-age=300" } });
   const path = keepPath(src, u.startsWith("/"), width, quality);
+  const onDisk = await readDisk(path);
+  if (onDisk) return webp(new Uint8Array(onDisk), "disk");
   // A source inside the keep folder is already a resized copy: never keep copies of copies.
   const keepable = Boolean(supabaseOrigin) && !src.pathname.includes(`/${KEEP_FOLDER}/`);
   if (keepable) {
     const keptUrl = `${supabaseOrigin}/storage/v1/object/public/${KEEP_BUCKET}/${path}`;
     try {
-      // Only ask whether it is there (no picture bytes come through Vercel), then send the browser to it.
-      const kept = await fetch(keptUrl, { method: "HEAD", signal: AbortSignal.timeout(2500), cache: "no-store" });
-      if (kept.ok && (kept.headers.get("content-type") ?? "").startsWith("image/webp")) {
-        return new NextResponse(null, { status: 302, headers: { Location: keptUrl, "Cache-Control": YEAR, "CDN-Cache-Control": YEAR, "X-Img-Source": "kept" } });
+      if (DISK) {
+        // With a disk: fetch the kept copy once, keep it here, stream it (Supabase sends it once, not per view).
+        const kept = await fetch(keptUrl, { signal: AbortSignal.timeout(5000), cache: "no-store" });
+        if (kept.ok && (kept.headers.get("content-type") ?? "").startsWith("image/webp")) {
+          const data = Buffer.from(await kept.arrayBuffer());
+          await writeDisk(path, data);
+          return webp(new Uint8Array(data), "kept");
+        }
+      } else {
+        // Without one (Vercel): only ask whether it is there, then send the browser to it.
+        const kept = await fetch(keptUrl, { method: "HEAD", signal: AbortSignal.timeout(2500), cache: "no-store" });
+        if (kept.ok && (kept.headers.get("content-type") ?? "").startsWith("image/webp")) {
+          return new NextResponse(null, { status: 302, headers: { Location: keptUrl, "Cache-Control": YEAR, "CDN-Cache-Control": YEAR, "X-Img-Source": "kept" } });
+        }
       }
     } catch { /* not kept yet, or storage is slow: make it */ }
   }
@@ -87,6 +124,7 @@ export async function GET(req: NextRequest) {
     const input = Buffer.from(await res.arrayBuffer());
     if (input.byteLength > MAX_SOURCE_BYTES) return original();
     const out = await sharp(input, { failOn: "none" }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality, effort: 4 }).toBuffer();
+    await writeDisk(path, out);
     if (keepable) {
       // After the answer has gone out, so the customer never waits for the save. A failed save only means
       // the next miss resizes again.
@@ -94,7 +132,7 @@ export async function GET(req: NextRequest) {
         try { await createAdminClient()?.storage.from(KEEP_BUCKET).upload(path, out, { contentType: "image/webp", cacheControl: "31536000", upsert: true }); } catch { /* best effort */ }
       });
     }
-    return webp(new Uint8Array(out), false);
+    return webp(new Uint8Array(out), "made");
   } catch {
     return original();
   }
