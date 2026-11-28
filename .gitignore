@@ -49,3 +49,4 @@ supabase/local/bin/
 
 # Secrets prepared for the Hostinger web app (never commit)
 hostinger.env
+run-in-supabase.sql
