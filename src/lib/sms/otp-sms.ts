@@ -72,7 +72,8 @@ export function verifyHookSignature(
   if (!received.length) return { ok: false, reason: "No v1 signature" };
 
   for (const one of secret.split("|")) {
-    const b64 = one.trim().replace(/^v1,/, "").replace(/^whsec_/, "");
+    // Tolerant of how a value gets pasted into a hosting panel: surrounding quotes and stray spaces are dropped.
+    const b64 = one.trim().replace(/^["']+|["']+$/g, "").trim().replace(/^v1,/, "").replace(/^whsec_/, "").replace(/\s+/g, "");
     if (!b64) continue;
     const expected = createHmac("sha256", Buffer.from(b64, "base64")).update(`${headers.id}.${headers.timestamp}.${rawBody}`, "utf8").digest();
     for (const sig of received) {
@@ -295,4 +296,25 @@ export function renderDeliveryOtpSms(template: string, otp: string, extra: Deliv
     text = text.split("{minutes}").join(String(m));
   }
   return text;
+}
+
+/**
+ * What is wrong with a configured hook secret, in words that never reveal it: used in the refusal log so a
+ * mis-pasted value (quotes, a URL, a cut-off copy, the wrong field) can be told apart from a correct one.
+ */
+export function describeHookSecret(secret: string): string {
+  const v = secret.trim();
+  const unquoted = v.replace(/^["']+|["']+$/g, "");
+  const body = unquoted.replace(/^v1,/, "").replace(/^whsec_/, "").replace(/\s+/g, "");
+  const bad = body.replace(/[A-Za-z0-9+/=]/g, "").length;
+  let keyBytes = 0; try { keyBytes = Buffer.from(body, "base64").length; } catch { keyBytes = 0; }
+  return [
+    `length ${secret.length}`,
+    `starts with v1,whsec_: ${unquoted.startsWith("v1,whsec_")}`,
+    `quoted: ${unquoted !== v}`,
+    `spaces inside: ${/\s/.test(v)}`,
+    `non-base64 chars: ${bad}`,
+    `key bytes: ${keyBytes}`,
+    `looks like a URL: ${/^https?:/i.test(unquoted)}`,
+  ].join(", ");
 }

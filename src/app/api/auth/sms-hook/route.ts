@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { indianMobile, keyShape, otpSmsConfig, otpSmsMissing, sendOtpSms, verifyHookSignature } from "@/lib/sms/otp-sms";
+import { describeHookSecret, indianMobile, keyShape, otpSmsConfig, otpSmsMissing, sendOtpSms, verifyHookSignature } from "@/lib/sms/otp-sms";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;
@@ -25,8 +25,7 @@ export async function POST(req: NextRequest) {
   }, cfg.hookSecret);
   if (!sig.ok) {
     // Why a call was refused, without the secret itself: only its shape and length, so a mis-pasted value can be told from a wrong one.
-    const shape = /^v1,whsec_[A-Za-z0-9+/=]+$/.test(cfg.hookSecret.trim()) ? "v1,whsec_<base64>" : /^https?:/i.test(cfg.hookSecret.trim()) ? "a URL" : "unexpected";
-    console.error("sms-hook: refused,", sig.reason, "| secret shape:", shape, "| length:", cfg.hookSecret.length, "| has headers:", Boolean(req.headers.get("webhook-signature")));
+    console.error("sms-hook: refused,", sig.reason, "| secret:", describeHookSecret(cfg.hookSecret), "| has headers:", Boolean(req.headers.get("webhook-signature")));
     return refuse(sig.reason.includes("not configured") ? 503 : 401, sig.reason);
   }
 

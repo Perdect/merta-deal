@@ -12,6 +12,7 @@ import { site } from "@/config/site";
 import { paymentPhrase } from "@/lib/seo-copy";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, MapPin, ShoppingBag } from "lucide-react";
 
 export const revalidate = 3600; // 1 h (28 Nov 2026, Hobby plan): admin changes still show at once through the catalogue tag
@@ -78,8 +79,8 @@ export default async function HomePage() {
         </>
       )}
       {/* The page's headline and what the shop is, under the shopping: the tabs, banner and offers lead. */}
-      <section className="relative mx-4 overflow-hidden rounded-2xl border border-brand-100 bg-gradient-to-br from-[#f0f9f2] via-white to-[#fff8eb] px-5 py-5 sm:mx-0 sm:rounded-3xl sm:px-9 sm:py-7">
-        <div className="relative max-w-2xl">
+      <section className="relative mx-4 overflow-hidden rounded-2xl border border-brand-100 bg-gradient-to-br from-[#f0f9f2] via-white to-[#fff8eb] px-5 py-5 sm:mx-0 sm:flex sm:items-center sm:gap-8 sm:rounded-3xl sm:px-9 sm:py-7">
+        <div className="relative min-w-0 max-w-2xl sm:flex-1">
           <p className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-white/80 px-3 py-1 text-xs font-bold tracking-wide text-brand-800"><MapPin className="h-3.5 w-3.5" aria-hidden /> MADE FOR {site.city.toUpperCase()}</p>
           <h1 className="mt-3 max-w-xl font-display text-[22px] font-extrabold leading-[1.15] tracking-tight text-ink sm:text-[30px]">{homeH1}</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-2">{capitalise(listNames(home.categories.map((c) => c.name.toLowerCase())))} delivered to your home in {site.city}, Rajasthan. Browse local essentials and place your order in a few simple steps.</p>
@@ -88,6 +89,10 @@ export default async function HomePage() {
             <Link href="/categories" className="tap inline-flex min-h-11 items-center justify-center rounded-xl border border-line-2 bg-white/90 px-5 text-sm font-semibold text-ink transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">Browse categories</Link>
           </div>
           <p className="mt-3 text-xs font-medium text-ink-3">{etaLabel} delivery target across {site.city}</p>
+        </div>
+        {/* The owner's delivery photo (the same as the sign-in popup), whole and square, from tablets up (29 Nov 2026). */}
+        <div className="relative hidden aspect-square w-[220px] shrink-0 overflow-hidden rounded-2xl shadow-card sm:block lg:w-[280px]">
+          <Image src="/brand/login-hero-2.jpg" alt={`A Merta Deal delivery partner handing a grocery bag to a customer in ${site.city}`} fill sizes="280px" className="object-cover" />
         </div>
       </section>
       <CakeRequest />
