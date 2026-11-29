@@ -524,6 +524,31 @@ export async function updateSettingAction(key: string, value: Json): Promise<Act
   } catch (e) { return fail(e); }
 }
 
+/**
+ * Areas of Merta (public setting `service_localities`, see src/lib/localities.ts): the whole list is saved at
+ * once. The row is created on first save (admins may write settings), public so the shop can name a spot.
+ */
+export async function saveLocalitiesAction(list: { name: string; lat: number; lng: number }[]): Promise<ActionResult<{ count: number }>> {
+  const parsed = z.array(z.object({ name: z.string().trim().min(2, "Each area needs a name").max(60), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })).max(200).safeParse(list);
+  if (!parsed.success) return invalid(parsed);
+  const names = parsed.data.map((l) => l.name.toLowerCase());
+  if (new Set(names).size !== names.length) return { ok: false, error: "Two areas have the same name" };
+  try {
+    const supabase = await requireAdmin();
+    const { data: { user } } = await supabase.auth.getUser();
+    const value = parsed.data.map((l) => ({ name: l.name, lat: Math.round(l.lat * 1e6) / 1e6, lng: Math.round(l.lng * 1e6) / 1e6 }));
+    const { error } = await supabase.from("settings").upsert({
+      key: "service_localities", value, group: "delivery", is_public: true, label: "Areas of Merta",
+      description: "Named areas with a map pin. A customer's location is named after the nearest one (within 800 m).",
+      updated_by: user?.id ?? null, updated_at: new Date().toISOString(),
+    }, { onConflict: "key" });
+    if (error) return fail(error);
+    revalidateTag("settings", { expire: 0 });
+    revalidatePath("/admin/settings");
+    return { ok: true, data: { count: value.length } };
+  } catch (e) { return fail(e); }
+}
+
 export async function updateSettingsBulkAction(entries: { key: string; value: Json }[]): Promise<ActionResult<{ updated: number }>> {
   if (!Array.isArray(entries) || !entries.length) return { ok: false, error: "Nothing to save" };
   let updated = 0;

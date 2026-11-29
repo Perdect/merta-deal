@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { site } from "@/config/site";
+import { getPublicSettings } from "@/lib/data/catalog";
+import { LOCALITIES_KEY, nearestLocality, parseLocalities } from "@/lib/localities";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +29,15 @@ export async function GET(req: NextRequest) {
   try {
     // Google first when a key is set; OpenStreetMap whenever Google declines (key restrictions, quota, API off).
     const tryGoogle = Boolean(key) && Date.now() > googleDeniedUntil;
-    const result = (tryGoogle ? await google(lat, lng, key).catch(() => null) : null) ?? await osm(lat, lng);
-    return NextResponse.json(result ?? NO_MATCH);
+    const [found, settings] = await Promise.all([
+      (tryGoogle ? google(lat, lng, key).catch(() => null) : Promise.resolve(null)).then((g) => g ?? osm(lat, lng)),
+      getPublicSettings().catch(() => ({} as Record<string, unknown>)),
+    ]);
+    // The shop's own list of Merta areas names the spot when one is near (OpenStreetMap's "area" for Merta is
+    // usually a road such as "Merta Road", and Google's geocoder is not enabled on the key).
+    const near = nearestLocality(lat, lng, parseLocalities(settings[LOCALITIES_KEY]));
+    if (near) return NextResponse.json({ ...(found ?? { ok: true, source: "osm", formatted: `${near.name}, ${site.city}` }), area: near.name, city: (found && found.city) || site.city, locality: true });
+    return NextResponse.json(found ?? NO_MATCH);
   } catch {
     return NextResponse.json(NO_MATCH);
   }

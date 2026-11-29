@@ -6,6 +6,7 @@ import { SettingsForm, type SettingsGroup } from "@/components/admin/settings-ed
 import { AdminPageHeader, Panel, ErrorBlock, StatusPill } from "@/components/admin/kit";
 import { TimingPolicyPanel } from "@/components/admin/orders-sla/timing-policy";
 import { StoreLocationPanel } from "@/components/admin/store-location";
+import { LocalitiesPanel } from "@/components/admin/localities-panel";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -33,14 +34,16 @@ const titleCase = (g: string) => g.replace(/_/g, " ").replace(/^\w/, (c) => c.to
 
 export default async function AdminSettingsPage() {
   const settings = await getSettings();
-  const groups: SettingsGroup[] = [...new Set(settings.map((s) => s.group))]
+  const listed = settings.filter((s) => s.key !== "service_localities"); // edited in its own panel
+  const groups: SettingsGroup[] = [...new Set(listed.map((s) => s.group))]
     .sort((a, b) => (GROUP_META[a]?.order ?? 99) - (GROUP_META[b]?.order ?? 99) || a.localeCompare(b))
-    .map((g) => ({ id: g, title: GROUP_META[g]?.title ?? titleCase(g), description: GROUP_META[g]?.description, settings: inOrder(g, settings.filter((s) => s.group === g)) }));
+    .map((g) => ({ id: g, title: GROUP_META[g]?.title ?? titleCase(g), description: GROUP_META[g]?.description, settings: inOrder(g, listed.filter((s) => s.group === g)) }));
   const integrations = integrationStatus();
 
   const aside = (
     <>
     <StoreLocationPanel value={settings.find((s) => s.key === "pickup_point")?.value} />
+    <LocalitiesPanel value={settings.find((s) => s.key === "service_localities")?.value} center={(() => { const v = settings.find((s) => s.key === "pickup_point")?.value as { lat?: unknown; lng?: unknown } | undefined; return v && typeof v.lat === "number" && typeof v.lng === "number" ? { lat: v.lat, lng: v.lng } : null; })()} />
     <TimingPolicyPanel settings={settings} />
     <Panel title="Integrations" description="Read-only. Set the environment variables and redeploy." actions={<Link href="/setup" className="text-xs font-semibold text-brand-700 hover:underline">Setup guide</Link>} flush>
       <ul className="divide-y divide-line border-t border-line">
