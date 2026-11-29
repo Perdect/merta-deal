@@ -292,7 +292,9 @@
    property) still work on the same element. No fill mode on purpose: a filled transform animation keeps the card
    a stacking context (and a containing block for fixed children) for good; outside its entry range the card is
    simply its normal self. */
-@keyframes reveal-rise { from { opacity: 0; transform: translateY(16px) scale(0.985) } to { opacity: 1; transform: none } }
+/* No opacity in the reveal (owner, 29 Nov 2026): cards entering at the bottom of the screen looked faded and
+   "blurry" until most of them was on screen. Only a small rise remains, so a card is always fully clear. */
+@keyframes reveal-rise { from { transform: translateY(12px) } to { transform: none } }
 @utility reveal {
   @media (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
