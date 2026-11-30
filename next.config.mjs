@@ -15,6 +15,10 @@ const RETIRED_CATEGORIES = {
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Build gently (30 Nov 2026): Hostinger's build machine starts 63 workers, and 63 product pages read from the
+  // free Supabase plan at once hit its statement timeout ("product_detail failed: canceling statement due to
+  // statement timeout") and failed the whole deploy. Four workers, a few pages each, and a retry per page.
+  experimental: { cpus: 4, staticGenerationMaxConcurrency: 4, staticGenerationRetryCount: 3 },
   // Native packages stay outside the server bundle (webpack, used for the Hostinger build, would otherwise try
   // to bundle their .node binaries; Turbopack externalises them by itself).
   serverExternalPackages: ["@imgly/background-removal-node", "onnxruntime-node", "sharp"],

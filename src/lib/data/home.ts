@@ -134,7 +134,9 @@ const cachedHomeData = unstable_cache(async (essentialSlugs: string[], welcomeCo
   const dealGroup = (key: string, name: string, href: string, color: string | null, picture: string | null, list: ProductCard[]): DealGroup | null => list.length
     ? { key, name, href, color, picture, pct: Math.round(Number(list[0].discount_pct)), count: list.length, images: [...new Set(list.map((p) => p.image_url).filter(Boolean) as string[])].slice(0, 3) }
     : null;
-  const dealQuery = `sort=discount&minDiscount=${DEAL_MIN_PCT}&inStock=1`;
+  // A Deal Zone tile opens its line sorted by the biggest discount, with no filter switched on (owner 30 Nov
+  // 2026: "Filters 2" appearing by itself on the category looked like a fault).
+  const dealQuery = "sort=discount";
   const deals = top.map((c) => dealGroup(c.slug, c.name, `/c/${c.slug}?${dealQuery}`, c.color, c.image_url, onDeal.filter((p) => topSlugOf(p) === c.slug)))
     .filter((d): d is DealGroup => d !== null);
 
