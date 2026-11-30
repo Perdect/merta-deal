@@ -159,6 +159,7 @@ export function friendlyError(err: unknown): string {
     NEGATIVE_STOCK: "Stock cannot go below zero.",
     RESERVATION_MISMATCH: "Reserved stock does not match this order. Check the inventory passbook before retrying.",
     PASSBOOK_IMMUTABLE: "Passbook entries cannot be changed. Record a correction instead.",
+    PRODUCT_HAS_HISTORY: "This product has records that must be kept (orders, stock, purchases, reviews or price changes). Archive it instead.",
     ORDER_NOT_DELIVERED: "You can review an order after it is delivered.",
     INSUFFICIENT_STOCK: "Some items just sold out. Review your cart and try again.",
     CONFIRMATION_REQUIRED: "Confirm before saving this change.",

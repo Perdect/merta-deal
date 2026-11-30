@@ -327,6 +327,7 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
     history.purchases ? `${history.purchases} purchase record${history.purchases === 1 ? "" : "s"}` : null,
     history.packing ? `${history.packing} packing scan${history.packing === 1 ? "" : "s"}` : null,
     history.reviews ? `${history.reviews} review${history.reviews === 1 ? "" : "s"}` : null,
+    history.priceChanges ? `${history.priceChanges} price change${history.priceChanges === 1 ? "" : "s"}` : null,
   ].filter(Boolean) as string[] : [];
   const mustArchive = Boolean(history?.protected);
 
@@ -542,9 +543,9 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
               </div>
             </CollapsibleSection>
           ) : product ? (
-            <CollapsibleSection id="pe-danger" title="Delete product" icon={Trash2} open={open.danger} onOpenChange={toggle("danger")} summary="No orders or stock history, so it can be deleted">
+            <CollapsibleSection id="pe-danger" title="Delete product" icon={Trash2} open={open.danger} onOpenChange={toggle("danger")} summary="Nothing on record, so it can be deleted">
               <div className="space-y-3">
-                <p className="text-sm text-ink-2">This product has never been ordered, stocked or bought from a supplier, so it can be deleted for good, with its price. To keep it for later, deactivate it instead.</p>
+                <p className="text-sm text-ink-2">Nothing is on record for this product: no orders, stock records, purchases, packing scans, reviews or price changes. It can be deleted permanently, with its listing and price. To keep it for later, deactivate it instead.</p>
                 <button type="button" className={btn.danger} onClick={() => setDel(true)} disabled={busy !== null}><Trash2 className="h-4 w-4" aria-hidden />Delete product</button>
               </div>
             </CollapsibleSection>
@@ -558,7 +559,7 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
         onChange={(next, c) => { setBrandList(next); if (c.kind === "add") set("brand_id", c.id); if (c.kind === "delete" && f.brand_id === c.id) set("brand_id", null); }} />
 
       <ConfirmDialog open={del} onClose={() => setDel(false)} tone="danger" title={`Delete “${product?.name ?? "this product"}”?`}
-        description="This can't be undone. The product and its price are removed for good."
+        description={`“${product?.name ?? "This product"}” will be deleted permanently, with its listing and price. This can't be undone.`}
         confirmLabel="Delete product" loading={busy === "delete"} onConfirm={remove} />
 
       <ConfirmDialog open={arch} onClose={() => setArch(false)} title={`Archive “${product?.name ?? "this product"}”?`}

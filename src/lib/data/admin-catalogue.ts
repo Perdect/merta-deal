@@ -308,6 +308,8 @@ export function withSubcategories(categories: { id: string; parent_id: string | 
  */
 export type ProductHistory = {
   orders: number; stockEntries: number; purchases: number; packing: number; reviews: number;
+  /** Price changes and scheduled price changes (price_history / scheduled_price_changes). */
+  priceChanges: number;
   /** True when anything above exists, or could not be checked. */
   protected: boolean;
   /** A count could not be read, so deletion is not offered. */
@@ -323,7 +325,7 @@ export async function getProductHistory(productId: string): Promise<ProductHisto
   };
   const { data: listings, error: lErr } = await supabase.from("inventory").select("id").eq("product_id", productId);
   const ids = (listings ?? []).map((l) => l.id);
-  const [orders, passbook, movements, poLines, grLines, packing, reviews] = await Promise.all([
+  const [orders, passbook, movements, poLines, grLines, packing, reviews, prices, scheduled] = await Promise.all([
     count("order_items", "product_id", productId),
     count("inventory_passbook", "product_id", productId),
     ids.length ? count("inventory_movements", "inventory_id", ids) : Promise.resolve(0),
@@ -331,15 +333,17 @@ export async function getProductHistory(productId: string): Promise<ProductHisto
     count("goods_receipt_lines", "product_id", productId),
     count("order_pack_events", "product_id", productId),
     count("reviews", "product_id", productId),
+    count("price_history", "product_id", productId),
+    count("scheduled_price_changes", "product_id", productId),
   ]);
   // Passbook rows on the product's own listings too (product_id can be blank on old rows).
   const listingPassbook = ids.length ? await count("inventory_passbook", "inventory_id", ids) : 0;
-  const parts = [orders, passbook, movements, poLines, grLines, packing, reviews, listingPassbook];
+  const parts = [orders, passbook, movements, poLines, grLines, packing, reviews, prices, scheduled, listingPassbook];
   const unknown = Boolean(lErr) || parts.some((n) => n === null);
   const n = (v: number | null) => v ?? 0;
   const history = {
     orders: n(orders), stockEntries: Math.max(n(passbook), n(listingPassbook), n(movements)), purchases: n(poLines) + n(grLines),
-    packing: n(packing), reviews: n(reviews), unknown,
+    packing: n(packing), reviews: n(reviews), priceChanges: n(prices) + n(scheduled), unknown,
   };
-  return { ...history, protected: unknown || history.orders + history.stockEntries + history.purchases + history.packing + history.reviews > 0 };
+  return { ...history, protected: unknown || history.orders + history.stockEntries + history.purchases + history.packing + history.reviews + history.priceChanges > 0 };
 }

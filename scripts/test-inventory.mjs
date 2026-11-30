@@ -162,11 +162,11 @@ ok("a product with no orders and no stock history deletes, listing and all", fre
 const stocked = await mk("Stocked Test Item");
 await q(`select public.adjust_stock($1::uuid, 50, 'restock', 'Opening stock')`, [stocked.inv]);
 const stockedErr = await err(`delete from products where id = $1`, [stocked.id]);
-ok("a product with stock history is refused by the database itself, and nothing is half-deleted", /PASSBOOK_IMMUTABLE/.test(stockedErr ?? "")
+ok("a product with stock history is refused by the database itself, and nothing is half-deleted", /PRODUCT_HAS_HISTORY|PASSBOOK_IMMUTABLE/.test(stockedErr ?? "")
   && (await one(`select count(*)::int n from products where id = $1`, [stocked.id])).n === 1 && (await one(`select count(*)::int n from inventory where id = $1`, [stocked.inv])).n === 1 && (await pb(stocked.inv)).length === 1, stockedErr ?? "");
 const soldProduct = (await one(`select product_id from inventory where id = $1`, [A])).product_id;
 const soldErr = await err(`delete from products where id = $1`, [soldProduct]);
-ok("a product with past orders is refused too, and keeps its order lines and passbook", /foreign key|violates|PASSBOOK_IMMUTABLE/i.test(soldErr ?? "") && (await one(`select count(*)::int n from order_items where product_id = $1`, [soldProduct])).n > 0 && (await pb(A)).length >= 4, soldErr ?? "");
+ok("a product with past orders is refused too, and keeps its order lines and passbook", /PRODUCT_HAS_HISTORY|foreign key|violates|PASSBOOK_IMMUTABLE/i.test(soldErr ?? "") && (await one(`select count(*)::int n from order_items where product_id = $1`, [soldProduct])).n > 0 && (await pb(A)).length >= 4, soldErr ?? "");
 
 // Archive = switch the product off. A customer has it in the cart before it is archived.
 // Three of them clear the minimum order, so checkout reaches the line itself.
@@ -197,6 +197,33 @@ await db.exec(`reset role`);
 ok("a customer cannot delete or un-archive a product", (await one(`select is_active from products where id = $1`, [stocked.id])).is_active === false && (await one(`select count(*)::int n from products where id = $1`, [stocked.id])).n === 1, `${custDel ?? ""} ${custArch ?? ""}`);
 const someRow = (await q(`select id from inventory_passbook order by id desc limit 1`))[0];
 ok("the passbook still refuses any change, update and delete", /PASSBOOK_IMMUTABLE/.test((await err(`update inventory_passbook set product_id = null where id = $1`, [someRow.id])) ?? "") && /PASSBOOK_IMMUTABLE/.test((await err(`delete from inventory_passbook where id = $1`, [someRow.id])) ?? ""));
+
+console.log("The database decides what can be deleted (0071)");
+await as(ADMIN);
+ok("the refusal names what is on record", /PRODUCT_HAS_HISTORY: .*stock record/.test(stockedErr ?? ""), stockedErr ?? "");
+const reviewed = await mk("Reviewed Only Item");
+await q(`insert into reviews (user_id, target, product_id, rating) values ($1, 'product', $2, 4)`, [CUST, reviewed.id]);
+const revErr = await err(`delete from products where id = $1`, [reviewed.id]);
+ok("a product with only a review is refused, and the review is kept (it used to cascade away)", /PRODUCT_HAS_HISTORY: .*review/.test(revErr ?? "") && (await one(`select count(*)::int n from reviews where product_id = $1`, [reviewed.id])).n === 1, revErr ?? "");
+const repriced = await mk("Repriced Only Item");
+await q(`update inventory set selling_price = 45 where id = $1`, [repriced.inv]);
+const priceErr = await err(`delete from products where id = $1`, [repriced.id]);
+ok("a product with only a price change is refused, and its price history is kept", /PRODUCT_HAS_HISTORY: .*price change/.test(priceErr ?? "") && (await one(`select count(*)::int n from price_history where product_id = $1`, [repriced.id])).n >= 1, priceErr ?? "");
+const listErr = await err(`delete from inventory where id = $1`, [stocked.inv]);
+ok("a listing with stock records cannot be deleted on its own either", /PRODUCT_HAS_HISTORY/.test(listErr ?? "") && (await pb(stocked.inv)).length >= 1, listErr ?? "");
+const counts = (await one(`select public.admin_product_history($1::uuid) h`, [stocked.id])).h;
+ok("admin_product_history gives the admin screen the same counts", Number(counts.stock) >= 1 && Number(counts.orders) === 0);
+const fresh3 = await mk("Brand New Delete Item");
+const fresh3Err = await err(`delete from products where id = $1`, [fresh3.id]);
+ok("a product with nothing on record still deletes, listing and all", fresh3Err === null && (await one(`select count(*)::int n from inventory where id = $1`, [fresh3.inv])).n === 0, fresh3Err ?? "");
+const keep = await mk("Customer Delete Attempt");
+await as(CUST);
+ok("a customer cannot read the history counts", /FORBIDDEN/.test((await err(`select public.admin_product_history($1::uuid)`, [keep.id])) ?? ""));
+await db.exec(`set role authenticated`);
+await err(`delete from products where id = $1`, [keep.id]);
+await db.exec(`reset role`);
+ok("a customer's direct delete removes nothing", (await one(`select count(*)::int n from products where id = $1`, [keep.id])).n === 1);
+await as(ADMIN);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

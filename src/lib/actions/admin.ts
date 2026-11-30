@@ -192,7 +192,7 @@ export async function setProductFlagsAction(id: string, flags: { is_active?: boo
 }
 
 /** Said when a product has history that must be kept: it can be archived, not deleted. */
-const ARCHIVE_INSTEAD = "This product has order, stock or purchase history, which is kept. Archive it instead: it disappears from the shop and can't be bought, and its history stays.";
+const ARCHIVE_INSTEAD = "This product has orders, stock records, purchases, packing scans, reviews or price changes on record, and those are kept. Archive it instead: it disappears from the shop and can't be bought, and its records stay.";
 
 /**
  * Permanently deletes a product that has never been ordered, stocked, bought from a supplier, packed or
@@ -211,7 +211,8 @@ export async function deleteProductAction(id: string): Promise<ActionResult> {
     if (history.protected) return { ok: false, error: ARCHIVE_INSTEAD };
     const { error } = await supabase.from("products").delete().eq("id", id);
     if (error) {
-      const kept = error.code === "23503" || /PASSBOOK_IMMUTABLE/.test(error.message);
+      // The database names what is on record (PRODUCT_HAS_HISTORY, 0071); the restrict / passbook guards stand behind it.
+      const kept = error.code === "23503" || /PASSBOOK_IMMUTABLE|PRODUCT_HAS_HISTORY/.test(error.message);
       return { ok: false, error: kept ? ARCHIVE_INSTEAD : friendlyError(error) };
     }
     await audit("product.delete", "products", id, before, null);
