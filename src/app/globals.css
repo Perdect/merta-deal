@@ -6,8 +6,8 @@
    brand-600 inside its portal). Logo green #329537 stays the same everywhere. Saffron accent, warm neutrals.
    ------------------------------------------------------------------------ */
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter-ext), var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-jakarta-ext), var(--font-jakarta), var(--font-inter-ext), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
   /* Customer portal (default): green #15803D on brand-600, the shade buttons, links and selected
      states use. 5.0:1 against white, so it passes WCAG AA for text too. Admin and rider portals
@@ -273,8 +273,8 @@
 :root { --font-hindi: "Noto Sans Devanagari"; }
 /* Rider app in Hindi: Devanagari glyphs from Noto, Latin and digits still from the brand faces. */
 @utility font-hindi {
-  font-family: var(--font-inter), var(--font-hindi), ui-sans-serif, system-ui, sans-serif;
-  & h1, & h2, & h3, & h4, & .font-display { font-family: var(--font-jakarta), var(--font-hindi), ui-sans-serif, system-ui, sans-serif; }
+  font-family: var(--font-inter-ext), var(--font-inter), var(--font-hindi), ui-sans-serif, system-ui, sans-serif;
+  & h1, & h2, & h3, & h4, & .font-display { font-family: var(--font-jakarta-ext), var(--font-jakarta), var(--font-hindi), ui-sans-serif, system-ui, sans-serif; }
 }
 
 @utility skeleton {
