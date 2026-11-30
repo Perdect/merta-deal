@@ -225,7 +225,7 @@ export async function brandUsageAction(id: string): Promise<ActionResult<{ produ
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid brand" };
   try {
     const supabase = await requireAdmin();
-    const { count, error } = await supabase.from("products").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("brand_id", id);
+    const { count, error } = await supabase.from("products").select("id", { count: "exact", head: true }).eq("brand_id", id);
     if (error) return fail(error);
     return { ok: true, data: { products: count ?? 0 } };
   } catch (e) { return fail(e); }

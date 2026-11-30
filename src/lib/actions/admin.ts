@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { adminRpc } from "@/lib/data/admin";
+import { getProductHistory } from "@/lib/data/admin-catalogue";
 import { deliverRiderAlerts } from "@/lib/notifications/rider-alerts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { friendlyError, slugify } from "@/lib/utils";
@@ -190,27 +191,32 @@ export async function setProductFlagsAction(id: string, flags: { is_active?: boo
   } catch (e) { return fail(e); }
 }
 
+/** Said when a product has history that must be kept: it can be archived, not deleted. */
+const ARCHIVE_INSTEAD = "This product has order, stock or purchase history, which is kept. Archive it instead: it disappears from the shop and can't be bought, and its history stays.";
+
 /**
- * Deletes a product (owner, 30 Nov 2026). `admin_delete_product` (0071) removes the row when nothing is on
- * record; otherwise it removes the product from the shop and every admin list (stock to zero, address freed)
- * and keeps it only inside past bills, stock records and price history, which cannot change.
- * `mode` says which happened, so the toast can say it plainly.
+ * Permanently deletes a product that has never been ordered, stocked, bought from a supplier, packed or
+ * reviewed. Anything with history is refused with ARCHIVE_INSTEAD (see getProductHistory). The delete is
+ * one statement, so the product, its listing and its own rows (price history, cart lines, wishlists) go
+ * together or not at all; the database's own guards (order lines restrict, the passbook refuses any
+ * change) still stand behind the check if history appears between the check and the delete.
  */
-export async function deleteProductAction(id: string): Promise<ActionResult<{ mode: "deleted" | "removed" }>> {
+export async function deleteProductAction(id: string): Promise<ActionResult> {
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid product" };
   try {
     const supabase = await requireAdmin();
     const { data: before } = await supabase.from("products").select("*").eq("id", id).maybeSingle();
-    if (!before || before.deleted_at) return { ok: false, error: "This product no longer exists." };
-    const { data, error } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ data: { mode?: string } | null; error: { message: string; code?: string } | null }>)("admin_delete_product", { p_product_id: id });
+    if (!before) return { ok: false, error: "This product no longer exists." };
+    const history = await getProductHistory(id);
+    if (history.protected) return { ok: false, error: ARCHIVE_INSTEAD };
+    const { error } = await supabase.from("products").delete().eq("id", id);
     if (error) {
-      if (/admin_delete_product/.test(error.message) && /(not find|does not exist)/i.test(error.message)) return { ok: false, error: "Delete is not switched on yet: the database update 0071 has not been run." };
-      return { ok: false, error: friendlyError(error) };
+      const kept = error.code === "23503" || /PASSBOOK_IMMUTABLE/.test(error.message);
+      return { ok: false, error: kept ? ARCHIVE_INSTEAD : friendlyError(error) };
     }
-    const mode = data?.mode === "deleted" ? "deleted" : "removed";
-    await audit("product.delete", "products", id, before, { mode });
+    await audit("product.delete", "products", id, before, null);
     revalidate("/admin/products", `/admin/products/${id}`, `/p/${before.slug}`, "/");
-    return { ok: true, data: { mode } };
+    return { ok: true, data: undefined };
   } catch (e) { return fail(e); }
 }
 

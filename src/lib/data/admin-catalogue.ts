@@ -61,8 +61,7 @@ const unwrapOffer = (o: unknown): Listing | null => (Array.isArray(o) ? ((o[0] a
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Filterable = { eq: any; in: any; is: any; not: any; or: any };
 function applyProductFilters<Q extends Filterable>(query: Q, f: ProductFilters, withStatus = true): Q {
-  // A deleted product (admin_delete_product, 0071) is gone from every admin list; its records keep it.
-  let q = query.is("deleted_at", null);
+  let q = query;
   if (withStatus) {
     if (!f.status || f.status === "active") q = q.eq("is_active", true);
     else if (f.status === "archived" || f.status === "inactive") q = q.eq("is_active", false);
@@ -185,7 +184,7 @@ export async function getCatalogueProduct(id: string): Promise<{ data: ProductDe
   const supabase = await createClient();
   const { data: product, error } = await supabase.from("products").select("*").eq("id", id).maybeSingle();
   if (error) return { data: null, error: error.message };
-  if (!product || product.deleted_at) return { data: null, error: null };
+  if (!product) return { data: null, error: null };
   const [listing, category, brand] = await Promise.all([
     supabase.from("inventory").select(LISTING_COLS).eq("product_id", id).maybeSingle(),
     supabase.from("categories").select("id, name").eq("id", product.category_id).maybeSingle(),
@@ -213,7 +212,7 @@ export async function getCategoriesWithCounts(): Promise<{ categories: CategoryR
   const supabase = await createClient();
   const [cats, prods] = await Promise.all([
     supabase.from("categories").select("*").order("sort_order").order("name"),
-    supabase.from("products").select("category_id").is("deleted_at", null),
+    supabase.from("products").select("category_id"),
   ]);
   const error = cats.error?.message ?? prods.error?.message ?? null;
   const counts: Record<string, number> = {};
@@ -245,7 +244,7 @@ export async function listCatalogueBrands(f: { q?: string; status?: string; page
   const brands = (list.data ?? []) as BrandRow[];
   const perBrand: Record<string, number> = {};
   if (brands.length) {
-    const p = await supabase.from("products").select("brand_id").is("deleted_at", null).in("brand_id", brands.map((b) => b.id));
+    const p = await supabase.from("products").select("brand_id").in("brand_id", brands.map((b) => b.id));
     for (const r of p.data ?? []) if (r.brand_id) perBrand[r.brand_id] = (perBrand[r.brand_id] ?? 0) + 1;
   }
   return { items: brands.map((b) => ({ ...b, products: perBrand[b.id] ?? 0 })), total: list.count ?? 0, page, pageSize: PAGE_SIZE, error: null, counts };
