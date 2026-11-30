@@ -198,5 +198,30 @@ ok("a customer cannot delete or un-archive a product", (await one(`select is_act
 const someRow = (await q(`select id from inventory_passbook order by id desc limit 1`))[0];
 ok("the passbook still refuses any change, update and delete", /PASSBOOK_IMMUTABLE/.test((await err(`update inventory_passbook set product_id = null where id = $1`, [someRow.id])) ?? "") && /PASSBOOK_IMMUTABLE/.test((await err(`delete from inventory_passbook where id = $1`, [someRow.id])) ?? ""));
 
+console.log("Delete for every product (0071)");
+await as(ADMIN);
+const fresh2 = await mk("Never Stocked Delete Item");
+const r1 = (await one(`select public.admin_delete_product($1::uuid) r`, [fresh2.id])).r;
+ok("admin_delete_product removes a product with nothing on record", r1.mode === "deleted" && (await one(`select count(*)::int n from products where id = $1`, [fresh2.id])).n === 0);
+await q(`update products set is_active = true where id = $1`, [stocked.id]);
+await as(CUST); await q(`select public.add_to_cart($1::uuid, 2)`, [stocked.inv]); await as(ADMIN);
+const pbN = (await pb(stocked.inv)).length;
+const slugBefore = (await one(`select slug from products where id = $1`, [stocked.id])).slug;
+const r2 = (await one(`select public.admin_delete_product($1::uuid) r`, [stocked.id])).r;
+const after2 = await one(`select deleted_at, is_active, slug from products where id = $1`, [stocked.id]);
+ok("a stocked product is removed: kept for its records, switched off, address freed", r2.mode === "removed" && after2.deleted_at !== null && after2.is_active === false && after2.slug !== slugBefore && after2.slug.includes("-deleted-"));
+ok("its available stock goes to zero through one recorded passbook entry", (await bal(stocked.inv)).available === 0 && (await pb(stocked.inv)).length === pbN + 1);
+ok("it is taken out of customers' carts", (await one(`select count(*)::int n from cart_items where inventory_id = $1`, [stocked.inv])).n === 0);
+const ov2 = (await one(`select public.admin_inventory_overview(null, null, null, 500, 0) r`)).r;
+ok("the inventory screen no longer lists it", !ov2.rows.some((x) => x.id === stocked.inv));
+ok("a second delete is a no-op", (await one(`select public.admin_delete_product($1::uuid) r`, [stocked.id])).r.already === true && (await pb(stocked.inv)).length === pbN + 1);
+const soldLines = (await one(`select count(*)::int n from order_items where product_id = $1`, [histProduct])).n;
+const r3 = (await one(`select public.admin_delete_product($1::uuid) r`, [histProduct])).r;
+ok("a product that was sold is removed and every order line is kept", r3.mode === "removed" && (await one(`select count(*)::int n from order_items where product_id = $1`, [histProduct])).n === soldLines && soldLines > 0);
+const victim = await mk("Customer Cannot Delete");
+await as(CUST);
+ok("a customer cannot call it", /FORBIDDEN/.test((await err(`select public.admin_delete_product($1::uuid)`, [victim.id])) ?? ""));
+await as(ADMIN);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

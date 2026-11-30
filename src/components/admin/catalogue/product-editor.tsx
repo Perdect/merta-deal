@@ -309,9 +309,11 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
     setBusy("delete");
     const r = await deleteProductAction(product!.id);
     setBusy(null);
-    if (r.ok) { setBase(state); toast.success("Product deleted"); router.push("/admin/products"); router.refresh(); }
-    // History may have appeared since the page loaded: reload it, so the Archive option shows.
-    else { toast.error("Couldn't delete the product", r.error); setDel(false); router.refresh(); }
+    if (r.ok) {
+      setBase(state);
+      toast.success("Product deleted", r.data.mode === "removed" ? "Gone from the shop and your lists. Past orders and stock records still show its name." : undefined);
+      router.push("/admin/products"); router.refresh();
+    } else { toast.error("Couldn't delete the product", r.error); setDel(false); router.refresh(); }
   };
 
   const archive = async () => {
@@ -525,27 +527,25 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
             </CollapsibleSection>
           ) : null}
 
-          {/* ---------- Delete or archive ---------- */}
-          {product && mustArchive ? (
-            <CollapsibleSection id="pe-danger" title={f.is_active ? "Archive product" : "Archived"} icon={Archive} open={open.danger} onOpenChange={toggle("danger")}
-              summary={f.is_active ? "Has history, so it can be archived, not deleted" : "Hidden from customers; history kept"}>
+          {/* ---------- Delete (owner, 30 Nov 2026: every product can be deleted) ---------- */}
+          {product ? (
+            <CollapsibleSection id="pe-danger" title="Delete product" icon={Trash2} open={open.danger} onOpenChange={toggle("danger")}
+              summary={mustArchive ? "Delete, or archive to hide it for now" : "Never ordered or stocked: deleted for good"}>
               <div className="space-y-3">
                 <p className="text-sm text-ink-2">
-                  {history?.unknown && !kept.length
-                    ? "Its history could not be checked just now, so it can't be deleted. Archiving is always safe."
-                    : <>This product can&apos;t be deleted because its history is kept{kept.length ? <>: {kept.join(", ")}</> : null}.</>}
-                  {" "}Archiving hides it from the shop and stops new orders; past orders, stock records and bills stay exactly as they are.
+                  {mustArchive
+                    ? <>Deleting removes it from the shop and from your product and stock lists. {kept.length ? <>Its {kept.join(", ")} stay in past orders and the stock history under its name.</> : <>Anything already recorded against it stays under its name.</>} This can&apos;t be undone.</>
+                    : <>This product has never been ordered, stocked or bought from a supplier, so it is deleted for good, with its price.</>}
                 </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btn.danger} onClick={() => setDel(true)} disabled={busy !== null}><Trash2 className="h-4 w-4" aria-hidden />Delete product</button>
+                  {f.is_active
+                    ? <button type="button" className={btn.outline} onClick={() => setArch(true)} disabled={busy !== null}><Archive className="h-4 w-4" aria-hidden />Archive instead</button>
+                    : null}
+                </div>
                 {f.is_active
-                  ? <button type="button" className={btn.danger} onClick={() => setArch(true)} disabled={busy !== null}><Archive className="h-4 w-4" aria-hidden />Archive product</button>
-                  : <p className="text-sm font-medium text-ink">Archived: customers don&apos;t see it and can&apos;t buy it. Use Activate at the top of the page to sell it again.</p>}
-              </div>
-            </CollapsibleSection>
-          ) : product ? (
-            <CollapsibleSection id="pe-danger" title="Delete product" icon={Trash2} open={open.danger} onOpenChange={toggle("danger")} summary="No orders or stock history, so it can be deleted">
-              <div className="space-y-3">
-                <p className="text-sm text-ink-2">This product has never been ordered, stocked or bought from a supplier, so it can be deleted for good, with its price. To keep it for later, deactivate it instead.</p>
-                <button type="button" className={btn.danger} onClick={() => setDel(true)} disabled={busy !== null}><Trash2 className="h-4 w-4" aria-hidden />Delete product</button>
+                  ? <p className="text-xs text-ink-3">Archive hides it from customers and keeps it in your Archived list, so you can sell it again later.</p>
+                  : <p className="text-xs text-ink-3">Archived now: customers don&apos;t see it. Use Activate at the top of the page to sell it again.</p>}
               </div>
             </CollapsibleSection>
           ) : null}
@@ -558,7 +558,9 @@ export function ProductEditor({ product, listing, movements = [], scan = null, s
         onChange={(next, c) => { setBrandList(next); if (c.kind === "add") set("brand_id", c.id); if (c.kind === "delete" && f.brand_id === c.id) set("brand_id", null); }} />
 
       <ConfirmDialog open={del} onClose={() => setDel(false)} tone="danger" title={`Delete “${product?.name ?? "this product"}”?`}
-        description="This can't be undone. The product and its price are removed for good."
+        description={mustArchive
+          ? "It disappears from the shop and from your product and stock lists, and any stock left is set to zero. Past orders and stock records keep its name. This can't be undone."
+          : "This can't be undone. The product and its price are removed for good."}
         confirmLabel="Delete product" loading={busy === "delete"} onConfirm={remove} />
 
       <ConfirmDialog open={arch} onClose={() => setArch(false)} title={`Archive “${product?.name ?? "this product"}”?`}

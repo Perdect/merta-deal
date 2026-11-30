@@ -129,7 +129,7 @@ export type ProductListRow = Pick<Product, "id" | "name" | "slug" | "pack_label"
 export const listProducts = cache(async (opts: { q?: string; category?: string; brand?: string; active?: string; page?: number }): Promise<Paged<ProductListRow>> => {
   const supabase = await createClient();
   const page = opts.page ?? 1;
-  let q = supabase.from("products").select("id, name, slug, pack_label, mrp, image_url, is_active, is_local, is_veg, popularity_score, created_at, category:categories(name), brand:brands(name)", { count: "exact" }).order("created_at", { ascending: false }).range(...pageRange(page));
+  let q = supabase.from("products").select("id, name, slug, pack_label, mrp, image_url, is_active, is_local, is_veg, popularity_score, created_at, category:categories(name), brand:brands(name)", { count: "exact" }).is("deleted_at", null).order("created_at", { ascending: false }).range(...pageRange(page));
   if (opts.category) q = q.eq("category_id", opts.category);
   if (opts.brand) q = q.eq("brand_id", opts.brand);
   if (opts.active === "1") q = q.eq("is_active", true);
@@ -159,7 +159,7 @@ export const getAllCategories = cache(async (): Promise<CategoryRow[]> => {
 
 export const getCategoryProductCounts = cache(async (): Promise<Record<string, number>> => {
   const supabase = await createClient();
-  const { data } = await supabase.from("products").select("category_id");
+  const { data } = await supabase.from("products").select("category_id").is("deleted_at", null);
   const out: Record<string, number> = {};
   for (const r of data ?? []) out[r.category_id] = (out[r.category_id] ?? 0) + 1;
   return out;
@@ -174,7 +174,7 @@ export const getAllBrands = cache(async (): Promise<BrandRow[]> => {
 
 export const getBrandProductCounts = cache(async (): Promise<Record<string, number>> => {
   const supabase = await createClient();
-  const { data } = await supabase.from("products").select("brand_id").not("brand_id", "is", null);
+  const { data } = await supabase.from("products").select("brand_id").is("deleted_at", null).not("brand_id", "is", null);
   const out: Record<string, number> = {};
   for (const r of data ?? []) if (r.brand_id) out[r.brand_id] = (out[r.brand_id] ?? 0) + 1;
   return out;
