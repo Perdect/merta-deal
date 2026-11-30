@@ -30,6 +30,10 @@ import { haptic } from "@/lib/haptics";
 export type BrowseItem = { key: string; node: React.ReactNode };
 
 const ALL = "__all__";
+/** Where the shopper was in a chosen line when they left the home (sessionStorage: this tab only). */
+const SCROLL_KEY = "md-home-line-scroll";
+const SCROLL_TTL_MS = 30 * 60_000;
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
 export function HomeBrowse({ tabs, items, lines, lead }: {
   tabs: CategoryTab[];
@@ -60,13 +64,40 @@ export function HomeBrowse({ tabs, items, lines, lead }: {
   const line = useLineProducts(fullLine ? `/api/search/all?line=${encodeURIComponent(fullLine.key)}` : null);
   const activeTab = tabs.find((t) => t.slug === active);
 
+  // Scroll position inside a chosen line. "All" is drawn by the server, so the browser restores that on
+  // Back by itself; a line's grid arrives after hydration (from the cache when coming Back in the same tab),
+  // so its position is saved when the home is left and put back once that line's grid is on screen.
+  const activeRef = React.useRef(active);
+  React.useEffect(() => { activeRef.current = active; }, [active]);
+  // A layout-effect cleanup runs while the home is being removed, before the router scrolls the product
+  // page to the top, so window.scrollY is still where the shopper was.
+  useIsomorphicLayoutEffect(() => () => {
+    try {
+      if (activeRef.current === ALL) sessionStorage.removeItem(SCROLL_KEY);
+      else sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ line: activeRef.current, y: window.scrollY, at: Date.now() }));
+    } catch { /* storage blocked: Back still returns to the line, at the top */ }
+  }, []);
+  const restored = React.useRef(false);
+  React.useEffect(() => {
+    if (restored.current || active === ALL || line.status !== "ready") return;
+    restored.current = true;
+    let saved: { line?: string; y?: number; at?: number } | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? "null"); sessionStorage.removeItem(SCROLL_KEY); } catch { saved = null; }
+    if (!saved || saved.line !== active || typeof saved.y !== "number" || !saved.at || Date.now() - saved.at > SCROLL_TTL_MS || saved.y < 40) return;
+    const y = saved.y;
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" as ScrollBehavior })));
+  }, [active, line.status]);
+
   /** Choose a tab and keep its pill in view: on a phone the track scrolls, and the choice must not sit off-screen. */
   const select = (slug: string, focus = false) => {
     setActive(slug);
+    restored.current = true; // a tap is a fresh choice: never jump to an old position
     try {
       const url = new URL(window.location.href);
       if (slug === ALL) url.searchParams.delete("line"); else url.searchParams.set("line", slug);
-      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      // Replace, not push: a chip is a view of the same page, so Back still leaves the home (Next 16 merges its
+      // own router state into a native replaceState and keeps useSearchParams in step).
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     } catch { /* the choice still shows; only Back loses it */ }
     const el = railRef.current?.querySelector<HTMLButtonElement>(`[data-slug="${CSS.escape(slug)}"]`);
     if (focus) el?.focus();
