@@ -41,6 +41,15 @@ export function HomeBrowse({ tabs, items, lines, lead }: {
 }) {
   const [active, setActive] = React.useState<string>(ALL);
   const railRef = React.useRef<HTMLDivElement>(null);
+  // The chosen line lives in the address (`/?line=snacks`, owner 30 Nov 2026): Back from a product opened from
+  // that line returns to the same line instead of "All". The page is static, so the address is read after
+  // hydration (the server always draws "All").
+  React.useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("line");
+    if (!wanted || !tabs.some((t) => t.slug === wanted)) return;
+    const tm = setTimeout(() => setActive(wanted), 0);
+    return () => clearTimeout(tm);
+  }, [tabs]);
 
   const options = React.useMemo(() => [{ slug: ALL, name: "All", image: null as string | null }, ...tabs.map((t) => ({ slug: t.slug, name: t.name, image: t.image }))], [tabs]);
 
@@ -54,6 +63,11 @@ export function HomeBrowse({ tabs, items, lines, lead }: {
   /** Choose a tab and keep its pill in view: on a phone the track scrolls, and the choice must not sit off-screen. */
   const select = (slug: string, focus = false) => {
     setActive(slug);
+    try {
+      const url = new URL(window.location.href);
+      if (slug === ALL) url.searchParams.delete("line"); else url.searchParams.set("line", slug);
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch { /* the choice still shows; only Back loses it */ }
     const el = railRef.current?.querySelector<HTMLButtonElement>(`[data-slug="${CSS.escape(slug)}"]`);
     if (focus) el?.focus();
     el?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
@@ -123,7 +137,7 @@ export function HomeBrowse({ tabs, items, lines, lead }: {
             <div className="rounded-lg border border-line bg-card p-6 text-center shadow-card">
               <p className="font-display text-base font-bold text-ink">{activeTab?.name ?? "This category"} is coming soon</p>
               <p className="mt-1 text-sm text-ink-2">We&rsquo;re still stocking this shelf. Everything else is ready to order now.</p>
-              <button type="button" onClick={() => setActive(ALL)} className="tap mt-3 inline-flex min-h-11 items-center rounded-full bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+              <button type="button" onClick={() => select(ALL)} className="tap mt-3 inline-flex min-h-11 items-center rounded-full bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
                 Show everything
               </button>
             </div>
