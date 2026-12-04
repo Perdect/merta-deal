@@ -60,6 +60,15 @@ async function writeDisk(path: string, data: Buffer) {
     await rename(tmp, file); // atomic: a reader never sees half a picture
   } catch { /* disk full or read-only: the picture is still answered */ }
 }
+/** A file in this site's public folder (path already checked against LOCAL, which allows no ".."). */
+async function readPublic(pathname: string): Promise<Buffer | null> {
+  try {
+    const root = join(process.cwd(), "public");
+    const file = join(root, decodeURIComponent(pathname));
+    if (!file.startsWith(root + "/")) return null; // never outside the public folder
+    return await readFile(file);
+  } catch { return null; }
+}
 const supabaseOrigin = (() => { try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin; } catch { return ""; } })();
 
 const webp = (body: BodyInit, source: "disk" | "kept" | "made") => new NextResponse(body, {
@@ -90,8 +99,11 @@ export async function GET(req: NextRequest) {
   const asked = Number(sp.get("w"));
   const width = WIDTHS.find((w) => w >= asked) ?? WIDTHS[WIDTHS.length - 1];
   const quality = Math.min(90, Math.max(40, Number(sp.get("q")) || 72));
-  const original = () => NextResponse.redirect(src, { status: 302, headers: { "Cache-Control": "public, max-age=300" } });
-  const path = keepPath(src, u.startsWith("/"), width, quality);
+  // The fallback for a site picture is its own path, relative (4 Dec 2026): on Hostinger the request's origin is the
+  // server's inside address (https://0.0.0.0:3000), and an absolute redirect sent phones there, so the photo broke.
+  const isLocal = u.startsWith("/");
+  const original = () => new NextResponse(null, { status: 302, headers: { Location: isLocal ? src.pathname : src.toString(), "Cache-Control": "public, max-age=300" } });
+  const path = keepPath(src, isLocal, width, quality);
   const onDisk = await readDisk(path);
   if (onDisk) return webp(new Uint8Array(onDisk), "disk");
   // A source inside the keep folder is already a resized copy: never keep copies of copies.
@@ -117,11 +129,17 @@ export async function GET(req: NextRequest) {
     } catch { /* not kept yet, or storage is slow: make it */ }
   }
   try {
-    const res = await fetch(src, { signal: AbortSignal.timeout(8000), cache: "no-store" });
-    if (!res.ok) return original();
-    const type = res.headers.get("content-type") ?? "";
-    if (!type.startsWith("image/") || type.includes("svg")) return original();
-    const input = Buffer.from(await res.arrayBuffer());
+    // A site picture is read from the server's own public folder when it is there (Hostinger); fetching it through
+    // the request's origin reached https://0.0.0.0:3000 and failed. Vercel keeps public files off the function's
+    // disk, so there it is still fetched.
+    let input: Buffer | null = isLocal ? await readPublic(src.pathname) : null;
+    if (!input) {
+      const res = await fetch(src, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+      if (!res.ok) return original();
+      const type = res.headers.get("content-type") ?? "";
+      if (!type.startsWith("image/") || type.includes("svg")) return original();
+      input = Buffer.from(await res.arrayBuffer());
+    }
     if (input.byteLength > MAX_SOURCE_BYTES) return original();
     const out = await sharp(input, { failOn: "none" }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality, effort: 4 }).toBuffer();
     await writeDisk(path, out);
