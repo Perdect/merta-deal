@@ -34,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { absolute: homeTitle },
     description: homeDescription,
     alternates: { canonical: "/" },
-    openGraph: { type: "website", siteName: site.seoName, locale: "en_IN", url: "/", title: homeTitle, description: homeDescription, images: [{ url: "/og/merta-deal-share-2.jpg", width: 1200, height: 630, alt: `${site.seoName} — online grocery delivery in ${site.city}` }] },
+    openGraph: { type: "website", siteName: site.seoName, locale: "en_IN", url: "/", title: homeTitle, description: homeDescription, images: [{ url: "/og/merta-deal-share-3.jpg", width: 1200, height: 630, alt: `${site.seoName} — online grocery delivery in ${site.city}` }] },
   };
 }
 
@@ -90,9 +90,9 @@ export default async function HomePage() {
           </div>
           <p className="mt-3 text-xs font-medium text-ink-3">{etaLabel} delivery target across {site.city}</p>
         </div>
-        {/* The owner's delivery photo (the same as the sign-in popup), whole and square, from tablets up (29 Nov 2026). */}
+        {/* The owner's picture (6 Dec 2026: a smiling customer taking a Merta Deal bag; the same as the sign-in popup and the link preview), square, from tablets up. */}
         <div className="relative hidden aspect-square w-[220px] shrink-0 overflow-hidden rounded-2xl shadow-card sm:block lg:w-[280px]">
-          <Image src="/brand/login-hero-2.jpg" alt={`A Merta Deal delivery partner handing a grocery bag to a customer in ${site.city}`} fill sizes="280px" className="object-cover" />
+          <Image src="/brand/merta-deal-hero-3.jpg" alt={`A smiling customer receiving a Merta Deal grocery bag in ${site.city}`} fill sizes="280px" className="object-cover" />
         </div>
       </section>
       <CakeRequest />

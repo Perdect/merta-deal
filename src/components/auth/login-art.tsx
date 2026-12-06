@@ -1,11 +1,11 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
-const SRC = "/brand/login-hero-2.jpg";
+const SRC = "/brand/merta-deal-hero-3.jpg";
 
 /**
- * The sign-in picture: the owner's photo of a Merta Deal delivery partner handing a Merta Deal bag to a
- * customer (26 Nov 2026). Decorative, so it is hidden from screen readers. The parent sets the box
+ * The sign-in picture: the owner's picture of a smiling customer taking a Merta Deal bag of daily essentials
+ * (6 Dec 2026; replaced the delivery photo of 26 Nov 2026). Decorative, so it is hidden from screen readers. The parent sets the box
  * (`absolute inset-0 …`).
  *  - default: the photo covers the box (the phone banner on /login, where height is tight);
  *  - `whole` (28 Nov 2026, owner: "image not visible complete"): the whole square photo is shown, centred,
