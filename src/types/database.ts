@@ -1881,6 +1881,8 @@ export type Database = {
           cake_message: boolean
           country_of_origin: string | null
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           description: string | null
           eggless_extra: number
           eggless_option: boolean
@@ -1922,6 +1924,8 @@ export type Database = {
           cake_message?: boolean
           country_of_origin?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string | null
           eggless_extra?: number
           eggless_option?: boolean
@@ -1963,6 +1967,8 @@ export type Database = {
           cake_message?: boolean
           country_of_origin?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string | null
           eggless_extra?: number
           eggless_option?: boolean

@@ -6,7 +6,6 @@ import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { adminRpc } from "@/lib/data/admin";
-import { getProductHistory } from "@/lib/data/admin-catalogue";
 import { deliverRiderAlerts } from "@/lib/notifications/rider-alerts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { friendlyError, slugify } from "@/lib/utils";
@@ -191,33 +190,59 @@ export async function setProductFlagsAction(id: string, flags: { is_active?: boo
   } catch (e) { return fail(e); }
 }
 
-/** Said when a product has history that must be kept: it can be archived, not deleted. */
-const ARCHIVE_INSTEAD = "This product has orders, stock records, purchases, packing scans, reviews or price changes on record, and those are kept. Archive it instead: it disappears from the shop and can't be bought, and its records stay.";
+/** What `admin_delete_product` (0072) answered. */
+type DeleteProductReply = { mode?: string; already?: boolean; images?: string[]; stock_zeroed?: number };
 
 /**
- * Permanently deletes a product that has never been ordered, stocked, bought from a supplier, packed or
- * reviewed. Anything with history is refused with ARCHIVE_INSTEAD (see getProductHistory). The delete is
- * one statement, so the product, its listing and its own rows (price history, cart lines, wishlists) go
- * together or not at all; the database's own guards (order lines restrict, the passbook refuses any
- * change) still stand behind the check if history appears between the check and the delete.
+ * The storage path of a picture this project keeps in the public `product-images` bucket, or null for
+ * anything else (pictures in /public, other sites, another project). Category and brand pictures
+ * (`admin/…`) and the resizer's kept copies (`_resized/…`) are never removed from here.
  */
-export async function deleteProductAction(id: string): Promise<ActionResult> {
+function productImagePath(url: string): string | null {
+  const base = env.supabaseUrl?.replace(/\/+$/, "");
+  if (!base) return null;
+  const prefix = `${base}/storage/v1/object/public/product-images/`;
+  if (!url.startsWith(prefix)) return null;
+  const path = decodeURIComponent(url.slice(prefix.length).split(/[?#]/)[0] ?? "");
+  if (!path || path.includes("..") || path.startsWith("_resized/") || path.startsWith("admin/")) return null;
+  return path;
+}
+
+/**
+ * Deletes a product (owner, 7 Dec 2026: Delete for every product). `admin_delete_product` (0072) decides:
+ *  - `deleted`: nothing is on record, so the row is removed for good with its listing;
+ *  - `removed`: orders, stock records, purchases, packing scans, reviews or price changes reference it, so
+ *    the row stays only as what those records point at, and the product is permanently taken out of the
+ *    shop, every admin list and the inventory screen (stock to zero through the passbook, web address and
+ *    barcode freed, cannot be switched back on). Those records are not changed.
+ * Then the pictures nothing else uses (the function checks other products, past bills, categories,
+ * banners and brands) are removed from Storage with the admin's own session (RLS: admins only). A picture
+ * that fails to go is only left behind as a file; the product is already deleted.
+ */
+export async function deleteProductAction(id: string): Promise<ActionResult<{ mode: "deleted" | "removed"; picturesRemoved: number }>> {
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid product" };
   try {
     const supabase = await requireAdmin();
     const { data: before } = await supabase.from("products").select("*").eq("id", id).maybeSingle();
-    if (!before) return { ok: false, error: "This product no longer exists." };
-    const history = await getProductHistory(id);
-    if (history.protected) return { ok: false, error: ARCHIVE_INSTEAD };
-    const { error } = await supabase.from("products").delete().eq("id", id);
+    if (!before || before.deleted_at) return { ok: false, error: "This product has already been deleted." };
+    const { data, error } = await adminRpc<DeleteProductReply>("admin_delete_product", { p_product_id: id });
     if (error) {
-      // The database names what is on record (PRODUCT_HAS_HISTORY, 0071); the restrict / passbook guards stand behind it.
-      const kept = error.code === "23503" || /PASSBOOK_IMMUTABLE|PRODUCT_HAS_HISTORY/.test(error.message);
-      return { ok: false, error: kept ? ARCHIVE_INSTEAD : friendlyError(error) };
+      if (/admin_delete_product/.test(error.message) && /(could not find|does not exist)/i.test(error.message)) {
+        return { ok: false, error: "Delete is not switched on yet: the database update 0072 has not been run." };
+      }
+      return { ok: false, error: friendlyError(error) };
     }
-    await audit("product.delete", "products", id, before, null);
-    revalidate("/admin/products", `/admin/products/${id}`, `/p/${before.slug}`, "/");
-    return { ok: true, data: undefined };
+    const mode = data?.mode === "deleted" ? "deleted" : "removed";
+    const paths = [...new Set((data?.images ?? []).map(productImagePath).filter((p): p is string => Boolean(p)))];
+    let picturesRemoved = 0;
+    if (paths.length) {
+      const { data: gone, error: sErr } = await supabase.storage.from("product-images").remove(paths);
+      if (sErr) console.error("product delete: pictures left in storage", sErr.message);
+      picturesRemoved = gone?.length ?? 0;
+    }
+    await audit("product.delete", "products", id, before, { mode, stock_zeroed: data?.stock_zeroed ?? 0, pictures_removed: picturesRemoved });
+    revalidate("/admin/products", "/admin/inventory", `/admin/products/${id}`, `/p/${before.slug}`, "/");
+    return { ok: true, data: { mode, picturesRemoved } };
   } catch (e) { return fail(e); }
 }
 

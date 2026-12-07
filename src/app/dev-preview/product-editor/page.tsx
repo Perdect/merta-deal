@@ -2,13 +2,14 @@ import { notFound } from "next/navigation";
 import { ProductEditor } from "@/components/admin/catalogue/product-editor";
 import { AdminPageHeader } from "@/components/admin/kit";
 import { ProductStatusPill, StockPill } from "@/components/admin/catalogue/bits";
-import type { Listing, StockMovement } from "@/lib/data/admin-catalogue";
+import type { Listing, ProductHistory, StockMovement } from "@/lib/data/admin-catalogue";
 import type { Product } from "@/types/app";
 
 /**
  * Development only: the admin product editor with fixture data, so its layout can be checked
  * without an admin session. Nothing here is saved — the server actions refuse without a session.
- * `?state=new` renders the create form instead.
+ * `?state=new` renders the create form instead; `?state=history` gives the product orders, stock records
+ * and price changes, so the Archive or delete section shows what Delete does to a product with records.
  */
 const PRODUCT = {
   id: "00000000-0000-4000-8000-000000000001", name: "Cadbury Dairy Milk Silk", slug: "cadbury-dairy-milk-silk-1-pc",
@@ -31,6 +32,8 @@ const MOVEMENTS: StockMovement[] = [
   { id: "m1", inventory_id: LISTING.id, delta: 24, reason: "restock", note: "Invoice 1123", created_at: "2026-11-14T05:00:00Z", actor: { full_name: "Haji Rehan" } },
   { id: "m2", inventory_id: LISTING.id, delta: -10, reason: "order", note: null, created_at: "2026-11-15T09:00:00Z", actor: null },
 ];
+
+const HISTORY: ProductHistory = { orders: 23, stockEntries: 4, purchases: 0, packing: 0, reviews: 0, priceChanges: 2, protected: true, unknown: false };
 
 const CATEGORIES = [
   { id: "c1", name: "Grocery & Kitchen", parent_id: null, sort_order: 1, is_active: true },
@@ -55,7 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     <div className="mx-auto max-w-[1400px] p-4 pb-32 sm:p-5 sm:pb-32 lg:p-7 lg:pb-32">
       <AdminPageHeader back="/admin/products" title={PRODUCT.name} description="Cadbury · 1 pc · Chocolates"
         meta={<><ProductStatusPill isActive /><StockPill status="in_stock" isActive qty={14} /><span className="text-xs text-ink-4">Updated 2 hours ago</span></>} />
-      <ProductEditor product={{ ...PRODUCT, category_id: "choco", brand_id: "b1" }} listing={LISTING} movements={MOVEMENTS} categories={CATEGORIES} brands={BRANDS} />
+      <ProductEditor product={{ ...PRODUCT, category_id: "choco", brand_id: "b1" }} listing={LISTING} movements={MOVEMENTS} categories={CATEGORIES} brands={BRANDS} history={state === "history" ? HISTORY : null} />
     </div>
   );
 }
