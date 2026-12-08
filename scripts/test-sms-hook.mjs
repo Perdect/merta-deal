@@ -66,7 +66,7 @@ check("answer with no number is a refusal", m.parseParkenResponse("<html>error</
 
 // ---- one real round trip against a stand-in panel -----------------------------
 let seen = null; let answer = "55501"; let delay = 0;
-const stub = createServer((req, res) => { seen = new URL(req.url, "http://x"); setTimeout(() => { res.writeHead(200, { "Content-Type": "text/plain" }); res.end(answer); }, delay); });
+const stub = createServer((req, res) => { seen = new URL(req.url, "http://x"); setTimeout(() => { res.writeHead(200, { "Content-Type": "text/plain" }); res.end(typeof answer === "function" ? answer(seen) : answer); }, delay); });
 await new Promise((r) => stub.listen(0, "127.0.0.1", r));
 const cfg = m.otpSmsConfig({ ...full, PARKEN_SMS_KEY: "test-key", PARKEN_SMS_API_URL: `http://127.0.0.1:${stub.address().port}/api/smsapi` });
 
@@ -81,6 +81,24 @@ answer = "108";
 r = await m.sendOtpSms(cfg, "9876543210", "482913");
 check("low credits comes back as a refusal", r.ok === false && r.code === 108);
 check("the refusal never carries the key or the code", !JSON.stringify(r).includes("test-key") && !JSON.stringify(r).includes("482913"));
+check("no credits on both routes: both were tried, the configured one first", r.tried?.join("+") === "1+4" && r.route === "4");
+
+const routesSeen = [];
+answer = (u) => { routesSeen.push(u.searchParams.get("route")); return u.searchParams.get("route") === "4" ? "108" : "55503"; };
+r = await m.sendOtpSms({ ...cfg, route: "4" }, "9876543210", "482913");
+check("no credits on route 4: sent on route 1 instead", r.ok === true && r.messageId === "55503" && r.route === "1" && routesSeen.join("+") === "4+1");
+routesSeen.length = 0;
+r = await m.sendOtpSms(cfg, "9876543210", "482913");
+check("credits on the configured route: one call only", r.ok === true && r.route === "1" && routesSeen.join("+") === "1");
+routesSeen.length = 0;
+answer = (u) => { routesSeen.push(u.searchParams.get("route")); return u.searchParams.get("route") === "1" ? "108" : "104"; };
+r = await m.sendOtpSms(cfg, "9876543210", "482913");
+check("another refusal on the second route still reads as no credits", r.ok === false && r.code === 108 && r.tried.join("+") === "1+4");
+routesSeen.length = 0;
+answer = (u) => { routesSeen.push(u.searchParams.get("route")); return "110"; };
+r = await m.sendOtpSms(cfg, "9876543210", "482913");
+check("a refusal other than no credits is not retried", r.ok === false && r.code === 110 && routesSeen.length === 1);
+
 
 answer = "55502"; delay = 400;
 r = await m.sendOtpSms(cfg, "9876543210", "482913", 100);

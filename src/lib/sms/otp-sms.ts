@@ -146,9 +146,26 @@ export async function sendParkenSms(p: { apiUrl: string; key: string; sender: st
   }
 }
 
-/** Sends one OTP. Never logs or returns the key, the code or the message text. */
-export async function sendOtpSms(cfg: OtpSmsConfig, mobile: string, otp: string, timeoutMs = 4000): Promise<ParkenResult> {
-  return sendParkenSms({ apiUrl: cfg.apiUrl, key: cfg.key, sender: cfg.sender, route: cfg.route, templateId: cfg.templateId, mobile, text: renderOtpSms(cfg.template, otp) }, timeoutMs);
+/** Which route carried (or last refused) the OTP, and every route tried, for the logs and the error tag. */
+export type OtpSmsResult = ParkenResult & { route: string; tried: string[] };
+
+/**
+ * Sends one OTP. Never logs or returns the key, the code or the message text.
+ * When the panel says the configured route has no credits (108), the message is tried once more on the other
+ * of the two routes an OTP template may use (1 Transactional, 4 Trans OTP): the account's credits sit on one of
+ * them and a wrong PARKEN_SMS_ROUTE otherwise stops every login (8 Dec 2026). Any other refusal is final.
+ */
+export async function sendOtpSms(cfg: OtpSmsConfig, mobile: string, otp: string, timeoutMs = 4000): Promise<OtpSmsResult> {
+  const text = renderOtpSms(cfg.template, otp);
+  const send = (route: string, ms: number) => sendParkenSms({ apiUrl: cfg.apiUrl, key: cfg.key, sender: cfg.sender, route, templateId: cfg.templateId, mobile, text }, ms);
+  const started = Date.now();
+  const first = await send(cfg.route, timeoutMs);
+  if (first.ok || first.code !== 108) return { ...first, route: cfg.route, tried: [cfg.route] };
+  const other = cfg.route === "1" ? "4" : "1";
+  const second = await send(other, Math.max(500, timeoutMs - (Date.now() - started)));
+  // A different refusal on the other route says nothing new about the configured one: report "no credits".
+  if (!second.ok && second.code !== 108) return { ...first, route: cfg.route, tried: [cfg.route, other] };
+  return { ...second, route: other, tried: [cfg.route, other] };
 }
 
 /** What a saved API key looks like, without the key: for telling a mis-pasted value from a wrong one. */

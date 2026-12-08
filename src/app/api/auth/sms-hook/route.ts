@@ -44,14 +44,16 @@ export async function POST(req: NextRequest) {
 
   const sent = await sendOtpSms(cfg, mobile, otp);
   if (!sent.ok) {
-    console.error("sms-hook: panel refused", sent.code ?? "-", sent.reason, sent.code === 101 ? `| key shape: ${keyShape(process.env.PARKEN_SMS_KEY ?? "")}` : "");
+    console.error("sms-hook: panel refused", sent.code ?? "-", sent.reason, "| routes tried:", sent.tried.join("+"), sent.code === 101 ? `| key shape: ${keyShape(process.env.PARKEN_SMS_KEY ?? "")}` : "");
     // Answered with 200 + an error object: Supabase then shows this message (and writes it to the Auth logs).
     // Any other status reaches the customer as "Unexpected status code returned from hook: 502" and says nothing.
     // The panel's code is a number from a public list (no key, number or code in it), so support can tell
     // "no credits" from "template refused" from "panel unreachable" by looking at the message alone.
-    const tag = sent.code != null ? `SMS ${sent.code}` : sent.reason.includes("in time") ? "SMS timeout" : sent.reason.includes("reach") ? "SMS unreachable" : "SMS refused";
+    // The route numbers are the panel's public ones (1 Transactional, 4 Trans OTP): they say which lane was refused.
+    const tag = sent.code != null ? `SMS ${sent.code}, route ${sent.tried.join("+")}` : sent.reason.includes("in time") ? "SMS timeout" : sent.reason.includes("reach") ? "SMS unreachable" : "SMS refused";
     return NextResponse.json({ error: { http_code: 502, message: `We couldn't send the OTP right now. Please try again in a minute. (${tag})` } }, { status: 200 });
   }
-  console.log("sms-hook: accepted, message id", sent.messageId);
+  if (sent.tried.length > 1) console.warn(`sms-hook: route ${sent.tried[0]} has no credits, sent on route ${sent.route}. Set PARKEN_SMS_ROUTE=${sent.route}.`);
+  console.log("sms-hook: accepted, message id", sent.messageId, "| route", sent.route);
   return NextResponse.json({});
 }
