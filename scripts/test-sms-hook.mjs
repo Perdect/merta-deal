@@ -51,8 +51,8 @@ check("empty env lists all five settings", m.otpSmsMissing({}).length === 5);
 const full = { SEND_SMS_HOOK_SECRET: secret, PARKEN_SMS_KEY: "k", PARKEN_SMS_SENDER: "MRTADL", PARKEN_SMS_TEMPLATE_ID: "1207", PARKEN_SMS_TEMPLATE: tpl };
 check("complete env has nothing missing", m.otpSmsMissing(full).length === 0);
 check("template without {otp} is reported", m.otpSmsMissing({ ...full, PARKEN_SMS_TEMPLATE: "Your OTP" }).length === 1);
-check("route defaults to 4 (Trans OTP)", m.otpSmsConfig(full).route === "4");
-check("route can be set", m.otpSmsConfig({ ...full, PARKEN_SMS_ROUTE: "1" }).route === "1");
+check("route defaults to 1 (Transactional)", m.otpSmsConfig(full).route === "1");
+check("route can be set", m.otpSmsConfig({ ...full, PARKEN_SMS_ROUTE: "4" }).route === "4");
 
 // ---- the panel's answers ---------------------------------------------------
 check("message id means accepted", m.parseParkenResponse("987650").ok === true && m.parseParkenResponse("987650").messageId === "987650");
@@ -74,7 +74,7 @@ let r = await m.sendOtpSms(cfg, "9876543210", "482913");
 check("accepted send returns the message id", r.ok === true && r.messageId === "55501");
 check("number is sent as ten digits", seen?.searchParams.get("number") === "9876543210");
 check("sender and template id are sent", seen?.searchParams.get("sender") === "MRTADL" && seen?.searchParams.get("templateid") === "1207");
-check("route 4 and text type are sent", seen?.searchParams.get("route") === "4" && seen?.searchParams.get("type") === "1");
+check("route 1 and text type are sent", seen?.searchParams.get("route") === "1" && seen?.searchParams.get("type") === "1");
 check("message arrives exactly as the template reads", seen?.searchParams.get("sms") === "482913 is your Merta Deal login OTP. Do not share it with anyone. - Merta Deal");
 
 answer = "108";

@@ -24,7 +24,7 @@ export type OtpSmsConfig = {
   templateId: string;
   /** The approved template text with `{otp}` where the code goes. Must match the DLT text character for character. */
   template: string;
-  /** Parken route number; 4 is "Trans OTP". */
+  /** Parken route number: 1 Transactional (where the account's credits are, 8 Dec 2026), 4 "Trans OTP". */
   route: string;
 };
 
@@ -39,7 +39,8 @@ export function otpSmsConfig(e: Record<string, string | undefined> = process.env
     sender: (e.PARKEN_SMS_SENDER ?? "").trim(),
     templateId: (e.PARKEN_SMS_TEMPLATE_ID ?? "").trim(),
     template: e.PARKEN_SMS_TEMPLATE ?? "",
-    route: e.PARKEN_SMS_ROUTE || "4",
+    // Route 1 since 8 Dec 2026: the panel account holds Transactional credits only, and route 4 answered 108 (no credits).
+    route: (e.PARKEN_SMS_ROUTE ?? "").trim() || "1",
   };
 }
 
