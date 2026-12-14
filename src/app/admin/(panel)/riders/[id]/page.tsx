@@ -8,7 +8,8 @@ import { AdminPageHeader, Panel, DetailList, DataTable, CellStack, EmptyBlock, M
 import { RiderStatusActions, RiderEditPanel } from "@/components/admin/rider-actions";
 import { ResetPinButton } from "@/components/admin/reset-pin";
 import { RiderStatusPill, RiderNowPill, OnlinePill, ActivePill, VEHICLE_LABEL } from "@/components/admin/ops/pills";
-import { Avatar, StarRating } from "@/components/ui/misc";
+import { Avatar } from "@/components/ui/misc";
+import { Stars } from "@/components/admin/care/shared";
 import { formatDate, formatDateTime, formatNumber, formatTime, timeAgo } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Rider" };
@@ -75,7 +76,7 @@ export default async function AdminRiderPage({ params }: { params: Promise<{ id:
               <ul className="divide-y divide-line border-t border-line">
                 {reviews.map((rv) => (
                   <li key={rv.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-sm sm:px-5">
-                    <StarRating value={rv.rating} />
+                    <Stars value={rv.rating} />
                     <span className="min-w-0 flex-1 text-ink-2">{rv.comment || <span className="text-ink-4">No comment</span>}</span>
                     <StatusText value={rv.status} />
                     <span className="text-xs text-ink-4">{formatDate(rv.created_at)}</span>

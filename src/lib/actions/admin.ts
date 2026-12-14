@@ -812,6 +812,8 @@ export async function moderateReviewAction(reviewId: string, status: "approved" 
     const { error } = await supabase.rpc("moderate_review", { p_review_id: reviewId, p_status: parsed.data.status, p_note: parsed.data.note ?? undefined });
     if (error) return fail(error);
     await audit(`review.${parsed.data.status}`, "reviews", reviewId, null, { status: parsed.data.status, note: parsed.data.note });
+    // Approve / reject / unpublish changes what the product page lists and its rating: revalidate() expires the
+    // "catalogue" tag that cached product_detail carries, so the page is rebuilt from the database.
     revalidate("/admin/reviews", "/admin");
     return { ok: true, data: undefined };
   } catch (e) { return fail(e); }

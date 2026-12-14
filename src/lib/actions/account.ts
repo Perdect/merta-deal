@@ -1,7 +1,8 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { CATALOGUE_TAG } from "@/lib/data/catalog";
 import { friendlyError } from "@/lib/utils";
 import type { ActionResult } from "./cart";
 import type { Enums, Json } from "@/types/database";
@@ -49,9 +50,20 @@ export async function completeOrderAction(orderId: string): Promise<ActionResult
 export async function submitReviewAction(input: { orderId: string; target: Enums<"review_target">; rating: number; comment?: string; productId?: string; title?: string }): Promise<ActionResult<string>> {
   if (input.rating < 1 || input.rating > 5) return { ok: false, error: "Pick a rating between 1 and 5" };
   const supabase = await createClient();
+  // A changed review goes back to "pending" (submit_review), so one that was already approved leaves the
+  // public product page. Read the customer's own earlier review first (RLS: own rows are readable).
+  let wasPublic = false;
+  if (input.target === "product" && input.productId) {
+    const { data: prior } = await supabase.from("reviews").select("status").eq("order_id", input.orderId).eq("target", "product").eq("product_id", input.productId).maybeSingle();
+    wasPublic = prior?.status === "approved";
+  }
   const { data, error } = await supabase.rpc("submit_review", { p_order_id: input.orderId, p_target: input.target, p_rating: input.rating, p_comment: input.comment || undefined, p_product_id: input.productId, p_title: input.title || undefined });
   if (error) return { ok: false, error: friendlyError(error) };
   revalidatePath(`/orders/${input.orderId}`);
+  // Product pages read reviews through the cached product_detail (tag "catalogue"): drop it only when a
+  // published review was taken back to moderation. A new pending review shows nothing publicly until an
+  // admin approves it, and approving expires the same tag (moderateReviewAction).
+  if (wasPublic) revalidateTag(CATALOGUE_TAG, { expire: 0 });
   return { ok: true, data: String(data) };
 }
 
