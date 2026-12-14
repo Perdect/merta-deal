@@ -65,10 +65,10 @@ export function LoginModal({ open, onClose, onVerified, eta, title = "Login to s
       <div className="absolute inset-0 bg-ink/50 animate-fade-in motion-reduce:animate-none" onClick={onClose} aria-hidden="true" />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="login-modal-title" aria-describedby={title ? "login-modal-purpose" : undefined} tabIndex={-1}
         className="relative grid w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-card shadow-float outline-none animate-slide-up motion-reduce:animate-none sm:max-w-[400px] sm:rounded-3xl md:max-w-[930px] md:grid-cols-[minmax(0,1fr)_400px] md:overflow-hidden">
-        {/* The photo sits beside the form from md up and fills its side; phones keep the compact sheet. The popup is
-            930 px wide so the photo side (about 530 px) is close to square, like the photo: it fills the side with
-            no bands and neither person is cut off (owner, 29 Nov 2026). */}
-        <div className="relative hidden md:block" aria-hidden><LoginArt className="absolute inset-0 h-full w-full" /></div>
+        {/* The photo sits beside the form from md up; phones keep the compact sheet. The photo is 3:2 and the side is
+            about square, so it is shown whole over a blurred copy of itself (owner, 14 Dec 2026: "show the whole
+            photo"; covering the side cut off the hand passing the bag). */}
+        <div className="relative hidden md:block" aria-hidden><LoginArt whole className="absolute inset-0 h-full w-full" /></div>
         <div className="min-w-0 px-5 pb-[calc(1.25rem+var(--safe-bottom))] pt-5 sm:px-7 sm:pb-6 sm:pt-6 md:max-h-[92dvh] md:overflow-y-auto">
         <div className="flex justify-end">
           <button type="button" onClick={onClose} aria-label="Close" className="tap -mr-1 -mt-1 flex h-11 w-11 items-center justify-center rounded-full border border-line-2 text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600"><X className="h-5 w-5" aria-hidden /></button>
