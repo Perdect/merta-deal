@@ -35,6 +35,8 @@ const nextConfig = {
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
     deviceSizes: [360, 414, 640, 768, 1024, 1280, 1536],
+    // The custom loader passes these to /api/img (40-90): 72 by default, 85 / 90 for the Deal Zone art and the sign-in photo.
+    qualities: [72, 85, 90],
     imageSizes: [40, 48, 64, 72, 96, 128, 180, 256],
     // Product photos never change under the same name (hashed files in /public, timestamped uploads in
     // storage), so an optimised copy can be kept for a month instead of being rebuilt on every visit.

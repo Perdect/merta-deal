@@ -12,12 +12,20 @@ const SRC = "/brand/merta-deal-hero-3.jpg";
  *    over a soft blurred copy of itself that fills the rest of a tall panel (the sign-in popup), so neither
  *    person is cut off at the sides.
  */
+/**
+ * Sharpness (14 Dec 2026, owner: "use this photo in high quality"): the photo is 3:2 (1599 x 1066) and covers a
+ * box about 530 x 530 px in the popup, so it is drawn about 790 px wide, not the 480 px `sizes` used to say. The
+ * browser then fetched the 1024 px copy at quality 72 and stretched it on a 2x screen. `sizes` now states the
+ * drawn width and the copy is made at quality 90 (the resizer's maximum), so a 2x screen gets the 1536 px copy.
+ */
+const QUALITY = 90;
+
 export function LoginArt({ className, whole = false }: { className?: string; whole?: boolean }) {
-  if (!whole) return <Image src={SRC} alt="" aria-hidden fill priority sizes="(max-width: 640px) 100vw, 480px" className={cn("object-cover object-center", className)} />;
+  if (!whole) return <Image src={SRC} alt="" aria-hidden fill priority quality={QUALITY} sizes="(max-width: 640px) 100vw, 800px" className={cn("object-cover object-center", className)} />;
   return (
     <div className={cn("overflow-hidden bg-[#e9e4da]", className)} aria-hidden>
       <Image src={SRC} alt="" fill sizes="440px" className="scale-110 object-cover opacity-70 blur-2xl" />
-      <Image src={SRC} alt="" fill priority sizes="440px" className="object-contain" />
+      <Image src={SRC} alt="" fill priority quality={QUALITY} sizes="(max-width: 640px) 100vw, 800px" className="object-contain" />
     </div>
   );
 }
