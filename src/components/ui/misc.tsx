@@ -26,6 +26,16 @@ export function StarRating({ value, count, size = 14, className, showValue = tru
   );
 }
 
+/** One customer's rating as five stars (filled up to the rating), for a review row. `StarRating` is the compact "★ 4.5 (12)" average. */
+export function StarRow({ value, size = 14, className }: { value: number | null | undefined; size?: number; className?: string }) {
+  const v = Math.max(0, Math.min(5, Math.round(Number(value ?? 0))));
+  return (
+    <span role="img" aria-label={`${v} out of 5 stars`} className={cn("inline-flex items-center gap-0.5", className)}>
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} aria-hidden style={{ width: size, height: size }} className={n <= v ? "fill-saffron-500 text-saffron-500" : "text-line-2"} />)}
+    </span>
+  );
+}
+
 export function StarPicker({ value, onChange, size = 28 }: { value: number; onChange: (v: number) => void; size?: number }) {
   return (
     <div className="flex gap-1" role="radiogroup" aria-label="Rating">

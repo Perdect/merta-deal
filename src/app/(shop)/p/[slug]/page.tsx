@@ -32,7 +32,7 @@ import { DetailSection, type DetailRow } from "@/components/shop/product-details
 import { ProductRail } from "@/components/shop/product-card";
 import { Badge, DiscountBadge, VegMark } from "@/components/ui/badge";
 import { resolveOffer } from "@/components/shop/product-offer";
-import { StarRating } from "@/components/ui/misc";
+import { StarRow } from "@/components/ui/misc";
 import { SectionHeader } from "@/components/ui/card";
 import { cn, formatDate } from "@/lib/utils";
 import type { ProductDetail } from "@/types/app";
@@ -260,7 +260,7 @@ export default async function ProductPage({ params }: Props) {
           {each(({ product }) => (
           <Card title={`Reviews ${product.rating_count ? `(${product.rating_count})` : ""}`}>
             {product.reviews.length ? (
-              <ul className="mt-3 space-y-3">{product.reviews.slice(0, 5).map((r) => <li key={r.id} className="border-b border-line pb-3 last:border-0"><div className="flex items-center justify-between"><StarRating value={r.rating} showValue={false} /><span className="text-xs text-ink-3">{formatDate(r.created_at)}</span></div>{r.title ? <p className="mt-1 text-sm font-semibold text-ink">{r.title}</p> : null}<p className="text-sm text-ink-2">{r.comment}</p><p className="mt-1 text-xs text-ink-3">— {r.user_name}</p></li>)}</ul>
+              <ul className="mt-3 space-y-3">{product.reviews.slice(0, 5).map((r) => <li key={r.id} className="border-b border-line pb-3 last:border-0"><div className="flex items-center justify-between"><StarRow value={r.rating} /><span className="text-xs text-ink-3">{formatDate(r.created_at)}</span></div>{r.title ? <p className="mt-1 text-sm font-semibold text-ink">{r.title}</p> : null}<p className="text-sm text-ink-2">{r.comment}</p><p className="mt-1 text-xs text-ink-3">— {r.user_name}</p></li>)}</ul>
             ) : <p className="mt-3 text-sm text-ink-3">No reviews yet. Order it and be the first to review.</p>}
           </Card>
           ))}
