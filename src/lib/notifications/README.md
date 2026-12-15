@@ -33,6 +33,14 @@ from the admin's "Deliver pending now" tap, and from the staff courier that alre
 order number, total, payment method, item count and the admin order link only. Admin → Notifications shows each
 channel's configuration, latest outcome and the recent orders' per-admin results, with "Send me a test alert".
 
+## Service requests to admins
+
+`submit_service_request` writes one `service_request` row per active admin. The open dashboard rings from those rows
+(`src/components/admin/alerts/request-alerts.tsx`); phones get a push from `after()` in `submitServiceRequestAction`
+(`deliverPendingPush(…, { onlyTypes: ["service_request"] })`), with the every-minute cron as the retry. The text is the
+kind and request number only, never the customer's name, phone or address. `deliverPendingPush` marks a row taken
+before sending and gives it back when the push service refuses, so concurrent runs send it once.
+
 ## Rider alerts (0058)
 
 A delivery request (`delivery_offer`) and a "no longer yours" notice (`delivery_cancelled`) are written by the

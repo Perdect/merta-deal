@@ -26,7 +26,7 @@ export function pushUrlFor(type: string, data: Record<string, unknown>): string 
 /** Pushes are sent only for notifications younger than this. */
 export const PUSH_MAX_AGE_MS = 30 * 60_000;
 
-export async function deliverPendingPush(limit = 100, opts: { /** Types another sender owns (rider alerts once 0058 is applied): left alone here, so they are never sent without their own checks. */ excludeTypes?: readonly string[] } = {}): Promise<DeliverSummary> {
+export async function deliverPendingPush(limit = 100, opts: { /** Types another sender owns (rider alerts once 0058 is applied): left alone here, so they are never sent without their own checks. */ excludeTypes?: readonly string[]; /** Send only these types (an alert flushed right after it was written). */ onlyTypes?: readonly string[] } = {}): Promise<DeliverSummary> {
   const empty = { processed: 0, sent: 0, skipped_no_subscription: 0, failed: 0, failures: [] };
   const admin = createAdminClient();
   if (!admin) return { ok: false, reason: "not_configured", detail: "SUPABASE_SERVICE_ROLE_KEY missing", ...empty };
@@ -38,6 +38,7 @@ export async function deliverPendingPush(limit = 100, opts: { /** Types another 
   const freshSince = new Date(Date.now() - PUSH_MAX_AGE_MS).toISOString();
   let query = admin.from("notifications").select("id, user_id, type, title, body, data").contains("channels", ["push"]).eq("sent_push", false).gte("created_at", freshSince);
   if (opts.excludeTypes?.length) query = query.not("type", "in", `(${opts.excludeTypes.join(",")})`);
+  if (opts.onlyTypes?.length) query = query.in("type", [...opts.onlyTypes]);
   const { data: rows, error } = await query.order("created_at", { ascending: true }).limit(limit);
   if (error) return { ok: false, reason: "error", detail: error.message, ...empty };
 
@@ -47,10 +48,15 @@ export async function deliverPendingPush(limit = 100, opts: { /** Types another 
     // A request offered again (dispatch re-offers a waiting order every few minutes and refreshes the same
     // notification, counting data.offers) must not buzz the phone again each time: the first offer rang.
     if (n.type === "delivery_offer" && Number(d.offers ?? 1) > 1) { done.push(n.id); continue; }
+    // Taken before it is sent: the every-minute sender, an open staff app and the action that wrote the row can
+    // all run this at the same moment, and only one of them may buzz the phone. Given back if the send fails.
+    const { data: mine, error: claimError } = await admin.from("notifications").update({ sent_push: true }).eq("id", n.id).eq("sent_push", false).select("id");
+    if (claimError) { failed++; failures.push({ id: n.id, detail: claimError.message }); continue; }
+    if (!mine?.length) continue;
     const res = await pushProvider.send({ userId: n.user_id, title: n.title, body: n.body, url: pushUrlFor(n.type, d), data: d, type: n.type });
-    if (res.sent) { sent++; done.push(n.id); }
-    else if (res.reason === "no_recipient") { skipped++; done.push(n.id); }
-    else { failed++; failures.push({ id: n.id, detail: res.detail }); }
+    if (res.sent) sent++;
+    else if (res.reason === "no_recipient") skipped++;
+    else { await admin.from("notifications").update({ sent_push: false }).eq("id", n.id); failed++; failures.push({ id: n.id, detail: res.detail }); }
   }
   if (done.length) await admin.from("notifications").update({ sent_push: true }).in("id", done);
   return { ok: true, processed: rows?.length ?? 0, sent, skipped_no_subscription: skipped, failed, failures: failures.slice(0, 10) };

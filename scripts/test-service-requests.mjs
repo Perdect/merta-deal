@@ -81,5 +81,26 @@ ok("a negative charge is refused", /negative/.test((await asRole("authenticated"
 ok("a bad status is refused", /valid status/.test((await asRole("authenticated", ADMIN, UPD, [id, "paid", 1, null])).error ?? ""));
 ok("the change is in the audit log", (await db.query(`select 1 from public.audit_logs where action = 'service_request.update' and entity_id = $1`, [id])).rows.length === 1);
 
+console.log("Admin alert (what the ringing popup reads and writes)");
+await db.query(`update public.settings set value = '500'::jsonb where key = 'service_request_global_hourly_limit'`);
+const num = (await submit({ kind: "food_order", phone: "9876500021", item: "Paneer pizza", pickup: null })).rows[0].r.request_number;
+const req = (await db.query(`select id from public.service_requests where request_number = $1`, [num])).rows[0].id;
+const FEED = `select n.id, n.data ->> 'request_id' request_id from public.notifications n where n.user_id = $1 and n.type = 'service_request' and not n.is_read and n.data ->> 'request_id' = $2`;
+const mineOf = async () => (await asRole("authenticated", ADMIN, FEED, [ADMIN, req])).rows;
+const feed = await mineOf();
+ok("the admin has exactly one unread alert for the request", feed?.length === 1, JSON.stringify(feed));
+ok("it asks for push as well as in-app, and opens that request", (await db.query(`select channels::text c, data ->> 'url' u, sent_push from public.notifications where id = $1`, [feed[0].id])).rows.every((r) => /push/.test(r.c) && r.u === `/admin/requests?view=${req}` && r.sent_push === false));
+ok("a customer cannot read the alert", (await asRole("authenticated", CUST, `select 1 from public.notifications where type = 'service_request'`)).rows?.length === 0);
+await asRole("authenticated", CUST, `select public.mark_notifications_read(array[$1::uuid])`, [feed[0].id]);
+ok("a customer cannot acknowledge it", (await mineOf()).length === 1);
+await asRole("authenticated", ADMIN, `select public.mark_notifications_read(array[$1::uuid])`, [feed[0].id]);
+ok("Got it clears it for the admin, for good", (await mineOf()).length === 0);
+ok("Got it leaves the request New", (await db.query(`select status from public.service_requests where id = $1`, [req])).rows[0].status === "new");
+ok("the admin can read the ring window settings", (await asRole("authenticated", ADMIN, `select value from public.settings where key = 'order_alert_recover_minutes'`)).rows?.length === 1);
+const stamp = async () => JSON.stringify((await asRole("authenticated", ADMIN, `select count(*)::int c, max(updated_at) u from public.service_requests`)).rows[0]);
+const before = await stamp();
+await asRole("authenticated", ADMIN, UPD, [req, "contacted", null, null]);
+ok("handling a request changes the version the dashboard watches", (await stamp()) !== before);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

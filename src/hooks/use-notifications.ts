@@ -35,8 +35,9 @@ export function useNotifications(userId: string | null, initial: Notification[] 
 
 /** Where a notification should take the user, based on its type and role context. */
 export function notificationHref(n: Notification, role: "customer" | "rider" | "admin" = "customer") {
-  const d = (n.data ?? {}) as { order_id?: string; assignment_id?: string; inventory_id?: string };
+  const d = (n.data ?? {}) as { order_id?: string; assignment_id?: string; inventory_id?: string; request_id?: string };
   if (role === "rider") return d.assignment_id || d.order_id ? "/rider" : "/rider";
+  if (role === "admin" && d.request_id) return `/admin/requests?view=${d.request_id}`;
   if (role === "admin") return d.order_id ? `/admin/orders/${d.order_id}` : d.inventory_id ? "/admin/products?stock=low_stock" : "/admin";
   return d.order_id ? `/orders/${d.order_id}` : "/account/notifications";
 }

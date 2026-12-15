@@ -68,7 +68,8 @@ export default async function AdminRequestsPage({ searchParams }: { searchParams
               ...(view.notes ? [{ label: "Customer notes", value: view.notes }] : []),
               ...(view.quoted_charge != null ? [{ label: "Charge told to customer", value: formatINR(view.quoted_charge, { precise: true }) }] : []),
             ]} />
-            <RequestControls key={view.id} id={view.id} status={view.status} quotedCharge={view.quoted_charge} note={view.admin_note} />
+            {/* Remounted when someone saves it, so the form never holds a status another admin has already changed. */}
+            <RequestControls key={`${view.id}:${view.handled_at ?? ""}`} id={view.id} status={view.status} quotedCharge={view.quoted_charge} note={view.admin_note} />
           </div>
         </QuickView>
       ) : null}

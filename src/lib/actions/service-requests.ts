@@ -1,8 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError } from "@/lib/utils";
+import { deliverPendingPush } from "@/lib/notifications/deliver";
 import { REQUEST_DESTINATIONS, REQUEST_KINDS, REQUEST_STATUSES, REQUEST_URGENCIES, type ServiceRequestInput } from "@/lib/service-requests";
 import type { ActionResult } from "./cart";
 
@@ -52,6 +54,9 @@ export async function submitServiceRequestAction(input: ServiceRequestInput, hon
     console.error("submit_service_request", error.code, error.message);
     return { ok: true, data: { saved: false, reference: null } };
   }
+  // submit_service_request wrote one notification per admin; their phones are told after the customer has
+  // their answer. What fails here stays pending for the every-minute sender.
+  after(() => deliverPendingPush(20, { onlyTypes: ["service_request"] }).catch(() => undefined));
   return { ok: true, data: { saved: true, reference: (data as { request_number?: string } | null)?.request_number ?? null } };
 }
 

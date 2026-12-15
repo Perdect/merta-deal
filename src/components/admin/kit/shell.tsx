@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { ADMIN_NAV, ADMIN_NAV_DAILY, ADMIN_NAV_FOOTER, ADMIN_NAV_MOBILE, activeNavHref, breadcrumbs, navSectionFor, type AdminNavItem, type NavBadgeKey } from "./nav";
 import { AdminTrail } from "./client";
-import { OrderAlerts } from "@/components/admin/alerts/order-alerts";
+import { AdminAlerts } from "@/components/admin/alerts/admin-alerts";
 import { LiveCounts } from "./live-list";
 import { AlertBanner, type PushConfig } from "@/components/alerts/alert-setup";
 import { AdminInstallItem, AdminOfflineBanner, AdminOfflineLayerNotice, AdminPwa, OfflineLocalOnly, useAdminOffline } from "./pwa";
@@ -125,7 +125,7 @@ export function AdminShell({ user, userId, unread, counts, push, children }: { u
         </main>
         <MobileBar active={active} counts={counts ?? null} onMenu={() => setDrawer(true)} />
       </div>
-      <OfflineLocalOnly offline={offline}><OrderAlerts userId={userId} push={push} /></OfflineLocalOnly>
+      <OfflineLocalOnly offline={offline}><AdminAlerts userId={userId} push={push} /></OfflineLocalOnly>
       <LiveCounts />
       <AdminOfflineLayerNotice offline={offline} />
       <AdminPwa />

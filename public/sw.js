@@ -28,7 +28,7 @@ const pathOf = (address) => { try { return new URL(address, self.location.origin
    for a notification sent without an address. */
 const APP_ICON = { "/admin": "/icons/admin-192.png", "/rider": "/icons/rider-192.png", "": "/icons/icon-192.png" };
 const RIDER_TYPES = ["delivery_offer", "delivery_cancelled"];
-const ADMIN_TYPES = ["new_order", "order_unattended", "dispatch_no_rider", "order_exception"];
+const ADMIN_TYPES = ["new_order", "service_request", "order_unattended", "dispatch_no_rider", "order_exception"];
 const appOfNotification = (url, type) => url ? appOf(pathOf(url)) : RIDER_TYPES.includes(type) ? "/rider" : ADMIN_TYPES.includes(type) ? "/admin" : "";
 
 /* Fetched without cookies and stored only when it is the file itself: a redirect (to a sign-in page, say)
@@ -101,7 +101,7 @@ self.addEventListener("fetch", (event) => {
    is about) and say themselves whether they should stay on screen (`sticky`).
    One browser has one push subscription for this whole origin, shared by the shop, the rider app and the
    admin: it belongs to the account that last switched alerts on in this browser, whichever app is open. */
-const ALERT_TYPES = ["new_order", "delivery_offer", "order_unattended", "dispatch_no_rider", "order_exception", "delivery_cancelled"];
+const ALERT_TYPES = ["new_order", "service_request", "delivery_offer", "order_unattended", "dispatch_no_rider", "order_exception", "delivery_cancelled"];
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: "Merta Deal", body: event.data ? event.data.text() : "" }; }
@@ -109,13 +109,14 @@ self.addEventListener("push", (event) => {
   const inner = data.data || {};
   const alert = ALERT_TYPES.includes(data.type);
   const sticky = typeof data.sticky === "boolean" ? data.sticky : alert;
-  const tag = data.tag || (inner.order_id ? `${data.type || "n"}-${inner.order_id}` : undefined);
+  const subject = inner.order_id || inner.request_id;
+  const tag = data.tag || (subject ? `${data.type || "n"}-${subject}` : undefined);
   const icon = APP_ICON[appOfNotification(data.url, data.type)];
   const options = {
     body: data.body || "", icon, badge: icon,
     data: { url: data.url || "/", type: data.type || "" }, tag, renotify: Boolean(tag),
     requireInteraction: sticky, vibrate: sticky ? [300, 120, 300, 120, 300] : [80, 40, 80],
-    actions: alert ? [{ action: "open", title: data.type === "delivery_offer" ? "Open request" : data.type === "delivery_cancelled" ? "Open app" : "View order" }] : [],
+    actions: alert ? [{ action: "open", title: data.type === "delivery_offer" ? "Open request" : data.type === "delivery_cancelled" ? "Open app" : data.type === "service_request" ? "View request" : "View order" }] : [],
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });

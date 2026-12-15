@@ -37,6 +37,20 @@ export async function acceptOrderAction(orderId: string): Promise<ActionResult<A
 }
 
 /**
+ * "Got it" on a service request alert: marks the admin's own notification for it read, which stops the ring
+ * on every device of this account. The request itself stays New until someone updates its status.
+ */
+export async function acknowledgeRequestAlertAction(notificationId: string): Promise<ActionResult<null>> {
+  const parsed = z.string().uuid("Invalid request").safeParse(notificationId);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request" };
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("mark_notifications_read", { p_ids: [parsed.data] });
+    return error ? { ok: false, error: friendlyError(error) } : { ok: true, data: null };
+  } catch (e) { return { ok: false, error: friendlyError(e) }; }
+}
+
+/**
  * Sends queued push notifications now (the same job as the cron) so a new order or a delivery offer
  * reaches phones in the background without waiting for the schedule. Staff only; harmless to repeat.
  */

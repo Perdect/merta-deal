@@ -1,8 +1,7 @@
 "use client";
 import * as React from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BellRing, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, MapPin, VolumeX, Volume2 } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { realtimeTopic } from "@/lib/realtime-topic";
 import { nudgeLiveRefresh } from "@/components/admin/kit/live-list";
@@ -10,21 +9,17 @@ import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/components/rider/use-now";
 import { useRinger } from "@/lib/alerts/use-ringer";
-import { shouldRing, type AlertFeed, type AlertOrder } from "@/lib/alerts/types";
+import { announceAlertsChanged, useSnoozed } from "@/lib/alerts/use-snoozed";
+import { shouldRing, type AlertFeed, type AlertOrder, type AlertPolicy } from "@/lib/alerts/types";
 import { acceptOrderAction, deliverPendingPushAction } from "@/lib/actions/alerts";
 import { readOrderAlerts } from "@/lib/live-reads";
 import { confirmUpiOrderPaymentAction } from "@/lib/actions/upi";
 import { PAYMENT_METHOD_LABEL } from "@/lib/order-status";
 import type { Notification } from "@/types/app";
 import type { Tables } from "@/types/database";
-import { SoundChip, type PushConfig } from "@/components/alerts/alert-setup";
+import type { PushConfig } from "@/components/alerts/alert-setup";
 import { cn, formatINR, timeAgo } from "@/lib/utils";
-
-const SNOOZE_KEY = "md-order-alert-snoozed";
-const CHANNEL = "md-order-alerts";
-
-function readSnoozed(): Set<string> { try { return new Set(JSON.parse(sessionStorage.getItem(SNOOZE_KEY) ?? "[]") as string[]); } catch { return new Set(); } }
-function writeSnoozed(s: Set<string>) { try { sessionStorage.setItem(SNOOZE_KEY, JSON.stringify([...s])); } catch { /* private mode */ } }
+import { AlertCard, AlertPill, type RingerView } from "./alert-card";
 
 /**
  * Incoming-order alerts for the admin dashboard. The server feed (admin_order_alerts) is the single
@@ -33,14 +28,13 @@ function writeSnoozed(s: Set<string>) { try { sessionStorage.setItem(SNOOZE_KEY,
  * order. Ringing follows the configured policy; accepting, cancelling or the ring timeout stops it.
  * Muting only silences; it never accepts or hides the order.
  */
-export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig }) {
+export function OrderAlerts({ userId, push, onPolicy, onCount }: { userId: string; push: PushConfig; /** The ring policy and server clock, whenever the feed reports them. */ onPolicy: (p: AlertPolicy) => void; onCount: (n: number) => void }) {
   const router = useRouter();
   const ringer = useRinger();
   const { setRinging, ping, courier } = ringer;
   const now = useNow();
   const [feed, setFeed] = React.useState<AlertFeed | null>(null);
   const [offset, setOffset] = React.useState(0);
-  const [snoozed, setSnoozed] = React.useState<Set<string>>(() => new Set());
   const [collapsed, setCollapsed] = React.useState(false);
   const [index, setIndex] = React.useState(0);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -58,7 +52,9 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
       if (!r.ok) { setLoadError(r.error); return; }
       failures.current = 0;
       setLoadError(null);
-      setOffset(new Date(r.data.now).getTime() - Date.now());
+      const ahead = new Date(r.data.now).getTime() - Date.now();
+      setOffset(ahead);
+      onPolicy({ offset: ahead, ring_seconds: r.data.ring_seconds, reminder_seconds: r.data.reminder_seconds });
       const firstRead = feedRef.current === null;
       // An order tapped "Got it" / Accept a moment ago stays hidden while its request is on the way.
       const data = hiding.current.size ? { ...r.data, orders: r.data.orders.filter((o) => !hiding.current.has(o.id)) } : r.data;
@@ -81,15 +77,9 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
       }
       setLoadError(online ? "Could not reach the server. Retrying…" : "No connection. Retrying…");
     }
-  }, []);
+  }, [onPolicy]);
 
-  // Snooze state is per browser session and shared with every tab (the ringing tab may be another one).
-  React.useEffect(() => {
-    const t = setTimeout(() => setSnoozed(readSnoozed()), 0);
-    const bc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL) : null;
-    if (bc) bc.onmessage = (e: MessageEvent<{ type: string; id?: string }>) => { if (e.data?.type === "snooze") setSnoozed(readSnoozed()); if (e.data?.type === "reload") void load(); };
-    return () => { clearTimeout(t); bc?.close(); };
-  }, [load]);
+  const { snoozed, toggle: snooze } = useSnoozed(load);
 
   // Initial read, slow poll (Realtime is the fast path), and a re-read when the tab or network returns.
   React.useEffect(() => {
@@ -142,19 +132,8 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
   React.useEffect(() => { setRinging(live); }, [live, setRinging]);
   React.useEffect(() => () => setRinging(false), [setRinging]);
 
-  // Tab title shows the count so a background tab is noticed.
   const count = orders.length;
-  React.useEffect(() => {
-    const base = document.title.replace(/^\(\d+\) /, "");
-    document.title = count ? `(${count}) ${base}` : base;
-    return () => { document.title = base; };
-  }, [count]);
-
-  const snooze = (id: string) => {
-    const next = new Set(snoozed); if (next.has(id)) next.delete(id); else next.add(id);
-    writeSnoozed(next); setSnoozed(next);
-    try { new BroadcastChannel(CHANNEL).postMessage({ type: "snooze", id }); } catch { /* unsupported */ }
-  };
+  React.useEffect(() => { onCount(count); }, [count, onCount]);
 
   // Optimistic: the popup lets go of the order (and stops ringing for it) the moment it is tapped; the
   // server's answer follows. A refusal brings it back with the reason.
@@ -170,7 +149,7 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
       if (r.data.already) toast.info(`Order ${o.order_number} was already ${requireAccept ? "accepted" : "seen"} by ${r.data.accepted_by_name ?? "another admin"}`);
       else if (requireAccept) toast.success(`Order ${o.order_number} accepted`, "Pack it, then tap Packed to call a rider.");
       else toast.success(`Order ${o.order_number} noted`, "It is already confirmed. Pack it, then tap Packed to call a rider.");
-      try { new BroadcastChannel(CHANNEL).postMessage({ type: "reload" }); } catch { /* unsupported */ }
+      announceAlertsChanged();
       router.refresh();
     } catch {
       hiding.current.delete(o.id);
@@ -191,7 +170,7 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
         const next = { ...(feedRef.current ?? { now: new Date().toISOString(), ring_seconds: 0, reminder_seconds: 0, orders: [] }), orders: orders.filter((x) => x.id !== o.id) };
         feedRef.current = next; setFeed(next);
       } else toast.info("Marked as not received", "The customer has been told to pay or switch to cash.");
-      try { new BroadcastChannel(CHANNEL).postMessage({ type: "reload" }); } catch { /* unsupported */ }
+      announceAlertsChanged();
       router.refresh();
     } catch { toast.error("Could not save", "Check your connection and try again."); }
     finally { setBusy(null); }
@@ -209,7 +188,7 @@ export function OrderAlerts({ userId, push }: { userId: string; push: PushConfig
 
 export type OrderAlertViewProps = {
   collapsed: boolean; setCollapsed: (v: boolean) => void; count: number; live: boolean; o: AlertOrder; i: number; ageSec: number; ringingThis: boolean;
-  ringer: { sound: ReturnType<typeof useRinger>["sound"]; leader: boolean; muted: boolean; unlock: () => Promise<boolean>; claim: () => void };
+  ringer: RingerView;
   /** From the feed: false = no-accept mode, the button only dismisses. */ requireAccept?: boolean;
   snoozed: Set<string>; loadError: string | null; busy: string | null; accept: (o: AlertOrder) => void | Promise<void>; confirmUpi?: (o: AlertOrder, received: boolean, reference: string) => void | Promise<void>; snooze: (id: string) => void; setIndex: React.Dispatch<React.SetStateAction<number>>;
 };
@@ -220,61 +199,25 @@ export function OrderAlertView(p: OrderAlertViewProps) {
   const requireAccept = p.requireAccept !== false;
   const pathname = usePathname();
   if (collapsed) {
-    return (
-      <button type="button" onClick={() => setCollapsed(false)} aria-label={`${count} ${requireAccept ? "unaccepted" : "new"} ${count === 1 ? "order" : "orders"}, open`}
-        className="fixed bottom-[calc(var(--admin-bottom-nav,0px)+1rem)] right-4 z-[65] flex h-12 items-center gap-2 rounded-full bg-brand-600 pl-3 pr-4 text-sm font-bold text-white shadow-float animate-pop focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-        <span className="relative flex h-6 w-6 items-center justify-center"><span className={cn("absolute inset-0 rounded-full bg-white/30", live && "animate-ping")} /><BellRing className="relative h-4 w-4" aria-hidden /></span>
-        {count} {requireAccept ? (count === 1 ? "order waiting" : "orders waiting") : (count === 1 ? "new order" : "new orders")}
-      </button>
-    );
+    const what = requireAccept ? (count === 1 ? "order waiting" : "orders waiting") : (count === 1 ? "new order" : "new orders");
+    return <AlertPill live={live} label={`${count} ${what}`} ariaLabel={`${count} ${requireAccept ? "unaccepted" : "new"} ${count === 1 ? "order" : "orders"}, open`} onOpen={() => setCollapsed(false)} />;
   }
 
-  const muted = snoozed.has(o.id);
   const onThisOrder = pathname === `/admin/orders/${o.id}`;
   const age = ageSec < 60 ? `${ageSec}s ago` : `${Math.floor(ageSec / 60)} min ago`;
   const badge = o.upi_pending ? "UPI to check" : requireAccept && o.status === "placed" ? "Accept" : null;
   return (
-    <div role="alertdialog" aria-labelledby="order-alert-title" aria-describedby="order-alert-body" className="fixed inset-x-3 z-[65] mx-auto max-w-md sm:inset-x-auto sm:right-6 sm:w-[380px]" style={{ bottom: "calc(var(--admin-bottom-nav, 0px) + var(--safe-bottom) + 12px)" }}>
-      <div className={cn("overflow-hidden rounded-2xl border bg-card shadow-float animate-slide-up", ringingThis ? "border-brand-500 ring-4 ring-brand-500/15" : "border-line-2")}>
-        <div className="flex items-start gap-3 p-3">
-          <span className="relative mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
-            {ringingThis ? <span className="absolute inset-0 rounded-xl bg-brand-500 animate-ping [animation-duration:1.6s]" aria-hidden /> : null}
-            <BellRing className="relative h-5 w-5" aria-hidden />
-          </span>
-          <div id="order-alert-body" className="min-w-0 flex-1">
-            <p id="order-alert-title" className="truncate font-display text-[17px] font-extrabold tabular text-ink"><span className="sr-only">New order </span>{o.order_number}</p>
-            <p className="mt-0.5 truncate text-[13px] text-ink-2">
-              {badge ? <span className={cn("mr-1.5 rounded-full px-1.5 py-0.5 align-[1px] text-[10px] font-bold uppercase tracking-wide", o.upi_pending ? "bg-warning-50 text-warning" : "bg-brand-50 text-brand-700")}>{badge}</span> : null}
-              <span className="font-bold text-ink">{formatINR(o.total)}</span> · {o.item_count} {o.item_count === 1 ? "item" : "items"} · {o.payment_method === "cod" ? "COD" : PAYMENT_METHOD_LABEL[o.payment_method]}{o.delivery_type === "express" ? " · Express" : o.delivery_type === "scheduled" ? " · Scheduled" : ""}
-            </p>
-            <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-ink-3"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate">{o.area || o.city || "Area not set"}</span><span aria-hidden>·</span><span className="shrink-0">{age}</span>{count > 1 ? <span className="shrink-0">· {i + 1}/{count}</span> : null}</p>
-          </div>
-          <div className="flex shrink-0 items-center">
-            {!onThisOrder ? <Link href={`/admin/orders/${o.id}`} onClick={() => setCollapsed(true)} aria-label="Open order" title="Open order" className="tap flex h-9 w-9 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2"><ExternalLink className="h-4.5 w-4.5" /></Link> : null}
-            {ringer.sound === "ready" && !ringer.leader ? <SoundChip sound={ringer.sound} leader={ringer.leader} muted={ringer.muted || muted} onClaim={ringer.claim} /> : (
-              <button type="button" onClick={() => snooze(o.id)} aria-pressed={muted} aria-label={muted ? "Unmute this order" : "Mute this order"} title={muted ? "Unmute" : "Mute"}
-                className={cn("tap flex h-9 w-9 items-center justify-center rounded-lg", muted ? "bg-warning-50 text-warning" : ringingThis ? "text-brand-700 hover:bg-brand-50" : "text-ink-3 hover:bg-surface-2")}>
-                {muted ? <VolumeX className="h-4.5 w-4.5" /> : <Volume2 className={cn("h-4.5 w-4.5", ringingThis && "animate-pulse-soft")} />}
-              </button>
-            )}
-            <button type="button" onClick={() => setCollapsed(true)} aria-label="Minimise" className="tap flex h-9 w-9 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2"><ChevronDown className="h-4.5 w-4.5" /></button>
-          </div>
-        </div>
-        {ringer.sound === "locked" ? <button type="button" onClick={() => void ringer.unlock()} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center gap-2 rounded-lg bg-warning-50 px-3 py-1.5 text-left text-xs font-semibold text-warning"><Volume2 className="h-4 w-4" aria-hidden />Sound is off on this device · tap to turn on</button> : null}
-        {loadError ? <p className="px-3 pb-2 text-xs text-danger">{loadError}</p> : null}
-        <div className="flex gap-2 px-3 pb-3">
-          {o.upi_pending ? <UpiAcceptBlock key={o.id} o={o} busy={busy === o.id} disabled={busy !== null} onConfirm={(received, ref) => void confirmUpi?.(o, received, ref)} />
-            : <Button size="md" loading={busy === o.id} disabled={busy !== null} onClick={() => accept(o)} className="h-12 flex-1 rounded-xl text-[15px]"><Check className="h-4 w-4" /> {requireAccept ? "Accept order" : "Got it"}</Button>}
-        </div>
-        {count > 1 ? (
-          <div className="flex items-center justify-between border-t border-line px-1.5 py-1">
-            <button type="button" onClick={() => setIndex((x) => (x - 1 + count) % count)} aria-label="Previous order" className="tap flex h-8 w-9 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2"><ChevronLeft className="h-4 w-4" /></button>
-            <Link href="/admin/orders" className="text-xs font-semibold text-brand-700" onClick={() => setCollapsed(true)}>{count} {requireAccept ? "waiting" : "new"} · see all</Link>
-            <button type="button" onClick={() => setIndex((x) => (x + 1) % count)} aria-label="Next order" className="tap flex h-8 w-9 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2"><ChevronRight className="h-4 w-4" /></button>
-          </div>
-        ) : null}
-      </div>
-    </div>
+    <AlertCard id="order-alert" kind="order" title={<><span className="sr-only">New order </span>{o.order_number}</>} ringing={ringingThis} ringer={ringer} muted={snoozed.has(o.id)} onMute={() => snooze(o.id)}
+      onMinimise={() => setCollapsed(true)} open={onThisOrder ? null : { href: `/admin/orders/${o.id}`, onClick: () => setCollapsed(true) }} error={loadError}
+      pager={count > 1 ? { href: "/admin/orders", label: `${count} ${requireAccept ? "waiting" : "new"} · see all`, step: (by) => setIndex((x) => (Math.min(x, count - 1) + by + count) % count) } : null}
+      actions={o.upi_pending ? <UpiAcceptBlock key={o.id} o={o} busy={busy === o.id} disabled={busy !== null} onConfirm={(received, ref) => void confirmUpi?.(o, received, ref)} />
+        : <Button size="md" loading={busy === o.id} disabled={busy !== null} onClick={() => accept(o)} className="h-12 flex-1 rounded-xl text-[15px]"><Check className="h-4 w-4" /> {requireAccept ? "Accept order" : "Got it"}</Button>}>
+      <p className="mt-0.5 truncate text-[13px] text-ink-2">
+        {badge ? <span className={cn("mr-1.5 rounded-full px-1.5 py-0.5 align-[1px] text-[10px] font-bold uppercase tracking-wide", o.upi_pending ? "bg-warning-50 text-warning" : "bg-brand-50 text-brand-700")}>{badge}</span> : null}
+        <span className="font-bold text-ink">{formatINR(o.total)}</span> · {o.item_count} {o.item_count === 1 ? "item" : "items"} · {o.payment_method === "cod" ? "COD" : PAYMENT_METHOD_LABEL[o.payment_method]}{o.delivery_type === "express" ? " · Express" : o.delivery_type === "scheduled" ? " · Scheduled" : ""}
+      </p>
+      <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-ink-3"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate">{o.area || o.city || "Area not set"}</span><span aria-hidden>·</span><span className="shrink-0">{age}</span>{count > 1 ? <span className="shrink-0">· {i + 1}/{count}</span> : null}</p>
+    </AlertCard>
   );
 }
 

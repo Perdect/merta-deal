@@ -1,4 +1,5 @@
 import type { OrderStatus, PaymentMethod } from "@/types/app";
+import type { RequestKind, RequestUrgency } from "@/lib/service-requests";
 
 /** One row of admin_order_alerts(): an order nobody has accepted yet. Carries no customer name or phone. */
 export type AlertOrder = {
@@ -10,6 +11,16 @@ export type AlertOrder = {
 };
 
 export type AlertFeed = { now: string; ring_seconds: number; reminder_seconds: number; /** False = no-accept mode (0046): orders only ring, nothing waits. */ require_accept?: boolean; orders: AlertOrder[] };
+
+/** The ring policy and the server's clock, as the order feed last reported them. Service requests ring by the same ones. */
+export type AlertPolicy = Pick<AlertFeed, "ring_seconds" | "reminder_seconds"> & { /** Server time minus this device's, in ms. */ offset: number };
+
+/** A service request this admin has not acknowledged and nobody has handled (status still "new"). */
+export type AlertRequest = {
+  id: string; request_number: string; kind: RequestKind; customer_name: string; urgency: RequestUrgency; created_at: string;
+  /** This admin's own notification row for it: "Got it" marks it read, on every device of the account. */ notification_id: string;
+};
+export type RequestAlertFeed = { requests: AlertRequest[]; /** Changes whenever any request arrives or is updated. */ version: string };
 
 export type AcceptResult = { ok: true; already: boolean; status: OrderStatus; accepted_at: string | null; accepted_by: string | null; accepted_by_name: string | null };
 
