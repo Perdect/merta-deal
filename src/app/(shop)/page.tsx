@@ -79,7 +79,7 @@ export default async function HomePage() {
         </>
       )}
       {/* The page's headline and what the shop is, under the shopping: the tabs, banner and offers lead. */}
-      <section className="relative mx-4 overflow-hidden rounded-2xl border border-brand-100 bg-gradient-to-br from-[#f0f9f2] via-white to-[#fff8eb] px-5 py-5 sm:mx-0 sm:flex sm:items-center sm:gap-8 sm:rounded-3xl sm:px-9 sm:py-7">
+      <section className="relative mx-4 overflow-hidden rounded-2xl border border-brand-100 bg-gradient-to-br from-[#f0f9f2] via-white to-[#fff8eb] px-5 py-5 flex flex-col gap-4 sm:mx-0 sm:flex-row sm:items-center sm:gap-8 sm:rounded-3xl sm:px-9 sm:py-7">
         <div className="relative min-w-0 max-w-2xl sm:flex-1">
           <p className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-white/80 px-3 py-1 text-xs font-bold tracking-wide text-brand-800"><MapPin className="h-3.5 w-3.5" aria-hidden /> MADE FOR {site.city.toUpperCase()}</p>
           <h1 className="mt-3 max-w-xl font-display text-[22px] font-extrabold leading-[1.15] tracking-tight text-ink sm:text-[30px]">{homeH1}</h1>
@@ -90,10 +90,11 @@ export default async function HomePage() {
           </div>
           <p className="mt-3 text-xs font-medium text-ink-3">{etaLabel} delivery target across {site.city}</p>
         </div>
-        {/* The owner's picture (6 Dec 2026: a smiling customer taking a Merta Deal bag; the same as the sign-in popup and the link preview), from tablets up.
-            Shown whole in its own 3:2 shape, as in the sign-in popup (owner, 15 Dec 2026): the square box cut off the hand passing the bag. */}
-        <div className="relative hidden aspect-[3/2] w-[300px] shrink-0 overflow-hidden rounded-2xl shadow-card sm:block lg:w-[420px]">
-          <Image src="/brand/merta-deal-hero-3.jpg" alt={`A smiling customer receiving a Merta Deal grocery bag in ${site.city}`} fill quality={90} sizes="(max-width: 1023px) 300px, 420px" className="object-cover" />
+        {/* The owner's picture (6 Dec 2026: a smiling customer taking a Merta Deal bag; the same as the sign-in popup and the link preview), on every screen.
+            Shown whole in its own 3:2 shape, as in the sign-in popup (owner, 15 Dec 2026): the square box cut off the hand passing the bag.
+            On phones (owner, 15 Dec 2026: "same photo on mobile home page too") it runs full width above the text. */}
+        <div className="relative order-first aspect-[3/2] w-full shrink-0 overflow-hidden rounded-2xl shadow-card sm:order-none sm:w-[300px] lg:w-[420px]">
+          <Image src="/brand/merta-deal-hero-3.jpg" alt={`A smiling customer receiving a Merta Deal grocery bag in ${site.city}`} fill quality={90} sizes="(max-width: 639px) 100vw, (max-width: 1023px) 300px, 420px" className="object-cover" />
         </div>
       </section>
       <CakeRequest />
