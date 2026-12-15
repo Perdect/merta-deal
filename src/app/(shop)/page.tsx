@@ -90,9 +90,10 @@ export default async function HomePage() {
           </div>
           <p className="mt-3 text-xs font-medium text-ink-3">{etaLabel} delivery target across {site.city}</p>
         </div>
-        {/* The owner's picture (6 Dec 2026: a smiling customer taking a Merta Deal bag; the same as the sign-in popup and the link preview), square, from tablets up. */}
-        <div className="relative hidden aspect-square w-[220px] shrink-0 overflow-hidden rounded-2xl shadow-card sm:block lg:w-[280px]">
-          <Image src="/brand/merta-deal-hero-3.jpg" alt={`A smiling customer receiving a Merta Deal grocery bag in ${site.city}`} fill sizes="280px" className="object-cover" />
+        {/* The owner's picture (6 Dec 2026: a smiling customer taking a Merta Deal bag; the same as the sign-in popup and the link preview), from tablets up.
+            Shown whole in its own 3:2 shape, as in the sign-in popup (owner, 15 Dec 2026): the square box cut off the hand passing the bag. */}
+        <div className="relative hidden aspect-[3/2] w-[300px] shrink-0 overflow-hidden rounded-2xl shadow-card sm:block lg:w-[420px]">
+          <Image src="/brand/merta-deal-hero-3.jpg" alt={`A smiling customer receiving a Merta Deal grocery bag in ${site.city}`} fill quality={90} sizes="(max-width: 1023px) 300px, 420px" className="object-cover" />
         </div>
       </section>
       <CakeRequest />
