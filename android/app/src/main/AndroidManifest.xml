@@ -63,14 +63,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-            <!-- Links to the site (shared on WhatsApp, SMS, QR posters) open in the app. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="@string/hostName" />
-            </intent-filter>
+            <!-- Which links open in the app: src/customer and src/rider AndroidManifest.xml. -->
         </activity>
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" />

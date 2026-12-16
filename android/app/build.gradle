@@ -8,12 +8,15 @@ plugins {
  * so login, cart, Razorpay/UPI, location and web-push notifications work exactly as on the web,
  * and every website release reaches the app instantly. Only the shell lives here.
  *
+ * Two apps come out of this project (product flavors):
+ *   customer = com.mertadeal.app   "Merta Deal"        opens the shop
+ *   rider    = com.mertadeal.rider "Merta Deal Rider"  opens /rider (src/rider holds its colours, icon, shortcuts)
+ *
  * Change the site/host in one place: twaHost below. The site must serve
  * /.well-known/assetlinks.json listing this package and its signing certificate SHA-256
  * (see src/app/.well-known/assetlinks.json/route.ts and ANDROID.md).
  */
 def twaHost = "mertadeal.com"
-def launchPath = "/?source=twa"
 
 def keystorePropsFile = rootProject.file("keystore.properties")
 def keystoreProps = new Properties()
@@ -24,17 +27,33 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId "com.mertadeal.app"
         minSdk 24
         targetSdk 36
-        versionCode 3
-        versionName "1.0.2"
 
         resValue "string", "hostName", twaHost
-        resValue "string", "launchUrl", "https://" + twaHost + launchPath
-        resValue "string", "webManifestUrl", "https://" + twaHost + "/manifest.webmanifest"
-        resValue "string", "providerAuthority", "com.mertadeal.app.fileprovider"
         resValue "string", "assetStatements", '[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "web", "site": "https://' + twaHost + '" } }]'
+    }
+
+    flavorDimensions = ["app"]
+    productFlavors {
+        customer {
+            dimension "app"
+            applicationId "com.mertadeal.app"
+            versionCode 3
+            versionName "1.0.2"
+            resValue "string", "launchUrl", "https://" + twaHost + "/?source=twa"
+            resValue "string", "webManifestUrl", "https://" + twaHost + "/manifest.webmanifest"
+            resValue "string", "providerAuthority", "com.mertadeal.app.fileprovider"
+        }
+        rider {
+            dimension "app"
+            applicationId "com.mertadeal.rider"
+            versionCode 1
+            versionName "1.0.0"
+            resValue "string", "launchUrl", "https://" + twaHost + "/rider?source=twa"
+            resValue "string", "webManifestUrl", "https://" + twaHost + "/rider.webmanifest"
+            resValue "string", "providerAuthority", "com.mertadeal.rider.fileprovider"
+        }
     }
 
     signingConfigs {

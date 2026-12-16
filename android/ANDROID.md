@@ -16,6 +16,16 @@ Package: `com.mertadeal.app` · min Android 7.0 (API 24) · target API 36 · ver
 - Links to mertadeal.com (WhatsApp shares, QR posters) open straight in the app
 - UPI apps open from Razorpay checkout; WebView fallback on phones without Chrome
 
+## Two apps from one project (16 Dec 2026)
+| App | Package | Opens | Files |
+|---|---|---|---|
+| Merta Deal (customers) | `com.mertadeal.app` | the shop | `release/MertaDeal-1.0.2.apk` / `.aab` |
+| Merta Deal Rider (delivery partners) | `com.mertadeal.rider` | `/rider` | `release/MertaDealRider-1.0.0.apk` / `.aab` |
+
+They are the product flavors `customer` and `rider` in `app/build.gradle`; what differs for the rider app is in
+`app/src/rider`. Both are signed with the same key, and `assetlinks.json` lists both packages. On a rider's phone
+install only the rider app: Chrome hands a site's notifications to one app per website.
+
 ## Files
 - `release/MertaDeal-1.0.2.apk` — install directly on a phone to test
 - `release/MertaDeal-1.0.2.aab` — upload this to Google Play
@@ -56,10 +66,10 @@ Only needed when the shell changes (icon, name, colours, permissions) — not fo
     cd android
     # bump versionCode (+1) and versionName in app/build.gradle first
     ./gradlew assembleRelease bundleRelease
-    # outputs: app/build/outputs/apk/release/app-release.apk, app/build/outputs/bundle/release/app-release.aab
+    # outputs: app/build/outputs/apk/{customer,rider}/release/, app/build/outputs/bundle/{customer,rider}Release/
 
 Android Studio can also open the `android/` folder directly.
 
 ## Not covered by this app
-The rider app needs background GPS while delivering, which a TWA cannot do; riders keep using
-/rider in Chrome. Store owners use /store in Chrome.
+Background GPS: like /rider in Chrome, the rider app sends the location only while it is open on the screen.
+Store owners use /store in Chrome.

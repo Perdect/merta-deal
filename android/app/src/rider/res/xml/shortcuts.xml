@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="deliveries" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcutDeliveries">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mertadeal.rider"
+            android:targetClass="com.mertadeal.app.LauncherActivity" android:data="https://mertadeal.com/rider/deliveries?source=twa_shortcut" />
+    </shortcut>
+    <shortcut android:shortcutId="earnings" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcutEarnings">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mertadeal.rider"
+            android:targetClass="com.mertadeal.app.LauncherActivity" android:data="https://mertadeal.com/rider/earnings?source=twa_shortcut" />
+    </shortcut>
+</shortcuts>
