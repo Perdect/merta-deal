@@ -31,6 +31,6 @@ export function chromeFor(pathname: string): Chrome {
   // wholesale review bar is built to stack above it.
   if (under(pathname, ["/wholesale"])) return { header: false, bottomNav: true, footer: true, cartBar: true };
   // Information pages.
-  if (under(pathname, ["/terms", "/privacy", "/about", "/delivery-area", "/attributions", "/assistant", "/start", "/deliver", "/list-your-business", "/hotels-merta-city", "/restaurants-merta-city", "/bakeries-merta-city", ...SERVICE_SLUGS.map((s) => `/${s}`)])) return { header: false, bottomNav: true, footer: true, cartBar: false };
+  if (under(pathname, ["/terms", "/privacy", "/delete-account", "/about", "/delivery-area", "/attributions", "/assistant", "/start", "/deliver", "/list-your-business", "/hotels-merta-city", "/restaurants-merta-city", "/bakeries-merta-city", ...SERVICE_SLUGS.map((s) => `/${s}`)])) return { header: false, bottomNav: true, footer: true, cartBar: false };
   return { header: true, bottomNav: true, footer: true, cartBar: true };
 }

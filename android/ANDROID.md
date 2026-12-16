@@ -38,7 +38,7 @@ install only the rider app: Chrome hands a site's notifications to one app per w
 
 ## Website side (already live)
 `/.well-known/assetlinks.json` proves the site and app belong together. It is generated from the
-Vercel env var `ANDROID_CERT_SHA256` (comma-separated SHA-256 fingerprints). Currently set to the
+env var `ANDROID_CERT_SHA256` (Hostinger → Environment variables) (comma-separated SHA-256 fingerprints). Currently set to the
 upload key:
 
     5E:A1:02:4C:75:D5:C8:89:E9:77:DF:1E:09:38:C0:3C:B4:CE:31:DE:B1:5D:3C:90:EA:1E:07:E4:B1:36:45:5F
@@ -47,12 +47,12 @@ upload key:
 1. Create the app in Play Console (developer account, one-time US$25), name "Merta Deal".
 2. Upload `release/MertaDeal-1.0.2.aab` to Internal testing first; keep **Play App Signing** on.
 3. In Play Console → Setup → App signing, copy the **App signing key certificate SHA-256** and add it
-   to Vercel: `ANDROID_CERT_SHA256 = <upload key>,<Play app signing key>`, then redeploy. (Without
+   in Hostinger: `ANDROID_CERT_SHA256 = <upload key>,<Play app signing key>`, then redeploy. (Without
    this, phones that install from Play show an address bar.)
-4. Fill the listing from `store-listing/listing.md`, add 2+ phone screenshots, privacy policy URL,
-   content rating and data safety, then promote to Production.
+4. Fill the listing, pictures, data safety, reviewer sign-in and testing steps from `store-listing/listing.md`
+   (complete answers, 16 Dec 2026), then promote to Production.
 5. Set `NEXT_PUBLIC_PLAY_STORE_URL=https://play.google.com/store/apps/details?id=com.mertadeal.app`
-   in Vercel and redeploy — the website's "Get it on Android" buttons then open the Play listing.
+   in Hostinger and redeploy — the website's "Get it on Android" buttons then open the Play listing.
 
 ## Test on a phone
 Enable "Install unknown apps" for your file manager, copy `MertaDeal-1.0.2.apk` to the phone and

@@ -94,6 +94,7 @@ export function Footer({ social = [], categories }: { social?: SocialLink[]; /**
           <nav aria-label="Legal" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
             <Link href="/terms" className="hover:text-brand-700 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Terms and Conditions</Link>
             <Link href="/privacy" className="hover:text-brand-700 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Privacy Policy</Link>
+            <Link href="/delete-account" className="hover:text-brand-700 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Delete account</Link>
             <Link href="/attributions" className="hover:text-brand-700 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">Image credits</Link>
           </nav>
         </div>

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="13 October 2026"
+    <LegalPage title="Privacy Policy" updated="16 December 2026"
       intro={<>This policy explains what personal data {site.name} collects when you use mertadeal.com or the {site.name} app, why we need it, who we share it with and the choices you have. We process personal data in line with India&rsquo;s Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000. We never sell your personal data.</>}>
       <section>
         <h2>1. Data we collect</h2>
@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           <li><b>Addresses and location:</b> the delivery addresses you save, including a map pin. We read your device&rsquo;s location only when you tap &ldquo;use my location&rdquo; and allow it.</li>
           <li><b>Orders:</b> items, cart, coupons used, order history, delivery OTPs, ratings and reviews, and support conversations.</li>
           <li><b>Service requests:</b> if you send a gift, sweets, bulk or pickup and drop request, we keep your name, mobile number, the locations and the details you enter, so we can reply and arrange it. The same applies to details you send through the List Your Business form.</li>
-          <li><b>Payments:</b> for online payments, card/UPI/bank details are entered on Razorpay&rsquo;s secure checkout and are not stored by us. We keep the payment status, amount and reference IDs. We also keep your Merta Wallet transactions.</li>
+          <li><b>Payments:</b> you pay by UPI in your own UPI app, or by cash or UPI on delivery. We never see your UPI PIN, card or bank details. We keep the payment status, the amount and the UPI reference if you give it to us. If we offer card or net banking, those details are entered on the payment company&rsquo;s own secure checkout and are not stored by us. We also keep your Merta Wallet transactions.</li>
           <li><b>Notifications:</b> if you allow notifications, a device token so we can send order updates.</li>
           <li><b>Technical:</b> sign-in cookies that keep you logged in, and small settings stored on your device (such as your selected location). We do not use advertising cookies.</li>
         </ul>
@@ -39,7 +39,7 @@ export default function PrivacyPage() {
         <h2>3. Who we share it with</h2>
         <ul>
           <li><b>The delivery partner</b> receives your name, phone number and delivery address. While your order is out for delivery, the partner&rsquo;s live location is shared with you for tracking.</li>
-          <li><b>Service providers</b> who run parts of the service for us: Supabase (database and sign-in), Vercel (website hosting), Razorpay (online payments) and Google Maps (maps and address search). They may process data outside India under their own security commitments.</li>
+          <li><b>Service providers</b> who run parts of the service for us: Supabase (database and sign-in), Hostinger (website hosting), our SMS provider (sign-in codes), Google Maps (maps and address search) and your phone&rsquo;s notification service from Google or Apple (if you allow notifications). They may process data outside India under their own security commitments.</li>
           <li><b>Authorities</b>, when required by law or to protect our customers and partners.</li>
         </ul>
       </section>
@@ -52,7 +52,7 @@ export default function PrivacyPage() {
         <ul>
           <li>See and correct your profile and addresses any time in <Link href="/account">your account</Link>.</li>
           <li>Turn notifications off in your device or account settings.</li>
-          <li>Ask for a copy of your data, or ask us to delete your account from <Link href="/account/settings">Account → Settings → Delete account</Link>. We confirm with you, finish any open orders or refunds, then remove your personal data (wallet balance is forfeited once the account is removed).</li>
+          <li>Ask for a copy of your data, or ask us to delete your account from <Link href="/account/settings">Account → Settings → Delete account</Link> (<Link href="/delete-account">how it works</Link>). We confirm with you, finish any open orders or refunds, then remove your personal data (wallet balance is forfeited once the account is removed).</li>
           <li>Withdraw consent, raise a complaint, or nominate someone to act for you, by contacting us below.</li>
         </ul>
       </section>
