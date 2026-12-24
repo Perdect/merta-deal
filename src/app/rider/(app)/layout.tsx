@@ -2,14 +2,14 @@ import type { Metadata, Viewport } from "next";
 import { getMyProfile } from "@/lib/data/account";
 import type { RiderLang } from "@/lib/rider-i18n";
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/supabase/server";
-import { getMyRiderProfile, getRiderStanding, hasActiveDelivery } from "@/lib/data/rider";
+import { getStaffAccess } from "@/lib/supabase/server";
+import { getMyRiderProfileState, getRiderStanding, hasActiveDelivery } from "@/lib/data/rider";
 import { RiderShell } from "@/components/rider/rider-shell";
 import { RiderFrame } from "@/components/rider/rider-frame";
 import { RiderGate } from "@/components/rider/rider-gate";
 import { PortalTheme } from "@/components/shared/portal-theme";
 import { SessionGuard } from "@/components/auth/session-guard";
-import { createClient } from "@/lib/supabase/server";
+import { CheckingSignIn, SignInChecked } from "@/components/auth/checking-sign-in";
 import { env, isPushConfigured } from "@/lib/env";
 import { riderAppMetadata, riderAppViewport } from "@/components/pwa/rider-app";
 
@@ -31,11 +31,14 @@ export const metadata: Metadata = {
  * Guest sessions are sent to the delivery partner login. Data access is enforced by the rider RPCs.
  */
 export default async function RiderLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
-  if (!user) redirect("/rider/login");
-  const { data: { user: authUser } } = await (await createClient()).auth.getUser();
-  if (authUser?.is_anonymous) redirect("/rider/login");
-  const rider = await getMyRiderProfile();
+  // Signed out (or a guest session) goes to the partner login. "Could not check" does not: see getStaffAccess.
+  const access = await getStaffAccess("rider");
+  if (access.state === "unsure") return <div className="theme-rider contents"><PortalTheme portal="rider" /><CheckingSignIn portal="rider" /></div>;
+  if (access.state === "signed_out") redirect("/rider/login");
+  if (access.state === "denied") redirect("/rider/login?denied=1");
+  const user = access.user;
+  const { rider, failed } = await getMyRiderProfileState();
+  if (failed) return <div className="theme-rider contents"><PortalTheme portal="rider" /><CheckingSignIn portal="rider" /></div>;
   // No partner record on THIS account is not "a new applicant": see RiderGate. The record is always looked
   // up by the signed-in user's id; the standing only says whether one exists on another sign-in of theirs.
   if (!rider) return <div className="theme-rider contents"><PortalTheme portal="rider" /><SessionGuard userId={user.id} /><RiderFrame><RiderGate name={user.fullName} standing={await getRiderStanding()} /></RiderFrame></div>;
@@ -46,7 +49,8 @@ export default async function RiderLayout({ children }: { children: React.ReactN
     <div className="theme-rider contents">
       <PortalTheme portal="rider" />
       <SessionGuard userId={user.id} />
-      <RiderShell user={{ id: user.id, name: user.fullName }} rider={rider} initialActive={active} initialLang={initialLang} push={{ configured: isPushConfigured(), vapidPublicKey: env.vapidPublicKey }}>
+      <SignInChecked />
+      <RiderShell user={{ id: user.id, name: user.fullName, avatarUrl: user.avatarUrl }} rider={rider} initialActive={active} initialLang={initialLang} push={{ configured: isPushConfigured(), vapidPublicKey: env.vapidPublicKey }}>
         {children}
       </RiderShell>
     </div>

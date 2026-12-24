@@ -22,6 +22,8 @@
  *   POST /__stub/config  {"accessTtl":95}    lifetime in seconds of access tokens issued from now on
  *   POST /__stub/end     {"account":"rider"} end that account's sessions as if from another device
  *   POST /__stub/fail    {"auth":true}       make every /auth call fail with 503 until switched off
+ *   POST /__stub/fail    {"rest":true}       make every table read / function call fail with 503 (a database
+ *                                            that is not answering) until switched off; the sign-in itself is fine
  *
  * The accounts are invented. Their sign-in details are test values for this stub only.
  */
@@ -48,6 +50,7 @@ const refreshTokens = new Map(); // token → { sessionId, used }
 const log = [];
 let accessTtl = 3600;
 let failAuth = false;
+let failRest = false;
 let seq = 100;
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -154,6 +157,7 @@ async function rest(req, res, url) {
   const me = who?.user ?? null;
   const single = String(req.headers.accept ?? "").includes("vnd.pgrst.object");
   const rows = (list) => (single ? (list.length === 1 ? send(res, 200, list[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `The result contains ${list.length} rows` })) : send(res, 200, list, { "content-range": `0-${Math.max(list.length - 1, 0)}/${list.length}` }));
+  if (failRest) return send(res, 503, { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." });
   if (who?.expired) return send(res, 401, { code: "PGRST303", message: "JWT expired" });
   if (path.startsWith("/rpc/")) {
     const fn = path.slice(5);
@@ -191,7 +195,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { sessions: per, accessTtl, failAuth, log });
   }
   if (url.pathname === "/__stub/config") { const b = await readBody(req); if (Number(b.accessTtl) > 0) accessTtl = Number(b.accessTtl); return send(res, 200, { accessTtl }); }
-  if (url.pathname === "/__stub/fail") { const b = await readBody(req); failAuth = Boolean(b.auth); return send(res, 200, { failAuth }); }
+  if (url.pathname === "/__stub/fail") { const b = await readBody(req); if ("auth" in b) failAuth = Boolean(b.auth); if ("rest" in b) failRest = Boolean(b.rest); return send(res, 200, { failAuth, failRest }); }
   if (url.pathname === "/__stub/end") {
     const b = await readBody(req); const a = ACCOUNTS[b.account];
     if (!a) return send(res, 400, { msg: "unknown account" });

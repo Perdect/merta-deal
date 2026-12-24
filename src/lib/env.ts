@@ -21,13 +21,22 @@ export const isRazorpayConfigured = () => Boolean(env.razorpayKeyId);
 export const isMapsConfigured = () => Boolean(env.mapsKey);
 export const isPushConfigured = () => Boolean(env.vapidPublicKey);
 
+/**
+ * A secret as set on the server, or "" when it is missing or still the template's placeholder: the env
+ * template handed to the owner fills unknown secrets with `PASTE_...`, and a placeholder pasted into the
+ * host is "not set up", not a key (it made Supabase and Google answer with refusals nobody could read).
+ */
+const secret = (v: string | undefined) => { const t = (v ?? "").trim(); return /^PASTE_/i.test(t) ? "" : t; };
+
 /** Server-only secrets (never imported by client components). */
 export const serverEnv = () => ({
-  serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
+  serviceRoleKey: secret(process.env.SUPABASE_SERVICE_ROLE_KEY),
   razorpayKeyId: process.env.RAZORPAY_KEY_ID ?? process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ?? "",
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET ?? "",
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET ?? "",
-  mapsServerKey: process.env.GOOGLE_MAPS_SERVER_API_KEY ?? process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "",
+  /** The server key; `mapsServerKeyOwn` says whether it is really the server's own (the browser key is locked to the website and Google refuses it from a server). */
+  mapsServerKey: secret(process.env.GOOGLE_MAPS_SERVER_API_KEY) || (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""),
+  mapsServerKeyOwn: Boolean(secret(process.env.GOOGLE_MAPS_SERVER_API_KEY)),
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   vapidSubject: process.env.VAPID_SUBJECT ?? "mailto:help@mertadeal.in",
   anthropicKey: process.env.ANTHROPIC_API_KEY ?? "",

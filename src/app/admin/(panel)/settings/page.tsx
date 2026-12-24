@@ -24,7 +24,7 @@ const GROUP_META: Record<string, { title: string; description: string; order: nu
   marketing: { title: "Marketing, referrals and QR links", description: "Referral program rules (free deliveries for inviter and invitee, expiry) and the editable short links behind printed QR codes.", order: 9 },
 };
 /** Order timing reads top to bottom as the order's own journey, then who is told, then the cancellation switches (other groups stay alphabetical). */
-const ORDER_TIMING_KEYS = ["order_sla_enabled", "order_sla_payment_check_minutes", "order_sla_accept_minutes", "order_sla_packing_minutes", "order_sla_rider_wait_minutes", "order_sla_delivery_minutes", "order_sla_alert_admins", "order_sla_alert_rider", "order_sla_customer_delay_minutes", "order_sla_payment_reminder_minutes", "order_sla_review_minutes", "order_sla_stale_minutes", "order_auto_cancel_unpaid", "order_auto_cancel_unaccepted", "order_auto_cancel_unaccepted_minutes"];
+const ORDER_TIMING_KEYS = ["order_sla_enabled", "order_sla_payment_check_minutes", "order_sla_accept_minutes", "order_sla_packing_minutes", "order_sla_rider_wait_minutes", "order_sla_delivery_minutes", "order_sla_alert_admins", "order_sla_alert_rider", "order_sla_customer_delay_minutes", "order_sla_customer_review_notice", "order_sla_payment_reminder_minutes", "order_sla_review_minutes", "order_sla_stale_minutes", "order_auto_cancel_unpaid", "order_auto_cancel_unaccepted", "order_auto_cancel_unaccepted_minutes"];
 function inOrder<T extends { key: string }>(group: string, rows: T[]): T[] {
   if (group !== "order_timing") return rows;
   const at = (k: string) => { const i = ORDER_TIMING_KEYS.indexOf(k); return i < 0 ? ORDER_TIMING_KEYS.length : i; };
@@ -34,7 +34,10 @@ const titleCase = (g: string) => g.replace(/_/g, " ").replace(/^\w/, (c) => c.to
 
 export default async function AdminSettingsPage() {
   const settings = await getSettings();
-  const listed = settings.filter((s) => s.key !== "service_localities"); // edited in its own panel
+  // Edited in their own panels: the localities list, and the preferred riders (a list of rider ids nobody
+  // should type by hand; Riders -> Preferred riders saves it through its own audited function).
+  const OWN_PANEL = new Set(["service_localities", "dispatch_preferred_riders", "dispatch_preferred_enabled", "dispatch_preferred_offer_seconds"]);
+  const listed = settings.filter((s) => !OWN_PANEL.has(s.key));
   const groups: SettingsGroup[] = [...new Set(listed.map((s) => s.group))]
     .sort((a, b) => (GROUP_META[a]?.order ?? 99) - (GROUP_META[b]?.order ?? 99) || a.localeCompare(b))
     .map((g) => ({ id: g, title: GROUP_META[g]?.title ?? titleCase(g), description: GROUP_META[g]?.description, settings: inOrder(g, listed.filter((s) => s.group === g)) }));
@@ -45,6 +48,11 @@ export default async function AdminSettingsPage() {
     <StoreLocationPanel value={settings.find((s) => s.key === "pickup_point")?.value} />
     <LocalitiesPanel value={settings.find((s) => s.key === "service_localities")?.value} center={(() => { const v = settings.find((s) => s.key === "pickup_point")?.value as { lat?: unknown; lng?: unknown } | undefined; return v && typeof v.lat === "number" && typeof v.lng === "number" ? { lat: v.lat, lng: v.lng } : null; })()} />
     <TimingPolicyPanel settings={settings} />
+    {settings.some((s) => s.key === "dispatch_preferred_riders") ? (
+      <Panel title="Preferred riders" description="Which riders are offered a packed order first, and in what order.">
+        <Link href="/admin/riders#preferred" className="text-sm font-semibold text-brand-700 hover:underline">Choose preferred riders</Link>
+      </Panel>
+    ) : null}
     <Panel title="Integrations" description="Read-only. Set the environment variables and redeploy." actions={<Link href="/setup" className="text-xs font-semibold text-brand-700 hover:underline">Setup guide</Link>} flush>
       <ul className="divide-y divide-line border-t border-line">
         {integrations.map((i) => (

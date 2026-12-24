@@ -53,7 +53,7 @@ export function PaymentRefundActions({ orderId, orderNumber, customer, amount, r
 
   const runRzp = async () => {
     setBusy(true); const r = await issueRefundAction(orderId, outstanding); setBusy(false);
-    if (r.ok) { toast.success(`Refunded ${rupees(r.data.amount)} via Razorpay`, `Refund id ${r.data.refundId}`); setConfirmRzp(false); router.refresh(); }
+    if (r.ok) { toast.success(r.data.pending ? `Refund of ${rupees(r.data.amount)} sent to Razorpay` : `Refunded ${rupees(r.data.amount)} via Razorpay`, r.data.pending ? `It is marked refunded when Razorpay confirms it. Refund id ${r.data.refundId}` : `Refund id ${r.data.refundId}`); setConfirmRzp(false); router.refresh(); }
     else toast.error("Refund not issued", r.error);
   };
   const review = () => {

@@ -1,8 +1,9 @@
 "use client";
+import { PaymentLine } from "./payment-status";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BellRing, MapPin, Package, Store as StoreIcon, Banknote, VolumeX, Volume2, ChevronRight, Map as MapIcon, Clock } from "lucide-react";
+import { BellRing, MapPin, Package, Store as StoreIcon, VolumeX, Volume2, ChevronRight, Map as MapIcon, Clock } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
 import { respondAssignmentAction, type RespondResult } from "@/lib/actions/rider";
 import { deliverPendingPushAction } from "@/lib/actions/alerts";
@@ -239,7 +240,7 @@ function RequestStrip({ home }: { home: string }) {
 }
 
 /** The home screen's list of open requests: a heading that says how many, the sound line, then one card each. */
-export function RequestList() {
+export function RequestList({ maps = true }: { /** False under an active delivery, whose own map is the one Google map on the screen. */ maps?: boolean } = {}) {
   const { t } = useT();
   const r = useRequests();
   const fix = useRiderStore((s) => s.gps.fix);
@@ -271,7 +272,7 @@ export function RequestList() {
       <ul className="space-y-3">
         {r.shown.map((o) => (
           <li key={o.order.id}>
-            <RequestCard o={o} now={r.now} busy={r.busy?.id === o.id ? r.busy.kind : null} locked={r.busy !== null} armed={r.armed === o.id} from={near} compact={Boolean(shared)} onAccept={() => r.accept(o)} onDecline={() => r.decline(o)} />
+            <RequestCard o={o} now={r.now} busy={r.busy?.id === o.id ? r.busy.kind : null} locked={r.busy !== null} armed={r.armed === o.id} from={near} compact={Boolean(shared)} map={maps} onAccept={() => r.accept(o)} onDecline={() => r.decline(o)} />
           </li>
         ))}
       </ul>
@@ -327,6 +328,8 @@ export type RequestCardProps = {
   from: { lat: number; lng: number } | null;
   /** One of several from the same shop: the list has already named the shop and said when the full address shows. */
   compact?: boolean;
+  /** False leaves the trip map out (the earning and the countdown then sit in the header); the distances stay. */
+  map?: boolean;
   onAccept: () => void; onDecline: () => void;
 };
 
@@ -339,7 +342,7 @@ export type RequestCardProps = {
  * distance, the items, the cash to collect and the earning. The house, the customer's name and the phone are
  * not sent until it is accepted, and the card says so.
  */
-export function RequestCard({ o, now, busy, locked, armed, from, compact = false, onAccept, onDecline }: RequestCardProps) {
+export function RequestCard({ o, now, busy, locked, armed, from, compact = false, map = true, onAccept, onDecline }: RequestCardProps) {
   const { t } = useT();
   const msLeft = now ? expiry(o) - now : 0;
   const over = Boolean(now) && msLeft <= 0;
@@ -347,7 +350,6 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
   const life = expiry(o) - new Date(o.offered_at).getTime();
   const frac = over ? 0 : now && life > 0 ? Math.min(1, Math.max(0, msLeft / life)) : 1;
   const dest = requestDestination(o);
-  const cod = o.order.payment_method === "cod" && Number(o.cod_amount) > 0;
   const earns = Number(o.earning) > 0;
   const shop = Number.isFinite(o.pickup.lat) && Number.isFinite(o.pickup.lng) ? { lat: o.pickup.lat, lng: o.pickup.lng } : null;
   // The leg the rider is paid for, by road when Google answers (shop → the drop point, rounded ~100 m),
@@ -362,7 +364,7 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
   const ring = <CountdownRing frac={frac} text={over ? "00:00" : now ? mmss(msLeft) : "--:--"} urgent={urgent} over={over}
     label={over ? t("req.timeUp") : now ? t("offer.expiresIn", { time: mmss(msLeft) }) : t("offer.expiresSoon")} />;
   const earning = earns ? <span className="rounded-full bg-success px-3 py-1.5 font-display text-[17px] font-extrabold tabular text-white shadow-float">{formatINR(o.earning)}</span> : null;
-  const hasMap = Boolean(shop && dest.point && isMapsConfigured());
+  const hasMap = map && Boolean(shop && dest.point && isMapsConfigured());
   return (
     <article className={cn("overflow-hidden rounded-[24px] bg-card shadow-card", urgent && "ring-2 ring-danger/50")} aria-label={t("req.order", { number: o.order.order_number })}>
       {/* The trip on a map, with the earning and the time left over it (delivery-partner app style). */}
@@ -421,10 +423,9 @@ export function RequestCard({ o, now, busy, locked, armed, from, compact = false
         {named ? <p className="mt-2.5 truncate text-[13px] text-ink-3">{named}{items.length > 3 ? ` ${t("req.more", { n: items.length - 3 })}` : ""}</p> : null}
 
         {/* Cash: what to collect at the door, or that it is paid. */}
-        <p className={cn("mt-2.5 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[14px] font-bold", cod ? "bg-saffron-50 text-saffron-800" : "bg-success-50 text-success")}>
-          <Banknote className="h-4 w-4 shrink-0" aria-hidden />{cod ? t("req.collectCash", { amount: formatINR(o.cod_amount) }) : t("req.prepaid")}
+        <PaymentLine a={o} size="sm" className="mt-2.5">
           {earns ? null : <span className="ml-auto text-[12px] font-semibold text-ink-3">{t("req.earnNotSet")}</span>}
-        </p>
+        </PaymentLine>
         {compact ? null : <p className="mt-1.5 px-1 text-[12px] text-ink-4">{t("req.afterAccept")}</p>}
       </div>
 

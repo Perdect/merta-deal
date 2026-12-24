@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RefreshCw, BellRing, ChevronRight, CircleSlash, PowerOff, Wifi, WifiOff, CircleCheck, Banknote, Wallet, Bike } from "lucide-react";
+import { RefreshCw, BellRing, CircleSlash, PowerOff, Wifi, WifiOff, Bike } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
 import { type RiderHomeData } from "@/lib/actions/rider";
 import { readRiderHome } from "@/lib/live-reads";
@@ -14,20 +14,20 @@ import { ActiveDelivery, DeliveryComplete, type ActiveDeliveryDemo, type Complet
 import { RequestList, useRequests } from "./offer-alert";
 import { GoOnlineButton } from "./online-toggle";
 import { useT } from "@/lib/rider-i18n";
+import { isMapsConfigured } from "@/lib/env";
 import dynamic from "next/dynamic";
 
 /* Google Maps is fetched only when the waiting screen is shown. */
-const MyLocationMap = dynamic(() => import("./my-location-map").then((m) => m.MyLocationMap), { ssr: false, loading: () => <div className="mt-5 h-48 animate-pulse rounded-2xl bg-surface-2" aria-busy /> });
+const MyLocationMap = dynamic(() => import("./my-location-map").then((m) => m.MyLocationMap), { ssr: false, loading: () => <div className="h-44 animate-pulse bg-surface-2" aria-busy /> });
 
 /**
- * Rider home: one state at a time, top to bottom.
+ * Rider home: one state at a time, and that state comes first.
  *   offline                → "You are offline" and one big Go online button
- *   online, nothing to do  → "You are online. Waiting for orders."
+ *   online, nothing to do  → this phone's own place on a small map, "You are online. Waiting for orders."
  *   online, requests open  → the requests, as a list of cards with Accept and Decline
- *   on a delivery          → only that delivery, with its one next step
- * Today's numbers are two tinted tiles (completed, earned) and a wallet row (cash to hand over). On the calm
- * screens (offline, waiting) they lead, as in a driver app's home; when there is a request or a delivery to act
- * on, that comes first and the numbers follow it. The online switch is in the top bar.
+ *   on a delivery          → that delivery: the map, then the sheet with its one next step
+ * Today's numbers follow as one compact card (delivered, earned, cash to hand over). The online switch and
+ * the connection / GPS line are in the top bar, on every screen.
  */
 export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeData; /** Assignment id from a notification link (`/rider?a=`). */ focus?: string | null; /** Development preview only. */ demo?: ActiveDeliveryDemo }) {
   const { t } = useT();
@@ -69,29 +69,26 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
   // Up to rider_max_active_orders at once (0068): the rider picks which one the screen shows.
   const [pick, setPick] = React.useState<string | null>(null);
   const current = active.find((x) => x.id === pick) ?? active[0] ?? null;
-  // Nothing to act on: the day's numbers lead. Something to act on: it leads, the numbers follow.
-  const calm = !completed && !current && (status !== "active" || !isOnline || requests.shown.length === 0);
-  const today = <TodayPanel stats={stats} refreshing={refreshing} onRefresh={() => refresh()} />;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <OpenedFromAlert focus={focus} initial={initial} />
-      {calm ? today : null}
       {completed ? <DeliveryComplete completed={completed} onDone={() => { setCompleted(null); void refresh(); }} />
         : current ? (
           <>
-            {active.length > 1 ? <OrderSwitch active={active} current={current.id} onPick={setPick} /> : null}
-            <ActiveDelivery key={current.id} assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { setCompleted(c); void refresh(true); }} demo={demo} />
-            {/* A rider below the limit is offered more orders while on a delivery (0068): the requests are listed here. */}
-            {requests.shown.length > 0 && status === "active" ? <RequestList />
+            <ActiveDelivery key={current.id} assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { setCompleted(c); void refresh(true); }} demo={demo}
+              switcher={active.length > 1 ? <OrderSwitch active={active} current={current.id} onPick={setPick} /> : undefined} />
+            {/* A rider below the limit is offered more orders while on a delivery (0068): the requests are listed here,
+                without their own maps (the delivery's map is the one Google map on this screen). */}
+            {requests.shown.length > 0 && status === "active" ? <RequestList maps={false} />
             : requests.open > 0 ? <p className="flex items-start gap-2.5 rounded-[20px] bg-card px-4 py-3 text-[15px] font-semibold text-ink-2 shadow-card" role="status"><BellRing className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />{requests.open === 1 ? t("req.whileBusyOne") : t("req.whileBusy", { n: requests.open })}</p> : null}
           </>
         )
         : status !== "active" ? null
         : !isOnline ? <OfflineCard />
         : requests.shown.length > 0 ? <RequestList />
-        : <WaitingCard />}
-      {calm ? null : today}
+        : <WaitingCard mapDemo={demo?.map} />}
+      <TodayPanel stats={stats} refreshing={refreshing} onRefresh={() => refresh()} />
     </div>
   );
 }
@@ -132,12 +129,9 @@ function OpenedFromAlert({ focus, initial }: { focus: string | null; initial: Ri
 function OfflineCard() {
   const { t } = useT();
   return (
-    <section className="rounded-[24px] bg-card px-5 pb-5 pt-7 text-center shadow-card" aria-live="polite">
-      <span className="relative mx-auto flex h-24 w-24 items-center justify-center" aria-hidden>
-        <span className="absolute inset-0 rounded-full bg-surface-2" />
-        <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-card text-ink-3 shadow-card"><PowerOff className="h-8 w-8" /></span>
-      </span>
-      <h2 className="mt-4 font-display text-[24px] font-extrabold leading-tight text-ink">{t("home.offlineTitle")}</h2>
+    <section className="rounded-[24px] bg-card px-5 pb-5 pt-6 text-center shadow-card" aria-live="polite">
+      <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-surface-2 text-ink-3" aria-hidden><PowerOff className="h-9 w-9" /></span>
+      <h2 className="mt-3 font-display text-[24px] font-extrabold leading-tight text-ink">{t("home.offlineTitle")}</h2>
       <p className="mx-auto mt-1 max-w-xs text-[16px] text-ink-2">{t("home.offlineBody")}</p>
       <GoOnlineButton className="mt-5" />
       <p className="mt-3 text-[14px] text-ink-3">{t("home.offlineGps")}</p>
@@ -145,34 +139,44 @@ function OfflineCard() {
   );
 }
 
-/** Online with nothing to do: says so, and says truthfully how a new order will reach this phone. */
-function WaitingCard() {
+/**
+ * Online with nothing to do: this phone's own GPS fix on a small map (or, in words, why it cannot be shown),
+ * then that the rider is online, and truthfully how a new order will reach this phone.
+ */
+function WaitingCard({ mapDemo }: { /** Development preview only. */ mapDemo?: ActiveDeliveryDemo["map"] }) {
   const { t } = useT();
   const realtime = useRiderStore((s) => s.realtime);
   const live = realtime === "live";
+  const hasMap = mapDemo ? mapDemo !== "nokey" : isMapsConfigured();
   return (
-    <section className="rounded-[24px] bg-card px-5 pb-6 pt-7 text-center shadow-card" aria-live="polite">
-      {/* A soft "listening" pulse only while the live channel really is live; still for a rider who asked for less motion. */}
-      <span className="relative mx-auto flex h-28 w-28 items-center justify-center" aria-hidden>
-        {live ? <span className="absolute inset-0 rounded-full bg-brand-100 opacity-70 motion-safe:animate-ping motion-safe:[animation-duration:2.4s]" /> : null}
-        <span className="absolute inset-2 rounded-full bg-brand-50" />
-        <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_10px_24px_-10px_var(--color-brand-600)]"><Bike className="h-8 w-8" /></span>
-      </span>
-      <h2 className="mt-4 font-display text-[24px] font-extrabold leading-tight text-ink">{t("home.waitingTitle")}</h2>
-      <p className="mt-1 text-[18px] font-semibold text-ink-2">{t("home.waitingBody")}</p>
-      <p className={cn("mx-auto mt-4 flex max-w-xs items-start justify-center gap-2 rounded-2xl px-3 py-2.5 text-left text-[14px] font-semibold", live ? "bg-surface-2 text-ink-2" : "bg-warning-50 text-warning")}>
-        {live ? <Wifi className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden /> : <WifiOff className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden />}
-        <span>{live ? t("home.waitingLive") : t("home.waitingPolling")}</span>
-      </p>
-      <MyLocationMap className="mt-5 h-48" />
+    <section className="overflow-hidden rounded-[24px] bg-card shadow-card" aria-live="polite">
+      {hasMap ? <MyLocationMap className="h-44" demo={mapDemo} /> : null}
+      <div className="px-5 pb-5 pt-5">
+        <div className="flex items-center gap-3.5">
+          {/* A soft "listening" pulse only while the live channel really is live; still for a rider who asked for less motion. */}
+          <span className="relative flex h-14 w-14 shrink-0 items-center justify-center" aria-hidden>
+            {live ? <span className="absolute inset-0 rounded-full bg-brand-100 motion-safe:animate-ping motion-safe:[animation-duration:2.4s]" /> : null}
+            <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white"><Bike className="h-6 w-6" /></span>
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display text-[22px] font-extrabold leading-tight text-ink">{t("home.waitingTitle")}</h2>
+            <p className="text-[16px] font-semibold text-ink-2">{t("home.waitingBody")}</p>
+          </div>
+        </div>
+        <p className={cn("mt-4 flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[14px] font-semibold", live ? "bg-surface-2 text-ink-2" : "bg-warning-50 text-warning")}>
+          {live ? <Wifi className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden /> : <WifiOff className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden />}
+          <span>{live ? t("home.waitingLive") : t("home.waitingPolling")}</span>
+        </p>
+        {hasMap ? null : <p className="mt-2 px-1 text-[13px] text-ink-3">{t("map.myNoKey")}</p>}
+      </div>
     </section>
   );
 }
 
 /**
- * Today at a glance: two tinted tiles (deliveries completed, money earned) and a wallet row with the cash to
- * hand over, which opens Earnings. Every figure is the server's (`rider_stats`); when they did not load the
- * panel says so with a Refresh button instead of showing zeros.
+ * Today at a glance, as one compact card: deliveries completed, money earned, cash to hand over. Each figure
+ * opens its own tab. Every figure is the server's (`rider_stats`); when they did not load the card says so
+ * with a Refresh button instead of showing zeros.
  */
 function TodayPanel({ stats, refreshing, onRefresh }: { stats: RiderHomeData["stats"]; refreshing: boolean; onRefresh: () => void }) {
   const { t } = useT();
@@ -185,54 +189,49 @@ function TodayPanel({ stats, refreshing, onRefresh }: { stats: RiderHomeData["st
     );
   }
   const cashDue = Number(stats.cash_due ?? stats.cod_in_hand ?? 0);
-  const tile = "flex min-h-[132px] min-w-0 flex-col rounded-[22px] p-4 select-none active:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
-  const icon = "flex h-10 w-10 items-center justify-center rounded-full bg-card shadow-sm";
+  const cell = "flex min-h-[68px] min-w-0 flex-col justify-center px-3 py-1 select-none first:pl-0 last:pr-0 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+  const figure = "block truncate font-display text-[22px] font-extrabold leading-tight tabular";
+  const label = "mt-0.5 block text-[13px] font-semibold leading-tight text-ink-3";
   return (
-    <section aria-labelledby="today-title" className="space-y-3">
-      <div className="flex items-center justify-between gap-3 pl-1">
-        <h2 id="today-title" className="font-display text-[18px] font-extrabold text-ink">{t("home.today")}</h2>
-        <button type="button" onClick={onRefresh} disabled={refreshing} aria-label={t("common.refresh")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card text-ink-3 shadow-card active:bg-surface-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand-600">
+    <section aria-labelledby="today-title" className="rounded-[22px] bg-card px-4 pb-3 pt-2 shadow-card">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="today-title" className="font-display text-[16px] font-extrabold text-ink">{t("home.today")}</h2>
+        <button type="button" onClick={onRefresh} disabled={refreshing} aria-label={t("common.refresh")} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 active:bg-surface-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand-600">
           <RefreshCw className={cn("h-5 w-5", refreshing && "motion-safe:animate-spin")} aria-hidden />
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Link href="/rider/deliveries" className={cn(tile, "bg-success-50")}>
-          <span className={cn(icon, "text-success")} aria-hidden><CircleCheck className="h-5 w-5" strokeWidth={2.4} /></span>
-          <span className="mt-auto pt-3 font-display text-[30px] font-extrabold leading-none tabular text-ink">{stats.today_deliveries}</span>
-          <span className="mt-1 text-[14px] font-semibold leading-tight text-ink-2">{t("home.completedToday")}</span>
+      <div className="grid grid-cols-3 divide-x divide-line">
+        <Link href="/rider/deliveries" className={cell}>
+          <span className={cn(figure, "text-ink")}>{stats.today_deliveries}</span>
+          <span className={label}>{t("home.statDelivered")}</span>
         </Link>
-        <Link href="/rider/earnings" className={cn(tile, "bg-brand-50")}>
-          <span className={cn(icon, "text-brand-700")} aria-hidden><Banknote className="h-5 w-5" strokeWidth={2.2} /></span>
-          <span className="mt-auto truncate pt-3 font-display text-[28px] font-extrabold leading-none tabular text-ink">{formatINR(stats.today_earnings)}</span>
-          <span className="mt-1 text-[14px] font-semibold leading-tight text-ink-2">{t("home.todayEarned")}</span>
+        <Link href="/rider/earnings" className={cell}>
+          <span className={cn(figure, "text-success")}>{formatINR(stats.today_earnings)}</span>
+          <span className={label}>{t("home.statEarned")}</span>
+        </Link>
+        <Link href="/rider/earnings" className={cell}>
+          <span className={cn(figure, cashDue > 0 ? "text-saffron-700" : "text-ink-2")}>{cashDue > 0 ? formatINR(cashDue) : t("home.statNoCash")}</span>
+          <span className={label}>{t("home.statCash")}</span>
         </Link>
       </div>
-      <Link href="/rider/earnings" className="flex min-h-[68px] items-center gap-3 rounded-[22px] bg-card px-4 py-3 shadow-card select-none active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-saffron-50 text-saffron-700" aria-hidden><Wallet className="h-5 w-5" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-ink-3">{t("home.cashToHandOverShort")}</span>
-          <span className={cn("block font-display text-[20px] font-extrabold leading-tight tabular", cashDue > 0 ? "text-saffron-700" : "text-ink")}>{cashDue > 0 ? formatINR(cashDue) : <span className="text-[16px] font-bold text-ink-2">{t("home.cashNothing")}</span>}</span>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-0.5 text-[14px] font-bold text-brand-700">{t("home.view")}<ChevronRight className="h-4.5 w-4.5" aria-hidden /></span>
-      </Link>
     </section>
   );
 }
 
-/** Two (or more) orders on hand: one chip per order, the chosen one drawn on the screen below. */
+/** Two (or more) orders on hand: one segment per order at the top of the delivery sheet; the chosen one is the screen below it. */
 function OrderSwitch({ active, current, onPick }: { active: RiderAssignment[]; current: string; onPick: (id: string) => void }) {
   const { t } = useT();
   return (
-    <div className="space-y-2">
-      <p className="px-1 text-[14px] font-bold text-ink-2">{t("multi.onHand", { n: active.length })}</p>
-      <div role="tablist" aria-label={t("multi.onHand", { n: active.length })} className="grid grid-flow-col auto-cols-fr gap-2">
+    <div>
+      <p className="px-1 text-[13px] font-bold text-ink-3">{t("multi.onHand", { n: active.length })}</p>
+      <div role="tablist" aria-label={t("multi.onHand", { n: active.length })} className="mt-1.5 grid grid-flow-col auto-cols-fr gap-1 rounded-[18px] bg-surface-2 p-1">
         {active.map((x) => {
           const on = x.id === current;
           return (
             <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => onPick(x.id)}
-              className={cn("min-w-0 rounded-2xl px-3 py-2.5 text-left shadow-card select-none", on ? "bg-brand-600 text-white" : "bg-card text-ink active:bg-surface-2")}>
+              className={cn("min-h-12 min-w-0 rounded-[14px] px-3 py-1.5 text-left select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", on ? "bg-brand-600 text-white shadow-sm" : "text-ink active:bg-line")}>
               <span className="block truncate text-[15px] font-extrabold tabular">#{x.order.order_number.slice(-4)}</span>
-              <span className={cn("block truncate text-[13px] font-semibold", on ? "text-white/85" : "text-ink-3")}>{x.status === "picked_up" ? t("multi.toCustomer") : t("multi.toWarehouse")}</span>
+              <span className={cn("block truncate text-[12px] font-semibold", on ? "text-white/90" : "text-ink-3")}>{x.status === "picked_up" ? t("multi.toCustomer") : t("multi.toWarehouse")}</span>
             </button>
           );
         })}

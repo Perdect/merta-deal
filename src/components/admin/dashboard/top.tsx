@@ -94,7 +94,7 @@ function DoThisNow({ model, viewHref }: { model: DashboardTopModel; viewHref: (i
           </li>
         ) : null}
         {urgentShop.map((s) => <ShopTaskRow key={s.key} task={s} />)}
-        {shown.map((t) => <OrderTaskRow key={t.id} task={t} viewHref={viewHref(t.id)} showWhy={false} />)}
+        {shown.map((t) => <OrderTaskRow key={t.id} task={t} viewHref={viewHref(t.id)} showProblem showGuidance={false} />)}
       </ul>
       {doNow.truncated ? <p className="border-t border-line px-4 py-2 text-xs text-ink-3 sm:px-5">More orders are open than one read holds; the Orders screen has the full list.</p> : null}
     </section>

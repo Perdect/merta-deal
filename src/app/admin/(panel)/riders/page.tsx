@@ -10,6 +10,8 @@ import { RiderStatusActions } from "@/components/admin/rider-actions";
 import { AddRiderButton, RiderRowActions } from "@/components/admin/rider-manage";
 import { RiderApplications } from "@/components/admin/rider-applications";
 import { getRiderApplications } from "@/lib/data/rider-applications";
+import { getPreferredRiders } from "@/lib/data/dispatch";
+import { PreferredRidersPanel } from "@/components/admin/dispatch/preferred-riders";
 import { getSessionUser } from "@/lib/supabase/server";
 import { RiderStatusPill, RiderNowPill, OnlinePill, ActivePill, VEHICLE_LABEL } from "@/components/admin/ops/pills";
 import { VEHICLE_OPTIONS } from "@/components/admin/constants";
@@ -32,7 +34,7 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
   const validView = /^[0-9a-f-]{36}$/.test(viewId);
   // Availability and dispatch are read alongside the list; if either read fails the page says so in
   // that spot and the list below still works.
-  const [list, counts, live, view, cities, me, applications, opsR, dispatchR] = await Promise.all([
+  const [list, counts, live, view, cities, me, applications, opsR, dispatchR, preferred] = await Promise.all([
     listRidersOps({ ...filters, page: spPage(sp) }),
     countRidersByStatus(filters),
     getLiveRiders(),
@@ -42,6 +44,7 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
     getRiderApplications("new"),
     loaded(getRiderOps()),
     loaded(getDispatchAlerts()),
+    getPreferredRiders(),
   ]);
   const ops = opsR.ok ? opsR.data : null;
   const dispatch = dispatchR.ok ? dispatchR.data : null;
@@ -93,6 +96,8 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
       <Panel title="Live now" description={`Approved riders who are online, with the last time their app checked in and their last GPS fix.${ops?.staleMinutes ? ` A rider who is not on a delivery is set offline after ${formatNumber(ops.staleMinutes)} minutes without contact.` : ""}`} className="mb-5">
         <RidersLiveBoard initial={live} contact={ops?.contact} />
       </Panel>
+
+      <PreferredRidersPanel state={preferred} id="preferred" />
 
       <Panel title={applications.length ? `Applications (${applications.length})` : "Applications"} description="From the Deliver with Merta Deal page. Call the applicant, then create their email sign-in from the application; the password you set is what they use at the delivery partner login." className="mb-5" flush>
         <RiderApplications items={applications} cities={cities} />

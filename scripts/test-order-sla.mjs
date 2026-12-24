@@ -76,7 +76,7 @@ const stock = async () => one(`select stock_qty, reserved_qty from inventory whe
 console.log("Settings: safe defaults");
 const st = await q(`select key, value, is_public from settings where "group" = 'order_timing' order by key`);
 const sv = Object.fromEntries(st.map((s) => [s.key, s.value]));
-ok("fifteen order-timing settings exist and none is shown to customers", st.length === 15 && st.every((s) => s.is_public === false), String(st.length));
+ok("sixteen order-timing settings exist (fifteen from 0062, one from 0076) and none is shown to customers", st.length === 16 && st.every((s) => s.is_public === false), String(st.length));
 ok("every stage has its own target in minutes", [sv.order_sla_payment_check_minutes, sv.order_sla_accept_minutes, sv.order_sla_packing_minutes, sv.order_sla_rider_wait_minutes, sv.order_sla_delivery_minutes].every((v) => typeof v === "number" && v > 0));
 ok("cancelling cash orders nobody confirmed is OFF by default", sv.order_auto_cancel_unaccepted === false);
 ok("the unpaid-order rule that already existed stays on", sv.order_auto_cancel_unpaid === true);
@@ -451,7 +451,7 @@ ok("the failure is stored where the admin screen can show it", (await one(`selec
 try { await db.exec(clean(read("supabase/migrations/0062_order_sla.sql"))); ok("the migration can be applied a second time without error", true); } catch (x) { ok("the migration can be applied a second time without error", false, x.message); }
 const hk2 = await housekeeping();
 ok("after re-applying it the sweep runs again and earlier events are still there", hk2.order_timing.enabled === true && (await events(v1, "late")).length === 1 && (await notifCount("order_late", v1)) === admins);
-ok("re-applying kept the owner's settings", (await one(`select value from settings where key = 'order_sla_packing_minutes'`)).value === 15 && (await one(`select count(*)::int n from settings where "group" = 'order_timing'`)).n === 15);
+ok("re-applying kept the owner's settings", (await one(`select value from settings where key = 'order_sla_packing_minutes'`)).value === 15 && (await one(`select count(*)::int n from settings where "group" = 'order_timing'`)).n === 16);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

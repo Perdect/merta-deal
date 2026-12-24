@@ -63,11 +63,26 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => (await ge
 
 export type SessionUser = { id: string; email: string | null; role: Database["public"]["Enums"]["user_role"]; fullName: string | null; phone: string | null; avatarUrl: string | null };
 
+type OwnProfile = { role: Database["public"]["Enums"]["user_role"]; full_name: string | null; phone: string | null; avatar_url: string | null; is_active: boolean | null };
+/**
+ * The signed-in person's own profile row, read once per request. `failed` means the read itself did not
+ * work (network, a timeout, the database having a bad moment) after a second try: that says nothing about
+ * the account, and callers that decide access must not treat it as "no access".
+ */
+const readOwnProfile = cache(async (userId: string): Promise<{ profile: OwnProfile | null; failed: boolean }> => {
+  const supabase = await createClient();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await supabase.from("profiles").select("role, full_name, phone, avatar_url, is_active").eq("id", userId).maybeSingle();
+    if (!error) return { profile: (data as OwnProfile | null) ?? null, failed: false };
+  }
+  return { profile: null, failed: true };
+});
+
 /** Cached per request: the signed-in user + profile role, or null. */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
-  const [supabase, user] = await Promise.all([createClient(), getAuthUser()]);
+  const user = await getAuthUser();
   if (!user) return null;
-  const { data: profile } = await supabase.from("profiles").select("role, full_name, phone, avatar_url").eq("id", user.id).maybeSingle();
+  const { profile } = await readOwnProfile(user.id);
   return {
     id: user.id,
     email: user.email ?? null,
@@ -76,4 +91,40 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     phone: profile?.phone ?? null,
     avatarUrl: profile?.avatar_url ?? null,
   };
+});
+
+/**
+ * Who may see a staff app's frame, with "could not check" kept apart from "no".
+ *
+ * Until 24 Dec 2026 the admin and rider layouts read the profile and `is_admin()` and treated a failed read
+ * exactly like a refusal: one request to the database that timed out sent a signed-in admin or rider to the
+ * login page, where they typed their password again although nothing had happened to their sign-in. Now:
+ *  - `signed_out`: certainly nobody (or a guest session) in this app's cookie: the login page.
+ *  - `denied`: a real account that certainly has no access to this app.
+ *  - `unsure`: the sign-in or the access could not be checked just now. Render `CheckingSignIn` (it tries
+ *    again by itself); never the login page.
+ *  - `ok`: the frame may render. RLS and every action still check for themselves.
+ */
+export type StaffAccess = { state: "ok"; user: SessionUser } | { state: "denied"; user: SessionUser } | { state: "signed_out" } | { state: "unsure" };
+export const getStaffAccess = cache(async (portal: "admin" | "rider"): Promise<StaffAccess> => {
+  const { user: auth, certain } = await getAuthState();
+  if (!auth) return certain ? { state: "signed_out" } : { state: "unsure" };
+  if (auth.is_anonymous) return { state: "signed_out" };
+  const { profile, failed } = await readOwnProfile(auth.id);
+  if (failed) return { state: "unsure" };
+  const user: SessionUser = {
+    id: auth.id, email: auth.email ?? null, role: profile?.role ?? "customer",
+    fullName: profile?.full_name ?? (auth.user_metadata?.full_name as string | undefined) ?? null,
+    phone: profile?.phone ?? null, avatarUrl: profile?.avatar_url ?? null,
+  };
+  if (profile?.is_active === false) return { state: "denied", user };
+  if (portal === "rider") return { state: "ok", user };
+  if (user.role !== "admin" && user.role !== "super_admin") return { state: "denied", user };
+  // The database's own answer, as before; a failed call is "could not check", not "not an admin".
+  const supabase = await createClient();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await supabase.rpc("is_admin");
+    if (!error) return data ? { state: "ok", user } : { state: "denied", user };
+  }
+  return { state: "unsure" };
 });

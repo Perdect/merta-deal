@@ -20,7 +20,10 @@ export async function GET(req: NextRequest) {
   const withSteps = p.get("nav") === "1";
   const withPath = withSteps || p.get("path") === "1";
   const lang = p.get("lang") === "hi" ? "hi" : "en-IN";
-  const key = serverEnv().mapsServerKey;
+  const { mapsServerKey: key, mapsServerKeyOwn } = serverEnv();
+  // Why Google gave no route, in its own short status word (never the key): shown in the answer's note so a
+  // missing or refused key can be told apart from "no road between these points" without the server's logs.
+  let why = "";
   if (key) {
     try {
       const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
@@ -39,9 +42,10 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ estimate: false, distance_km: route.distanceMeters / 1000, duration_min: Math.max(1, Math.round(parseFloat(route.duration) / 60)), source: "google_routes", ...(withPath && route.polyline?.encodedPolyline ? { polyline: route.polyline.encodedPolyline } : {}),
           ...(withSteps ? { steps: (route.legs ?? []).flatMap((l) => l.steps ?? []).filter((st) => st.polyline?.encodedPolyline).map((st) => ({ m: st.distanceMeters ?? 0, p: st.polyline!.encodedPolyline!, i: st.navigationInstruction?.instructions ?? "", k: st.navigationInstruction?.maneuver ?? "" })) } : {}) });
       }
+      why = r.ok ? "no road route between these points" : `Google answered ${r.status}${d.error?.status ? ` ${d.error.status}` : ""}`;
       console.warn("maps/eta: Google Routes returned", r.status, d.error?.status ?? "", (d.error?.message ?? "").slice(0, 200));
-    } catch (e) { console.warn("maps/eta: Google Routes failed", (e as Error).message); }
+    } catch (e) { why = "Google could not be reached"; console.warn("maps/eta: Google Routes failed", (e as Error).message); }
   }
   const km = haversineKm(olat, olng, dlat, dlng);
-  return NextResponse.json({ estimate: true, distance_km: Number(km.toFixed(2)), duration_min: Math.max(2, Math.round((km * 1.3 / 22) * 60)), source: "straight_line", note: key ? "Google Routes returned no route" : "GOOGLE_MAPS_SERVER_API_KEY not configured" });
+  return NextResponse.json({ estimate: true, distance_km: Number(km.toFixed(2)), duration_min: Math.max(2, Math.round((km * 1.3 / 22) * 60)), source: "straight_line", note: !key ? "GOOGLE_MAPS_SERVER_API_KEY not configured" : `Google Routes returned no route (${why || "unknown"}${mapsServerKeyOwn ? "" : "; GOOGLE_MAPS_SERVER_API_KEY is not set, the website's key was tried"})` });
 }

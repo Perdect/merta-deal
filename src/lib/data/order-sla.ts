@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { adminRpc, applyOrderFilters, ORDER_LIST_SELECT, type OrderFilters, type OrderListRow } from "./admin";
 import { getUpiWaiting } from "./admin-dashboard";
 import type { OrderTracking } from "@/types/app";
-import { orderAttention, needsAttention, attentionGroup, type AttentionContext, type OrderAttention, type OrderSla, type SlaSnapshot, type AttentionGroup } from "@/lib/orders/attention";
+import { orderAttention, needsAttention, attentionGroup, sortByUrgency, type OrderAttention, type OrderSla, type SlaSnapshot, type AttentionGroup } from "@/lib/orders/attention";
+import { riderContext, riderFacts, type RiderFacts } from "@/lib/orders/rider";
 
 /* ================================================================================================
  * Order timing reads (0062). The functions and columns exist only once that migration is applied, so
@@ -31,18 +32,7 @@ export const getSlaSnapshot = cache(async (): Promise<SlaRead> => {
   }
 });
 
-export type QueueRow = { order: OrderListRow; sla: OrderSla | null; attention: OrderAttention; group: AttentionGroup | null };
-
-function contextFor(o: OrderListRow, now: number, upi: Map<string, { claimed_at: string | null }> | null): AttentionContext {
-  const offers = o.delivery_assignments ?? [];
-  const held = offers.find((a) => a.status === "accepted" || a.status === "picked_up");
-  return {
-    now,
-    upi: upi ? (upi.has(o.id) ? { waiting: true, claimed_at: upi.get(o.id)!.claimed_at } : { waiting: false, claimed_at: null }) : null,
-    rider: held ? { phone: held.rider?.user?.phone ?? null } : null,
-    offerOpen: offers.some((a) => a.status === "offered" && new Date(a.expires_at).getTime() > now),
-  };
-}
+export type QueueRow = { order: OrderListRow; sla: OrderSla | null; attention: OrderAttention; group: AttentionGroup | null; /** Who has it, or who has been asked, from its assignment rows. */ rider: RiderFacts };
 
 /** Adds the reasons and the next step to a page of list rows (any tab). */
 export async function withAttention(rows: OrderListRow[]): Promise<{ rows: QueueRow[]; sla: SlaRead }> {
@@ -53,15 +43,21 @@ export async function withAttention(rows: OrderListRow[]): Promise<{ rows: Queue
     sla,
     rows: rows.map((order) => {
       const s = sla.state === "on" ? sla.byId.get(order.id) ?? null : null;
-      const attention = orderAttention(order, s, contextFor(order, now, upiMap));
-      return { order, sla: s, attention, group: attentionGroup(attention) };
+      // Unanswered offers are counted for the current wait only: the rider stage's clock starts when the order was (last) packed.
+      const rider = riderFacts(order.status, order.delivery_assignments, now, s?.stage === "rider" ? s.clock_start : null);
+      const attention = orderAttention(order, s, {
+        now,
+        upi: upiMap ? (upiMap.has(order.id) ? { waiting: true, claimed_at: upiMap.get(order.id)!.claimed_at } : { waiting: false, claimed_at: null }) : null,
+        ...riderContext(rider),
+      });
+      return { order, sla: s, attention, group: attentionGroup(attention), rider };
     }),
   };
 }
 
 export type OrderQueue = {
   ok: boolean;
-  /** Orders that need a person now, most serious first. */
+  /** Orders that need a person now: by group (most serious first), the most late first within a group. */
   rows: QueueRow[];
   /** Open orders read (after the search and filters); the queue is a subset of these. */
   open: number;
@@ -74,7 +70,7 @@ const QUEUE_LIMIT = 300;
 
 /**
  * The "Needs attention" queue: every open order (honouring the search and filters) that has something
- * wrong or something to do, with why and the next step. Oldest problems first within the same kind.
+ * wrong or something to do, with why and the next step, in `sortByUrgency` order.
  */
 export async function getOrderQueue(filters: OrderFilters): Promise<OrderQueue> {
   const supabase = await createClient();
@@ -83,10 +79,7 @@ export async function getOrderQueue(filters: OrderFilters): Promise<OrderQueue> 
   if (error) console.error("getOrderQueue", error.message);
   const list = (data ?? []) as unknown as OrderListRow[];
   const { rows, sla } = await withAttention(list);
-  const queue = rows.filter((r) => needsAttention(r.attention)).sort((a, b) =>
-    a.attention.rank - b.attention.rank
-    || (b.attention.lateMinutes ?? -1) - (a.attention.lateMinutes ?? -1)
-    || new Date(a.order.created_at).getTime() - new Date(b.order.created_at).getTime());
+  const queue = sortByUrgency(rows.filter((r) => needsAttention(r.attention)));
   return { ok: !error, rows: queue, open: list.length, truncated: list.length >= QUEUE_LIMIT, sla };
 }
 

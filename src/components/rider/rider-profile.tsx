@@ -2,9 +2,10 @@
 import * as React from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
-import { Bell, CheckCheck, LifeBuoy, LogOut, Phone, Mail, ShieldCheck, Languages, Pencil, MapPin, ChevronRight, Bike, MessageSquareText, Smartphone } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Bell, CheckCheck, LifeBuoy, LogOut, Phone, Mail, ShieldCheck, Languages, Pencil, MapPin, ChevronRight, Bike, MessageSquareText, Smartphone, Camera, Loader2 } from "lucide-react";
 import type { DeliveryPartner, Notification } from "@/types/app";
-import { updateRiderProfileAction, markRiderNotificationsReadAction, setRiderSmsAlertsAction, type RiderFormResult } from "@/lib/actions/rider";
+import { setRiderPhotoAction, updateRiderProfileAction, markRiderNotificationsReadAction, setRiderSmsAlertsAction, type RiderFormResult } from "@/lib/actions/rider";
 import { SignOutForm } from "@/components/auth/sign-out-form";
 import { useNotifications } from "@/hooks/use-notifications";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { Avatar, StarRating } from "@/components/ui/misc";
 import { BottomSheet } from "@/components/ui/overlay";
 import { AlertSetup, type PushConfig } from "@/components/alerts/alert-setup";
 import { toast } from "@/components/ui/toast";
+import { uploadFile, compressImage } from "@/lib/storage";
 import { cn, formatNumber, timeAgo } from "@/lib/utils";
 import { useRiderStore } from "./rider-store";
 import { InstallCard } from "./install-card";
@@ -44,11 +46,50 @@ const SMS_UNKNOWN: RiderSmsState = { configured: false, enabled: true, optedIn: 
 const CARD = "overflow-hidden rounded-[24px] bg-card shadow-card";
 type Panel = "vehicle" | "location" | "install" | "notifications" | null;
 
+/**
+ * The rider's photo, and the way to set it: tap it, take or pick a picture. The picture is made small on the
+ * phone (512 px is plenty for a face), uploaded into the rider's own folder and only then recorded, so the
+ * top bar, the customer's tracking screen and the Riders list never point at a picture that is not there.
+ */
+function RiderPhoto({ userId, name, url, onSaved }: { userId: string; name: string | null; url: string | null; onSaved: (url: string) => void }) {
+  const { t } = useT();
+  const router = useRouter();
+  const input = React.useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = React.useState(false);
+  const pick = async (f?: File) => {
+    if (!f || busy) return;
+    setBusy(true);
+    try {
+      const file = await compressImage(f, 512, 0.85);
+      const up = await uploadFile("avatars", userId, file, { maxMb: 2 });
+      const res = await setRiderPhotoAction(up.url);
+      if (!res.ok) throw new Error(res.error);
+      onSaved(up.url);
+      toast.success(t("profile.photoSaved"));
+      router.refresh();
+    } catch (e) {
+      toast.error(t("profile.photoFailed"), e instanceof Error ? e.message : undefined);
+    }
+    setBusy(false);
+    if (input.current) input.current.value = "";
+  };
+  return (
+    <>
+      <button type="button" onClick={() => input.current?.click()} disabled={busy} aria-label={busy ? t("profile.photoSaving") : t(url ? "profile.photoChange" : "profile.photoAdd")} className="relative shrink-0 rounded-full bg-[linear-gradient(135deg,var(--color-brand-400),var(--color-brand-700))] p-[3px] outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
+        <span className="block rounded-full bg-card p-[2px]"><Avatar name={name} src={url} size={60} className={busy ? "opacity-50" : undefined} /></span>
+        <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-brand-600 text-white">{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}</span>
+      </button>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void pick(e.target.files?.[0])} />
+    </>
+  );
+}
+
 export function RiderProfile({ user, rider: initialRider, notifications, push, sms = SMS_UNKNOWN }: { user: ProfileUser; rider: DeliveryPartner; notifications: Notification[]; push: PushConfig; /** Left out (fixture previews): shown as not set up, which is what an unconfigured server is. */ sms?: RiderSmsState }) {
   const { t } = useT();
   const alertCopy = useAlertCopy();
   const rider = useRiderStore((s) => s.rider) ?? initialRider;
   const [panel, setPanel] = React.useState<Panel>(null);
+  const [photo, setPhoto] = React.useState<string | null>(user.avatarUrl);
   const close = React.useCallback(() => setPanel(null), []);
   const { items, unread, setItems } = useNotifications(user.id, notifications, { toastNew: false });
   const vehicle = VEHICLES.find((v) => v.value === rider.vehicle_type);
@@ -60,12 +101,13 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
     <div className="space-y-4">
       <section className={cn(CARD, "p-4")} aria-label={t("profile.account")}>
         <div className="flex items-center gap-3.5">
-          <span className="shrink-0 rounded-full bg-[linear-gradient(135deg,var(--color-brand-400),var(--color-brand-700))] p-[3px]"><span className="block rounded-full bg-card p-[2px]"><Avatar name={user.name} src={user.avatarUrl} size={60} /></span></span>
+          <RiderPhoto userId={user.id} name={user.name} url={photo} onSaved={setPhoto} />
           <div className="min-w-0 flex-1">
             <h1 className="min-w-0 break-words font-display text-[20px] font-extrabold leading-tight text-ink">{user.name ?? t("rider.partner")}</h1>
             <div className="mt-1.5"><Badge tone={STATUS_TONE[rider.status]} size="sm">{t(STATUS_KEY[rider.status])}</Badge></div>
           </div>
         </div>
+        {!photo ? <p className="mt-3 text-[13px] leading-snug text-ink-2">{t("profile.photoNote")}</p> : null}
         <dl className="mt-4 grid grid-cols-2 gap-2.5">
           <div className="rounded-[18px] bg-saffron-50 px-3.5 py-3"><dt className="text-[13px] font-semibold text-ink-2">{t("profile.rating")}</dt><dd className="mt-1"><StarRating value={rider.rating_avg} count={rider.rating_count} size={16} className="text-[16px] font-extrabold text-ink" /></dd></div>
           <div className="rounded-[18px] bg-brand-50 px-3.5 py-3"><dt className="text-[13px] font-semibold text-ink-2">{t("nav.deliveries")}</dt><dd className="mt-0.5 font-display text-[20px] font-extrabold leading-tight tabular text-ink">{formatNumber(rider.total_deliveries)}</dd></div>

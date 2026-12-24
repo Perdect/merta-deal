@@ -196,6 +196,21 @@ export function friendlyError(err: unknown): string {
     OTP_RESEND_LIMIT: "No more codes can be sent by SMS for this delivery. Ask the customer to open their order screen for a code.",
     OTP_SEND_IN_PROGRESS: "A code is already being sent. Give it a few seconds.",
     OTP_SMS_UNAVAILABLE: "SMS is not set up for delivery codes. Ask the customer to open their order screen for the code.",
+    // Preferred riders (0073) and photo proof of delivery (0074).
+    RIDER_NOT_FOUND: "That rider no longer exists. Reload the page and try again.",
+    INVALID_OFFER_SECONDS: "Use 0 for the normal time, or 15 to 900 seconds.",
+    PROOF_REQUIRED: "Take a photo of the delivered order first.",
+    PROOF_NOT_UPLOADED: "The photo did not reach the server. Take it again.",
+    PROOF_PATH_INVALID: "This photo does not belong to this delivery. Take it again.",
+    PROOF_TYPE: "The photo must be a JPG, PNG or WebP picture.",
+    PROOF_TOO_LARGE: "The photo is larger than 5 MB. Take it again.",
+    PROOF_LOCKED: "This delivery is complete. Its photo can no longer be changed.",
+    NOTHING_TO_REFUND: "No money is held for this order, so there is nothing to refund.",
+    REFUND_TOO_LARGE: "That is more than was paid for this order.",
+    REFUND_REFERENCE_REQUIRED: "Enter the refund's reference number.",
+    PROOF_STORAGE_UNAVAILABLE: "Photo storage is not set up yet. Contact Merta Deal support.",
+    PROOF_IMMUTABLE: "Delivery proof cannot be changed.",
+    NO_ACTIVE_DELIVERY: "The rider has not picked up this order, or it is already delivered.",
     OTP_RESEND_REFUSED: "A new code could not be requested. Ask the customer to open their order screen for a code.",
   };
   for (const [code, msg] of Object.entries(map)) {

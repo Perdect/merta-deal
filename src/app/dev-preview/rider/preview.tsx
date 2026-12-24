@@ -1,4 +1,5 @@
 "use client";
+import type { ProofState } from "@/components/rider/delivery-proof";
 import * as React from "react";
 import { PortalTheme } from "@/components/shared/portal-theme";
 import { RiderShell } from "@/components/rider/rider-shell";
@@ -81,13 +82,20 @@ const code = (p: Partial<Omit<RiderDeliveryCodeState, "sms">> & { sms?: Partial<
   resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 0, ...p.resend },
 });
 /** The answer a database without 0063 gives: no code_length (a 4-digit code) and none of the newer fields. */
+/** The photo step as the server describes it when a photo is required and none is saved (0074). */
+const PROOF: ProofState = { required: true, done: false, has_photo: false, uploaded_at: null, waived: false, photos_used: 0, photos_left: 5, locked: false, path_prefix: "preview/preview/", max_bytes: 5242880, mime_types: ["image/jpeg", "image/png", "image/webp"] };
 const codeBefore0063 = (): RiderDeliveryCodeState => {
   const c = code({ resend: { left: 2, max: 3, cooldown_seconds: 30, retry_in_seconds: 0 } });
   delete c.code_length; delete c.new_code_needed; delete c.total_attempts_left; delete c.wrong_limit_seconds;
   return c;
 };
 
-type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; /** A second order on hand (0068: up to rider_max_active_orders). */ also?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login" };
+/** What the phone's GPS is made to report on a preview screen (the real location is never asked for here). */
+type GpsKind = "ok" | "denied" | "finding" | "old" | "none";
+type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; /** A second order on hand (0068: up to rider_max_active_orders). */ also?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login"; gps?: GpsKind; /** Draw the screen as a phone with no internet. */ noInternet?: boolean };
+/** A Routes answer for the "km · min" line only: the preview's empty canvas never draws a path. */
+const roadAnswer = { path: [], km: 2.1, minutes: 7 };
+const noPinAddress = { ...fullAddress, lat: null, lng: null };
 const atCustomer = { ...active, status: "picked_up", picked_up_at: "2026-11-23T09:20:00Z", arrived_pickup_at: "2026-11-23T09:10:00Z", arrived_customer_at: "2026-11-23T09:31:00Z", order: { ...active.order, status: "out_for_delivery" } } as RiderAssignment;
 const SCREENS: Record<string, Screen> = {
   offline: { group: "Home", label: "Offline", online: false },
@@ -105,6 +113,20 @@ const SCREENS: Record<string, Screen> = {
   "step-3-long": { group: "Delivery", label: "3 Long address, prepaid", active: { ...atCustomer, arrived_customer_at: null, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi", address: longAddress, delivery_instructions: "Please call when you reach the school gate, the lane is narrow and the dog is loud." } } as unknown as RiderAssignment },
   "two-orders": { group: "Delivery", label: "Two orders on hand", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, also: { ...active, id: "a2", order: { ...active.order, id: "o2", order_number: "MD2611001081" } } as RiderAssignment, offers: OFFERS.one },
   "step-3-requests": { group: "Delivery", label: "3 With requests waiting", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, offers: OFFERS.three },
+  "map-route": { group: "Map", label: "Road route answered (km · min)", active, demo: { route: roadAnswer } },
+  "map-route-customer": { group: "Map", label: "To customer, road route", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, demo: { route: roadAnswer } },
+  "map-gps-denied": { group: "Map", label: "Location permission denied", active, gps: "denied" },
+  "map-no-fix": { group: "Map", label: "Waiting for a GPS fix", active, gps: "finding" },
+  "map-old-fix": { group: "Map", label: "Old fix (last known place)", active, gps: "old" },
+  "map-no-gps": { group: "Map", label: "Phone has no GPS", active, gps: "none" },
+  "map-no-key": { group: "Map", label: "Maps key missing", active, demo: { map: "nokey" } },
+  "map-refused": { group: "Map", label: "Maps key refused by Google", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, demo: { map: "refused" } },
+  "map-loading": { group: "Map", label: "Map loading", active, demo: { map: "loading" } },
+  "map-offline": { group: "Map", label: "No internet, map not loaded", active, demo: { map: "loading" }, noInternet: true },
+  "map-offline-loaded": { group: "Map", label: "No internet, map already up", active, noInternet: true },
+  "map-no-pin": { group: "Map", label: "Customer address without a pin", active: { ...atCustomer, arrived_customer_at: null, drop_lat: null, drop_lng: null, order: { ...atCustomer.order, address: noPinAddress } } as unknown as RiderAssignment },
+  "waiting-gps-denied": { group: "Home", label: "Waiting, location blocked", gps: "denied" },
+  "waiting-no-key": { group: "Home", label: "Waiting, Maps key missing", demo: { map: "nokey" } },
   "code-sent": { group: "Code", label: "OTP sent by SMS", active: atCustomer, demo: { code: code({ resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 42 } }) } },
   "code-sending": { group: "Code", label: "OTP being sent", active: atCustomer, demo: { code: code({ sms: { status: "pending", live: false, phone_tail: null } }) } },
   "code-not-sent": { group: "Code", label: "SMS not set up", active: atCustomer, demo: { code: code({ sms: { status: "unavailable", live: false, phone_tail: null }, customer_has_code: true }) } },
@@ -116,8 +138,14 @@ const SCREENS: Record<string, Screen> = {
   "code-rate-limited": { group: "Code", label: "Too many wrong, wait", active: atCustomer, demo: { code: code({ attempts_left: 3, wrong_limit_seconds: 95 }), otp: "482193", cash: true, fail: { reason: "Too many wrong codes. Wait a little.", code: "OTP_RATE_LIMITED", retry_in_seconds: 95 } } },
   "code-verifying": { group: "Code", label: "Verifying", active: atCustomer, demo: { code: code({}), otp: "482193", cash: true, verifying: true } },
   "code-no-connection": { group: "Code", label: "No connection, OTP kept", active: atCustomer, demo: { code: code({}), otp: "482193", cash: true, noConnection: true } },
-  "code-payment-pending": { group: "Code", label: "Online payment not confirmed", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi" } } as unknown as RiderAssignment, demo: { code: code({}), otp: "482193", fail: { reason: "The online payment for this order has not been received yet.", code: "PAYMENT_PENDING" } } },
-  "code-prepaid": { group: "Code", label: "Prepaid order", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi" } } as unknown as RiderAssignment, demo: { code: code({}) } },
+  "code-payment-pending": { group: "Code", label: "Online payment not confirmed", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi", payment_status: "pending", payment_confirmed: false } } as unknown as RiderAssignment, demo: { code: code({}) } },
+  "code-payment-failed": { group: "Code", label: "Online payment failed", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "razorpay", payment_status: "failed", payment_confirmed: false } } as unknown as RiderAssignment, demo: { code: code({}) } },
+  "code-payment-refused": { group: "Code", label: "Server refused: payment pending (before 0075)", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi" } } as unknown as RiderAssignment, demo: { code: code({}), otp: "482193", fail: { reason: "The online payment for this order has not been received yet.", code: "PAYMENT_PENDING" } } },
+  "code-prepaid": { group: "Code", label: "Paid online (confirmed)", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi", payment_status: "paid", payment_confirmed: true } } as unknown as RiderAssignment, demo: { code: code({}) } },
+  "code-online-unknown": { group: "Code", label: "Online order, before 0075", active: { ...atCustomer, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi" } } as unknown as RiderAssignment, demo: { code: code({}) } },
+  "photo-needed": { group: "Code", label: "Photo needed first", active: atCustomer, demo: { code: code({}), cash: true, otp: "482193", proof: PROOF } },
+  "photo-done": { group: "Code", label: "Photo saved", active: atCustomer, demo: { code: code({}), cash: true, proof: { ...PROOF, done: true, has_photo: true, uploaded_at: "2026-12-24T07:10:00Z", photos_used: 1, photos_left: 4 } } },
+  "photo-waived": { group: "Code", label: "Photo waived by staff", active: atCustomer, demo: { code: code({}), cash: true, proof: { ...PROOF, done: true, waived: true } } },
   "code-before-0063": { group: "Code", label: "Before 0063 (4 digits)", active: atCustomer, demo: { code: codeBefore0063() } },
   "code-before-0059": { group: "Code", label: "No state from the server", active: atCustomer, demo: { code: null } },
   done: { group: "Delivery", label: "Delivered", page: "done" },
@@ -132,7 +160,7 @@ const PREVIEW_BAR = 30;
 type DemoWindow = Window & { __riderDemo?: { answers: { id: string; accept: boolean }[] } };
 
 /** Every rider screen with fixture data. `?state=<key>` opens one directly; the menu in the corner switches. */
-export function RiderPreview({ still = true }: { still?: boolean }) {
+export function RiderPreview({ still = true, avatar = false }: { still?: boolean; avatar?: boolean }) {
   const [state, setState] = React.useState("waiting");
   const lang = useRiderLang((s) => s.lang);
   const setLang = useRiderLang((s) => s.setLang);
@@ -142,11 +170,32 @@ export function RiderPreview({ still = true }: { still?: boolean }) {
     const t = setTimeout(() => {
       const wanted = new URLSearchParams(window.location.search).get("state");
       if (wanted && SCREENS[wanted]) setState(wanted);
-      setGps({ status: "watching", fix: { lat: 26.6441, lng: 74.0301, accuracy: 12, heading: null, speed: null, at: Date.now() }, lastSentAt: Date.now(), sendError: null, error: null }); setRealtime("live");
+      setRealtime("live");
     }, 50);
-    const keep = setInterval(() => setGps({ fix: { lat: 26.6441, lng: 74.0301, accuracy: 12, heading: null, speed: null, at: Date.now() - 3000 } }), 5000);
-    return () => { clearTimeout(t); clearInterval(keep); };
-  }, [setGps, setRealtime]);
+    return () => clearTimeout(t);
+  }, [setRealtime]);
+  // The phone's GPS as this screen wants it: a fresh fix (kept fresh), an old one, none yet, blocked, or no GPS at all.
+  const gpsKind: GpsKind = SCREENS[state]?.gps ?? "ok";
+  React.useEffect(() => {
+    const fixAt = (age: number) => ({ lat: 26.6441, lng: 74.0301, accuracy: 12, heading: null, speed: null, at: Date.now() - age });
+    const apply = () => setGps(
+      gpsKind === "denied" ? { status: "denied", fix: null, error: "blocked" }
+      : gpsKind === "none" ? { status: "unavailable", fix: null, error: "no gps" }
+      : gpsKind === "finding" ? { status: "starting", fix: null, error: null }
+      : gpsKind === "old" ? { status: "watching", fix: fixAt(4 * 60_000), error: null }
+      : { status: "watching", fix: fixAt(0), lastSentAt: Date.now(), sendError: null, error: null });
+    const t = setTimeout(apply, 60);
+    const keep = gpsKind === "ok" ? setInterval(() => setGps({ fix: fixAt(3000) }), 5000) : null;
+    return () => { clearTimeout(t); if (keep) clearInterval(keep); };
+  }, [gpsKind, state, setGps]);
+  // "No internet" screens: the browser is made to report offline for as long as the screen is open.
+  const noInternet = Boolean(SCREENS[state]?.noInternet);
+  React.useEffect(() => {
+    if (!noInternet) return;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    window.dispatchEvent(new Event("offline"));
+    return () => { delete (navigator as unknown as { onLine?: boolean }).onLine; window.dispatchEvent(new Event("online")); };
+  }, [noInternet]);
   // The strip takes the place of the status bar: everything that respects the top safe area (the app bar, the sign-in hero, toasts) moves below it.
   React.useEffect(() => {
     const root = document.documentElement; const before = root.style.getPropertyValue("--safe-top");
@@ -164,6 +213,7 @@ export function RiderPreview({ still = true }: { still?: boolean }) {
   const requests = React.useMemo(() => {
     let born = 0; const gone = new Set<string>(); const life = 150_000;
     return {
+      fixedGps: true,
       home: onHome ? "/dev-preview/rider" : "/rider",
       source: async () => { born ||= Date.now(); const gen = Math.floor((Date.now() - born) / life); return { ok: true as const, data: (sc.offers ?? []).filter((o) => !gone.has(o.order.id)).map((o) => ({ ...o, id: `${o.id}-g${gen}`, offered_at: new Date(born + gen * life).toISOString(), expires_at: new Date(born + (gen + 1) * life).toISOString() })) }; },
       answer: async (id: string, accept: boolean): Promise<RespondResult> => {
@@ -175,7 +225,8 @@ export function RiderPreview({ still = true }: { still?: boolean }) {
     };
   }, [sc.offers, onHome]);
   const push = { configured: false, vapidPublicKey: "" };
-  const user = { id: rider.user_id, name: "Kayyum Khan", phone: "8875020202", email: "rider@example.com", avatarUrl: null };
+  // `?avatar=1`: a stand-in picture (the rider app's own icon) where a rider's photo goes; else the initials.
+  const user = { id: rider.user_id, name: "Kayyum Khan", phone: "8875020202", email: "rider@example.com", avatarUrl: avatar ? "/icons/rider-192.png" : null };
 
   return (
     <div className="theme-rider contents">
@@ -196,7 +247,7 @@ export function RiderPreview({ still = true }: { still?: boolean }) {
             : page === "earnings" ? <div><RiderText k="nav.earnings" as="h1" /><EarningsView delivered={history.filter((h) => h.status === "delivered")} rider={rider} /><div className="mt-4"><PayoutStatus earnings={earnings} payouts={payouts} /></div></div>
             : page === "profile" ? <RiderProfile user={user} rider={rider} notifications={notifications} push={push} />
             : page === "done" ? <DeliveryComplete completed={{ assignment: { ...atCustomer, status: "delivered" } as RiderAssignment, result: { ok: true, status: "delivered", reward_points: 0 } }} onDone={() => pick("waiting")} />
-            : <RiderHome key={state} initial={initial} demo={sc.demo ?? {}} />}
+            : <RiderHome key={state} initial={initial} demo={{ map: "blank", ...sc.demo }} />}
         </RiderShell>
       )}
     </div>

@@ -79,9 +79,14 @@ export async function updateSession(request: NextRequest) {
   if (portalLogin && path === portalLogin) {
     if (user && !user.is_anonymous) {
       const me = await profileFor(supabase, user.id);
-      const inside = portal === "admin" ? me.active && (me.role === "admin" || me.role === "super_admin") : me.active && me.role === "rider";
+      const isAdmin = me.role === "admin" || me.role === "super_admin";
+      // The rider app also admits admin accounts (the owner rides with theirs), so an admin who is already
+      // signed in is not asked for a password again. Not when they were sent here to switch accounts
+      // (`denied`, from the rider gate) or have just signed out: forwarding then would loop.
+      const sp = request.nextUrl.searchParams;
+      const inside = me.known && me.active && (portal === "admin" ? isAdmin : me.role === "rider" || (isAdmin && !sp.get("denied") && !sp.get("signed_out")));
       const home = portal === "admin" ? "/admin" : "/rider";
-      if (inside) return redirectTo(new URL(safeNext(request.nextUrl.searchParams.get("next"), home, home), request.url));
+      if (inside) return redirectTo(new URL(safeNext(sp.get("next"), home, home), request.url));
     }
     return response;
   }
@@ -101,6 +106,9 @@ export async function updateSession(request: NextRequest) {
       return redirectTo(url);
     }
     const me = await profileFor(supabase, user.id);
+    // The role could not be read just now (the database did not answer, twice). On a staff screen that is
+    // "could not check", never "no access": it used to send a signed-in admin or rider to the login page.
+    if (portal && !me.known) return carry(checkingSignIn(request, portalLogin ?? "/login"));
     // Both staff apps need an active profile: a deactivated rider's open session used to keep the rider
     // screens (only the admin was checked). Suspending the rider record is still what stops offers.
     const allowed = rule.roles.includes(me.role) && (!portal || me.active);
@@ -213,8 +221,15 @@ function checkingSignIn(request: NextRequest, signIn: string) {
   return new NextResponse(html, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": "5", "Cache-Control": "no-store" } });
 }
 
-/** Role and active flag from the profile (never from user-editable metadata). */
+/**
+ * Role and active flag from the profile (never from user-editable metadata). `known: false` means the read
+ * failed twice (network, timeout): the role then reads as the least privileged one, and callers that would
+ * refuse a staff screen over it must say "could not check" instead.
+ */
 async function profileFor(supabase: ReturnType<typeof createServerClient<Database>>, userId: string) {
-  const { data } = await supabase.from("profiles").select("role, is_active").eq("id", userId).maybeSingle();
-  return { role: data?.role ?? "customer", active: data?.is_active ?? false };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await supabase.from("profiles").select("role, is_active").eq("id", userId).maybeSingle();
+    if (!error) return { role: data?.role ?? "customer", active: data?.is_active ?? false, known: true };
+  }
+  return { role: "customer" as const, active: false, known: false };
 }

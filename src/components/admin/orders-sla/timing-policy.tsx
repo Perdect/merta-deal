@@ -48,6 +48,14 @@ export function TimingPolicyPanel({ settings }: { settings: Setting[] }) {
           <p className="mt-0.5 text-xs text-ink-3">Paid orders, UPI the customer says they paid, confirmed or packed orders, orders with a rider, and wholesale orders. {watching ? (review ? `When one is ${review} minutes past its target it is flagged “needs a decision” and admins are told once; a person decides.` : "Flagging for a decision is off (0 minutes).") : "Order timing is switched off, so nothing is flagged either."}</p>
         </li>
         <li className="py-2.5">
+          <p className="text-sm font-medium text-ink">What the customer is told</p>
+          <p className="mt-0.5 text-xs text-ink-3">
+            {(() => { const d = num("order_sla_customer_delay_minutes"); return d ? `Running late: one message when the order is ${d} minutes past the promised time. ` : "Running late: no message (set to 0). "; })()}
+            {get("order_sla_customer_review_notice") === undefined ? "" : on("order_sla_customer_review_notice") ? "Needs a decision: one message that your team is checking the order and that they can call or message to cancel. " : "Needs a decision: no message (switched off). "}
+            Cancelled: always told, with the reason. No message ever promises a new time. A refund is shown as done only after the bank or Razorpay confirms it.
+          </p>
+        </li>
+        <li className="py-2.5">
           <p className="text-xs text-ink-3">Every automatic decision is recorded with the facts it was based on and shows in that order&rsquo;s Timeline. A cancellation uses the same steps as cancelling by hand: stock goes back, the customer is told.</p>
         </li>
       </ul>

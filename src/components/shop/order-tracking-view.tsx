@@ -26,6 +26,7 @@ import { OrderPlacedSplash } from "./order-placed-splash";
 import { StatusHero } from "./tracking/status-hero";
 import { TrackingMap, type MapStage } from "./tracking/tracking-map";
 import { DeliveryDetailsCard, HelpCard, PartnerCard, PaymentCard, TRACK_CARD } from "./tracking/cards";
+import { DeliveryPhotoCard } from "@/components/shop/tracking/delivery-photo-card";
 import { OrderSummaryCard } from "./tracking/order-summary-card";
 
 const TERMINAL: OrderStatus[] = ["delivered", "completed", "cancelled", "rejected"];
@@ -234,6 +235,9 @@ export function TrackingScreen({ t, rider, trail, now, connected, offline, synce
         <DeliveryDetailsCard addressTitle={addressTitle}
           lines={[[addr.house, addr.street, addr.area].filter(Boolean).join(", "), [addr.landmark, [addr.city, addr.pincode].filter(Boolean).join(" – ")].filter(Boolean).join(" · ")].filter(Boolean)}
           receiver={addr.full_name} phone={addr.phone} instructions={o.delivery_instructions} />
+
+        {/* The photo taken at the door, for the customer's own delivered order (not in the fixture preview). */}
+        {t.viewer === "customer" && !codePreview && (o.status === "delivered" || o.status === "completed") ? <DeliveryPhotoCard orderId={o.id} /> : null}
 
         <HelpCard orderId={o.id} pickup={t.pickup} />
 

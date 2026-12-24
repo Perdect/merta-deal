@@ -15,15 +15,18 @@ import { formatINR, formatDateTime, formatTime } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { AcceptControl } from "@/components/admin/alerts/accept-control";
 import { ItemExceptions } from "@/components/admin/alerts/item-exceptions";
+import { DeliveryProofPanel } from "@/components/admin/dispatch/delivery-proof-panel";
 
 export const metadata: Metadata = { title: "Order" };
 
 export default async function AdminOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [t, assignments, riders, scan, accepted] = await Promise.all([getOrderAdmin(id), getOrderAssignments(id), getLiveRiders(), adminRpc<ScanOrder>("scan_order_detail", { p_order_id: id }),
-    (await createClient()).from("orders").select("accepted_at, accepted_by_name").eq("id", id).maybeSingle()]);
+  const [t, assignments, riders, scan, accepted, photoSetting] = await Promise.all([getOrderAdmin(id), getOrderAssignments(id), getLiveRiders(), adminRpc<ScanOrder>("scan_order_detail", { p_order_id: id }),
+    (await createClient()).from("orders").select("accepted_at, accepted_by_name").eq("id", id).maybeSingle(),
+    (await createClient()).from("settings").select("value").eq("key", "delivery_photo_required").maybeSingle()]);
   if (!t) notFound();
+  const photoRequired = photoSetting.data?.value === true;
   const timing = await getOrderTiming(t);
   const o = t.order;
   const addr = o.address_snapshot as unknown as AddressSnapshot;
@@ -65,6 +68,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
         <div className="min-w-0 lg:col-start-1"><Panel><OrderFacts t={t} timing={timing} part="details" /></Panel></div>
 
+        {assignments.length ? <div className="min-w-0 lg:col-start-1 empty:hidden"><DeliveryProofPanel orderId={o.id} status={o.status} required={photoRequired} /></div> : null}
+
         {assignments.length ? (
           <div className="min-w-0 lg:col-start-1">
             <details className="group rounded-xl border border-line bg-card shadow-card">
@@ -79,6 +84,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                     <span className="font-medium text-ink">{a.rider?.id ? <Link href={`/admin/riders/${a.rider.id}`} className="hover:underline">{a.rider.user?.full_name ?? "Rider"}</Link> : "Rider"}</span>
                     <span className="text-xs text-ink-3">Offered {formatDateTime(a.offered_at)}{a.responded_at ? ` · responded ${formatTime(a.responded_at)}` : ""}{a.picked_up_at ? ` · picked up ${formatTime(a.picked_up_at)}` : ""}{a.delivered_at ? ` · delivered ${formatTime(a.delivered_at)}` : ""}</span>
                     <span className="ml-auto text-xs tabular text-ink-3">{a.distance_km ?? "?"} km · earns {formatINR(a.earning)}{Number(a.cod_amount) ? ` · COD ${formatINR(a.cod_amount)}` : ""}</span>
+                    {offerSource(a) ? <span className="w-full text-xs text-ink-3">{offerSource(a)}</span> : null}
                     {a.failed_at ? <span className="w-full text-xs font-medium text-danger">Delivery failed {formatDateTime(a.failed_at)}{a.failure_reason ? ` · ${a.failure_reason}` : ""}</span> : null}
                     {a.note ? <span className="w-full text-xs text-ink-4">{a.note}</span> : null}
                   </li>
@@ -90,4 +96,17 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       </div>
     </>
   );
+}
+
+/**
+ * How a rider request came about (0073): `dispatch_source` is written by `auto_dispatch` only; a request an
+ * admin made by hand carries the note "Assigned by admin". Nothing is shown for rows from before 0073.
+ */
+function offerSource(a: { note: string | null } & Record<string, unknown>): string | null {
+  const source = typeof a.dispatch_source === "string" ? a.dispatch_source : null;
+  const rank = typeof a.dispatch_rank === "number" ? a.dispatch_rank : null;
+  if (source === "preferred") return rank ? `Offered automatically: preferred rider no. ${rank}` : "Offered automatically: preferred rider";
+  if (source === "auto") return "Offered automatically to free riders nearby";
+  if (source === "admin" || /^Assigned by admin/i.test(a.note ?? "")) return "Assigned by an admin";
+  return null;
 }

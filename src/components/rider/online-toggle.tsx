@@ -68,10 +68,9 @@ export function OnlineSwitch({ className }: { className?: string }) {
   const { isOnline, busy, enabled, toggle } = useOnlineToggle();
   return (
     <button type="button" role="switch" aria-checked={isOnline} aria-busy={busy} disabled={!enabled} onClick={toggle} aria-label={isOnline ? t("online.youAreOnline") : t("online.youAreOffline")}
-      className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-card pl-3 pr-1.5 text-[14px] font-bold shadow-card transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60",
-        isOnline ? "text-success" : "text-ink-2", className)}>
-      <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", isOnline ? "bg-success" : "bg-ink-4")} />
-      <span aria-hidden>{busy ? "…" : isOnline ? t("status.online") : t("status.offline")}</span>
+      className={cn("inline-flex h-11 shrink-0 items-center rounded-full bg-card px-1.5 shadow-card transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60",
+        className)}>
+      {/* No word or dot here (owner, 24 Dec 2026): the dot on the rider's photo beside the name says online / offline; this is only the switch. */}
       <span aria-hidden className={cn("relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 motion-reduce:transition-none", isOnline ? "bg-success" : "bg-line-2")}>
         <span className={cn("inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 motion-reduce:transition-none", isOnline ? "translate-x-6" : "translate-x-1", busy && "motion-safe:animate-pulse-soft")} />
       </span>

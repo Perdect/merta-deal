@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Check, Phone, CircleAlert, CircleCheck, LoaderCircle, MessageSquareX, ShieldCheck, Banknote, RotateCw } from "lucide-react";
+import { Check, Phone, CircleAlert, CircleCheck, LoaderCircle, MessageSquareX, ShieldCheck, RotateCw , Lock, MessageSquareWarning, Undo2 } from "lucide-react";
 import type { RiderAssignment, RiderDeliveryCodeState } from "@/types/app";
 import { verifyOtpAction, riderArrivedAction, resendDeliveryCodeAction, type OtpResult, type OtpFailCode } from "@/lib/actions/rider";
 import { createClient } from "@/lib/supabase/client";
@@ -15,6 +15,12 @@ import { customerOf } from "./rider-utils";
 import { UpiQr } from "@/components/shared/upi-qr";
 import { useUpiDetails } from "@/hooks/use-upi-details";
 import { useT, type TKey } from "@/lib/rider-i18n";
+import { riderPayment, type RiderPayment } from "@/lib/rider-payment";
+import { PaymentPanel } from "./payment-status";
+import { HelpGroup, HelpRow } from "./help-row";
+import { DeliveryProof, proofNeededLine, type ProofState, type ProofStatus } from "./delivery-proof";
+import type { RoadRoute } from "@/components/shop/tracking/road-route";
+import type { DeliveryMapDemo } from "./delivery-map";
 
 export type CompletedDelivery = { assignment: RiderAssignment; result: Extract<OtpResult, { ok: true }> };
 export type CodeFail = { reason: string; code?: OtpFailCode; attempts_left?: number; locked?: boolean; new_code_needed?: boolean; retry_in_seconds?: number };
@@ -22,7 +28,10 @@ export type CodeFail = { reason: string; code?: OtpFailCode; attempts_left?: num
  * Development preview only (`/dev-preview/rider`): a fixed answer for the delivery-code state and for the last
  * check, so the OTP step can be drawn in each of its states without a real delivery. With it nothing is sent.
  */
-export type ActiveDeliveryDemo = { code?: RiderDeliveryCodeState | null; fail?: CodeFail | null; otp?: string; cash?: boolean; verifying?: boolean; /** Draw the "No connection" answer of a verify that never reached the server. */ noConnection?: boolean };
+export type ActiveDeliveryDemo = { code?: RiderDeliveryCodeState | null; fail?: CodeFail | null; otp?: string; cash?: boolean; verifying?: boolean; /** Draw the "No connection" answer of a verify that never reached the server. */ noConnection?: boolean;
+  /** The delivery map's state (no key, refused, loading, or the labelled empty canvas): localhost cannot draw Google tiles. */ map?: DeliveryMapDemo;
+  /** A road-route answer for the "km · min" line; the preview never calls Google. */ route?: RoadRoute;
+  /** The photo step drawn from a fixed answer (0074); without it the preview has no photo step. */ proof?: ProofState };
 
 /** The state with the 0063 fields filled in: before 0063 a code has 4 digits and the newer fields are neutral. */
 type CodeState = RiderDeliveryCodeState & { code_length: number; new_code_needed: boolean; total_attempts_left: number; wrong_limit_seconds: number };
@@ -197,12 +206,19 @@ type Notice = { tone: "danger" | "warning"; text: string; action?: "support" | "
  * The last step: collect the money (Cash on Delivery), type the customer's OTP into one field, verify.
  * The server completes the delivery atomically and idempotently; this screen only reports its answer.
  */
-export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onCompleted, demo }: { a: RiderAssignment; verifying: boolean; setVerifying: (v: boolean) => void; onNotYet: () => void; onCompleted: (c: CompletedDelivery) => void; demo?: ActiveDeliveryDemo }) {
-  const { t } = useT();
+export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onCompleted, onRecheck, extra, demo }: { a: RiderAssignment; verifying: boolean; setVerifying: (v: boolean) => void; onNotYet: () => void; onCompleted: (c: CompletedDelivery) => void;
+  /** Re-reads this delivery from the server: used by "Check again" on an online payment that is not confirmed. */ onRecheck?: () => void | Promise<unknown>;
+  /** More rows for the help group under the code (the "can't complete this delivery" report). */ extra?: React.ReactNode; demo?: ActiveDeliveryDemo }) {
+  const { t, lang } = useT();
   const now = useNow();
   const online = useNetworkOnline();
   const c = customerOf(a);
-  const cod = a.order.payment_method === "cod" && Number(a.cod_amount) > 0;
+  // The photo of the delivered order (0074). Until the server answers nothing is blocked here: the server's
+  // own gate (PROOF_REQUIRED, no code try used) is the rule. `proofAsk` marks the photo card after a refusal.
+  const [proof, setProof] = React.useState<ProofStatus>({ known: false, required: false, done: false });
+  const [proofAsk, setProofAsk] = React.useState(false);
+  const proofOn = (!demo || Boolean(demo.proof)) && !proof.off;
+  const proofBlocks = proofOn && proof.known && proof.required && !proof.done;
   const upi = useUpiDetails();
   const code = useDeliveryCodeState(a.id, demo ? demo.code ?? null : undefined);
   const s = code.state;
@@ -218,6 +234,12 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
   const [limitUntil, setLimitUntil] = React.useState(() => (demo?.fail?.retry_in_seconds ? Date.now() + demo.fail.retry_in_seconds * 1000 : 0));
   const [sheet, setSheet] = React.useState(false);
   const inFlight = React.useRef(false);
+  // The money, from the server's own payment state (src/lib/rider-payment.ts). Collection controls exist for
+  // cash on delivery only. A PAYMENT_PENDING refusal is the server speaking, so it outranks an older reading.
+  const read = riderPayment(a);
+  const pay: RiderPayment = fail?.code === "PAYMENT_PENDING" && read.kind !== "cod_due" && !read.blocked ? { ...read, kind: "online_pending", blocked: true } : read;
+  const cod = pay.kind === "cod_due";
+  const recheck = onRecheck && !demo ? async () => { await onRecheck(); setFail((f) => (f?.code === "PAYMENT_PENDING" ? null : f)); setFailedValue(null); } : undefined;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const cashRef = React.useRef<HTMLInputElement>(null);
   const groupRef = React.useRef<HTMLDivElement>(null);
@@ -246,7 +268,8 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
 
   const verify = async (digits: string) => {
     if (inFlight.current || demo) return;
-    if (digits.length !== len || (cod && !cash) || locked || limitLeft > 0) return;
+    if (digits.length !== len || (cod && !cash) || pay.blocked || locked || limitLeft > 0) return;
+    if (proofBlocks) { setProofAsk(true); return; }
     // Nothing is kept to send later: without a connection the code is simply not checked.
     if (!navigator.onLine) { setError(t("otp.noConnection")); return; }
     inFlight.current = true; setVerifying(true); setError(null);
@@ -258,7 +281,8 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
         const f = r.data;
         setFail(f); setFailedValue(digits);
         if (f.code === "OTP_RATE_LIMITED" && f.retry_in_seconds) setLimitUntil(Date.now() + f.retry_in_seconds * 1000);
-        if (f.code === "CASH_NOT_CONFIRMED") { setCash(false); setTimeout(() => cashRef.current?.focus(), 0); }
+        if (f.code === "PROOF_REQUIRED") { setProofAsk(true); setFailedValue(null); }
+        else if (f.code === "CASH_NOT_CONFIRMED") { setCash(false); setTimeout(() => cashRef.current?.focus(), 0); }
         else if (f.code === "OTP_EXPIRED" || f.code === "OTP_NOT_ISSUED" || f.new_code_needed) setOtp("");
         else if (f.code === "OTP_INCORRECT") reselect = true;
         void code.refresh();
@@ -284,7 +308,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     if (fail?.code === "CASH_NOT_CONFIRMED") setFail(null);
     // A whole code arriving at once (paste, SMS autofill) is checked straight away, but only once the money is
     // confirmed, and never the same code the server has just refused.
-    if (digits.length === len && (auto || digits.length > value.length) && (!cod || cash) && digits !== failedValue) void verify(digits);
+    if (digits.length === len && (auto || digits.length > value.length) && (!cod || cash) && !pay.blocked && digits !== failedValue) void verify(digits);
   };
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
@@ -323,8 +347,9 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     : error ? { tone: "danger", text: error }
     : !online ? { tone: "warning", text: t("otp.offline") }
     : limitLeft > 0 ? { tone: "warning", text: t("otp.rateLimited", { time: clock(limitLeft) }) }
-    : fail?.code === "PAYMENT_PENDING" ? { tone: "danger", text: t("otp.paymentPending"), action: "support" }
+    : fail?.code === "PAYMENT_PENDING" ? null // said by the payment panel above, with Call and Check again
     : fail?.code === "CASH_NOT_CONFIRMED" ? { tone: "warning", text: t("otp.cashNotConfirmed") }
+    : fail?.code === "PROOF_REQUIRED" ? (proofBlocks || !proof.known ? { tone: "warning", text: proofNeededLine(lang) } : null)
     : fail?.code === "OTP_EXPIRED" ? { tone: "warning", text: t("otp.expired"), action: "resend" }
     : fail?.new_code_needed || (s?.new_code_needed && fail?.code !== "OTP_INCORRECT") ? { tone: "warning", text: t("otp.usedUp"), action: "resend" }
     : fail?.code === "OTP_NOT_ISSUED" ? { tone: "warning", text: t("otp.notIssued"), action: "resend" }
@@ -332,8 +357,8 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     : fail && fail.code !== "OTP_RATE_LIMITED" ? { tone: "danger", text: fail.reason }
     : null;
   const invalid = fail?.code === "OTP_INCORRECT" && !fail.new_code_needed && value.length > 0 && value === failedValue;
-  const ready = value.length === len && (!cod || cash) && !locked && online && limitLeft === 0;
-  const waitingFor = busy || locked || !online || limitLeft > 0 || notice?.action ? null : cod && !cash ? t("otp.tickCashFirst") : value.length !== len ? t("otp.enterAll", { n: len }) : null;
+  const ready = value.length === len && (!cod || cash) && !pay.blocked && !proofBlocks && !locked && online && limitLeft === 0;
+  const waitingFor = busy || locked || !online || limitLeft > 0 || notice?.action ? null : cod && !cash ? t("otp.tickCashFirst") : proofBlocks ? proofNeededLine(lang) : value.length !== len ? t("otp.enterAll", { n: len }) : null;
   const fieldId = `otp-${a.id}`;
 
   const [showQr, setShowQr] = React.useState(false);
@@ -344,19 +369,25 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     if (fail?.code === "CASH_NOT_CONFIRMED") setFail(null);
     if (on) setTimeout(() => inputRef.current?.focus(), 0);
   };
+  /* Parts of this step, in the order the rider does them: (1) money, cash on delivery only → (2) photo of the
+     delivered order (when the database has the photo step) → (3) the customer's code → Complete delivery. */
+  const PROOF_PARTS: number = proofOn ? 1 : 0;
+  const codeNo = (cod ? 1 : 0) + PROOF_PARTS + 1;
+  const numbered = cod || PROOF_PARTS > 0;
   const stepNo = (n: number, done: boolean) => (
     <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[14px] font-extrabold", done ? "bg-success text-white" : "bg-brand-600 text-white")}>{done ? <Check className="h-4 w-4" /> : n}</span>
   );
 
   return (
     <form onSubmit={submit} noValidate>
-      {/* Who: the customer and the order, nothing else. */}
-      <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
+      {/* Who: the customer and the order, and one tap to call them from the door. */}
+      <div className="flex items-center gap-3 rounded-[20px] bg-surface-2 p-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-card text-brand-700 shadow-sm" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="break-words text-[18px] font-extrabold leading-tight text-ink">{c.name}</p>
-          <p className="text-[13px] font-semibold text-ink-3">{t("req.order", { number: a.order.order_number })}</p>
+          <p className="truncate text-[13px] font-semibold text-ink-3">{t("req.order", { number: a.order.order_number })}</p>
         </div>
+        {c.phone ? <a href={`tel:${c.phone}`} aria-label={t("action.callCustomer")} className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-success px-4 text-[15px] font-bold text-white select-none active:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"><Phone className="h-5 w-5" aria-hidden />{t("action.call")}</a> : null}
       </div>
 
       {/* 1 · Money (cash on delivery only): one tap on how it was paid is the confirmation. */}
@@ -385,13 +416,27 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           {showQr && upi ? <div className="mt-1 rounded-2xl bg-card p-3 ring-1 ring-line"><UpiQr upi={upi} amount={Number(a.cod_amount)} note={a.order.order_number} /></div> : null}
         </section>
       ) : (
-        <p className="mt-4 flex items-center gap-2 rounded-[18px] bg-success-50 px-3.5 py-3 text-[15px] font-semibold text-success"><Banknote className="h-5 w-5 shrink-0" aria-hidden />{t("req.prepaid")}</p>
+        <PaymentPanel pay={pay} onRecheck={recheck} support={<SupportLink />} className="mt-4" />
       )}
 
-      {/* 2 · The customer's code, in boxes. One real field sits over them, so paste and SMS autofill work. */}
+      {/* 2 · The photo of the delivered order (part 1 on a prepaid order). Draws nothing before migration 0074. */}
+      {!demo || demo.proof ? (
+        <DeliveryProof assignmentId={a.id} online={online} disabled={busy} className="mt-5" attention={proofAsk && proofBlocks} preview={demo?.proof}
+          heading={(done) => stepNo(cod ? 2 : 1, done)}
+          onStatus={(st) => { setProof(st); if (st.done || !st.required) { setProofAsk(false); setFail((f) => (f?.code === "PROOF_REQUIRED" ? null : f)); } }} />
+      ) : null}
+
+      {/* 3 · The customer's code, in boxes. One real field sits over them, so paste and SMS autofill work.
+          Not offered while an online payment is unconfirmed: the server would refuse the code anyway. */}
+      {pay.blocked ? (
+        <p className="mt-4 flex items-center gap-3 rounded-[20px] bg-surface-2 px-3.5 py-3.5 text-[15px] font-semibold leading-snug text-ink-2">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-ink-3 shadow-sm" aria-hidden><Lock className="h-[18px] w-[18px]" /></span>
+          {t("pay.codeLocked")}
+        </p>
+      ) : (
       <section ref={groupRef} className="mt-5 scroll-mb-4">
         <div className="flex items-center gap-2.5">
-          {cod ? stepNo(2, false) : null}
+          {numbered ? stepNo(codeNo, false) : null}
           <label htmlFor={fieldId} className="text-[17px] font-extrabold text-ink">{t("otp.askCode", { n: len })}</label>
         </div>
         <div aria-live="polite"><SendLine {...line} /></div>
@@ -401,7 +446,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
               const ch = value[i];
               const active = i === Math.min(value.length, len - 1);
               return (
-                <span key={i} className={cn("flex h-14 items-center justify-center rounded-xl border-2 bg-card font-display text-[26px] font-extrabold tabular text-ink transition-colors",
+                <span key={i} className={cn("flex h-[60px] items-center justify-center rounded-2xl border-2 bg-card font-display text-[26px] font-extrabold tabular text-ink transition-colors",
                   invalid ? "border-danger bg-danger-50" : ch ? "border-brand-600" : active ? "border-brand-400 bg-brand-50/40" : "border-line-2")}>{ch ?? ""}</span>
               );
             })}
@@ -427,18 +472,19 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           ) : null}
         </div>
 
-        <Button type="submit" size="lg" fullWidth className="mt-4 h-14 rounded-2xl bg-success text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-success)] hover:bg-success/90" loading={busy} disabled={!ready || busy}>
-          {busy ? t("otp.verifying") : <><Check className="h-6 w-6" aria-hidden /> {t("otp.complete")}</>}
+        {/* One button that says what is still missing, then turns green when everything is in. */}
+        <Button type="submit" size="lg" fullWidth loading={busy} disabled={!ready || busy}
+          className={cn("mt-4 h-14 rounded-2xl text-[18px] font-bold", ready || busy ? "bg-success shadow-[0_10px_24px_-12px_var(--color-success)] hover:bg-success/90" : "bg-surface-2 text-[16px] text-ink-2 disabled:opacity-100")}>
+          {busy ? t("otp.verifying") : waitingFor && !ready ? waitingFor : <><Check className="h-6 w-6" aria-hidden /> {t("otp.complete")}</>}
         </Button>
-        {waitingFor ? <p className="mt-1.5 text-center text-[14px] text-ink-3">{waitingFor}</p> : null}
       </section>
+      )}
 
-      {!locked ? (
-        <button type="button" onClick={() => setSheet(true)} className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl text-[15px] font-bold text-brand-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-600">
-          {t("otp.didntGet")}
-        </button>
-      ) : null}
-      <button type="button" onClick={onNotYet} disabled={busy} className="flex min-h-11 w-full items-center justify-center rounded-xl text-[14px] font-semibold text-ink-3 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-50">{t("step.notAtCustomer")}</button>
+      <HelpGroup title={t("otp.help")} className="mt-6">
+        {!locked && !pay.blocked ? <HelpRow icon={MessageSquareWarning} tone="brand" onClick={() => setSheet(true)}>{t("otp.didntGet")}</HelpRow> : null}
+        <HelpRow icon={Undo2} onClick={onNotYet} disabled={busy}>{t("step.notAtCustomer")}</HelpRow>
+        {extra}
+      </HelpGroup>
 
       <BottomSheet open={sheet} onClose={() => setSheet(false)} title={t("otp.sheetTitle")} description={t("req.order", { number: a.order.order_number })}>
         <div aria-live="polite"><SendLine {...line} hint={null} /></div>

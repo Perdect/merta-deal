@@ -94,7 +94,7 @@ export default async function DeliveryAreaPage() {
                     <td className={`${cell} tabular text-ink-2`}>{z.pincode ?? "—"}</td>
                     <td className={`${cell} text-right tabular text-ink`}>{formatINR(z.delivery_fee)}</td>
                     <td className={`${cell} text-right tabular text-ink`}>{formatINR(z.free_delivery_threshold)}</td>
-                    <td className={`${cell} text-right tabular text-ink`}>{formatINR(z.min_order_amount)}</td>
+                    <td className={`${cell} text-right tabular text-ink`}>{Number(z.min_order_amount) > 0 ? formatINR(z.min_order_amount) : "None"}</td>
                   </tr>
                 ))}
               </tbody>

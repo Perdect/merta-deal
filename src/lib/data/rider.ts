@@ -6,13 +6,21 @@ import type { DeliveryPartner, Notification, RiderAssignment, RiderStats } from 
 export type AssignmentStatus = Enums<"assignment_status">;
 
 /** The signed-in user's delivery_partners row (RLS: own row), or null when they never registered. */
-export const getMyRiderProfile = cache(async (): Promise<DeliveryPartner | null> => {
+/**
+ * The signed-in account's delivery partner record, with a failed read kept apart from "there is none":
+ * the rider layout shows the apply / other-account gate only when there certainly is no record.
+ */
+export const getMyRiderProfileState = cache(async (): Promise<{ rider: DeliveryPartner | null; failed: boolean }> => {
   const supabase = await createClient();
   const user = await getAuthUser();
-  if (!user) return null;
-  const { data } = await supabase.from("delivery_partners").select("*").eq("user_id", user.id).maybeSingle();
-  return (data as DeliveryPartner | null) ?? null;
+  if (!user) return { rider: null, failed: false };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await supabase.from("delivery_partners").select("*").eq("user_id", user.id).maybeSingle();
+    if (!error) return { rider: (data as DeliveryPartner | null) ?? null, failed: false };
+  }
+  return { rider: null, failed: true };
 });
+export const getMyRiderProfile = cache(async (): Promise<DeliveryPartner | null> => (await getMyRiderProfileState()).rider);
 
 /**
  * What is known about the signed-in account as a delivery partner (0060, `my_rider_standing`): its own

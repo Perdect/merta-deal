@@ -192,8 +192,9 @@ export async function pickupAction(assignmentId: string): Promise<ActionResult> 
  * OTP_RATE_LIMITED (wait `retry_in_seconds`), PAYMENT_PENDING (online payment not confirmed) and
  * CASH_NOT_CONFIRMED (Cash on Delivery needs the rider's collection tick; no try is used).
  */
-export type OtpFailCode = "OTP_INCORRECT" | "OTP_EXPIRED" | "OTP_NOT_ISSUED" | "OTP_LOCKED" | "OTP_RATE_LIMITED" | "PAYMENT_PENDING" | "CASH_NOT_CONFIRMED";
-const OTP_FAIL_CODES: readonly OtpFailCode[] = ["OTP_INCORRECT", "OTP_EXPIRED", "OTP_NOT_ISSUED", "OTP_LOCKED", "OTP_RATE_LIMITED", "PAYMENT_PENDING", "CASH_NOT_CONFIRMED"];
+export type OtpFailCode = "OTP_INCORRECT" | "OTP_EXPIRED" | "OTP_NOT_ISSUED" | "OTP_LOCKED" | "OTP_RATE_LIMITED" | "PAYMENT_PENDING" | "CASH_NOT_CONFIRMED" | "PROOF_REQUIRED";
+// PROOF_REQUIRED (0074): the photo of the delivered order is required and missing; no try is used.
+const OTP_FAIL_CODES: readonly OtpFailCode[] = ["OTP_INCORRECT", "OTP_EXPIRED", "OTP_NOT_ISSUED", "OTP_LOCKED", "OTP_RATE_LIMITED", "PAYMENT_PENDING", "CASH_NOT_CONFIRMED", "PROOF_REQUIRED"];
 export type OtpResult =
   | { ok: true; status: "delivered"; reward_points: number; already?: boolean }
   | { ok: false; reason: string; code?: OtpFailCode; attempts_left?: number; locked?: boolean; needs_cash?: boolean; new_code_needed?: boolean; retry_in_seconds?: number };
@@ -265,6 +266,24 @@ export async function markRiderNotificationsReadAction(ids?: string[]): Promise<
 }
 
 /** Saves the rider's app language on their profile (`preferences.language`), so Account → Settings shows the same choice. */
+/**
+ * The rider's own profile photo (shown in the app's top bar, to the customer on the tracking screen and to
+ * staff on the Riders list). The picture is uploaded from the phone into the rider's own folder of the
+ * public `avatars` bucket; this only records its address, and only an address inside that folder.
+ */
+export async function setRiderPhotoAction(url: string | null): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Please sign in to continue." };
+  if (url !== null) {
+    const base = `${(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "")}/storage/v1/object/public/avatars/${user.id}/`;
+    if (typeof url !== "string" || url.length > 500 || !url.startsWith(base) || /[?#\s]|\.\./.test(url.slice(base.length))) return { ok: false, error: "That photo could not be saved. Please try again." };
+  }
+  const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", user.id);
+  if (error) return { ok: false, error: friendlyError(error) };
+  return { ok: true, data: undefined };
+}
+
 export async function setRiderLanguageAction(lang: "en" | "hi"): Promise<ActionResult> {
   if (lang !== "en" && lang !== "hi") return { ok: false, error: "Unknown language" };
   const supabase = await createClient();

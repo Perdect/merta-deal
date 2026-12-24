@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/supabase/server";
+import { getStaffAccess } from "@/lib/supabase/server";
 import { getAdminNotifications } from "@/lib/data/admin";
 import { getLiveCounts } from "@/lib/data/admin-dashboard";
 import { AdminShell } from "@/components/admin/kit/shell";
 import { PortalTheme } from "@/components/shared/portal-theme";
 import { SessionGuard } from "@/components/auth/session-guard";
-import { createClient } from "@/lib/supabase/server";
+import { CheckingSignIn, SignInChecked } from "@/components/auth/checking-sign-in";
 import { env, isPushConfigured } from "@/lib/env";
 import { adminAppMetadata, adminAppViewport } from "@/components/pwa/admin-app";
 
@@ -23,16 +23,19 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Everything the frame needs starts at once. The counts are RLS-protected and return nothing for a
   // non-admin, and nothing renders until the checks below have passed.
-  const supabase = await createClient();
-  const [user, { data: isAdmin }, { unread }, live] = await Promise.all([
-    getSessionUser(), supabase.rpc("is_admin"), getAdminNotifications(1), getLiveCounts().catch(() => null),
+  const [access, { unread }, live] = await Promise.all([
+    getStaffAccess("admin"), getAdminNotifications(1), getLiveCounts().catch(() => null),
   ]);
-  if (!user) redirect("/admin/login");
-  if (!isAdmin || (user.role !== "admin" && user.role !== "super_admin")) redirect("/admin/login?denied=1");
+  // "Could not check" is not a sign-out: it used to show the login page (see getStaffAccess).
+  if (access.state === "unsure") return <div className="theme-admin contents"><PortalTheme portal="admin" /><CheckingSignIn portal="admin" /></div>;
+  if (access.state === "signed_out") redirect("/admin/login");
+  if (access.state === "denied") redirect("/admin/login?denied=1");
+  const user = access.user;
   return (
     <div className="theme-admin contents">
       <PortalTheme portal="admin" />
       <SessionGuard userId={user.id} />
+      <SignInChecked />
       <AdminShell user={{ name: user.fullName, email: user.email, role: user.role, avatarUrl: user.avatarUrl }} userId={user.id} unread={unread} counts={live?.badges ?? null} push={{ configured: isPushConfigured(), vapidPublicKey: env.vapidPublicKey }}>
         {children}
       </AdminShell>

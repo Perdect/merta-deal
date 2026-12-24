@@ -296,5 +296,102 @@ await as(ADMIN);
 const live2 = (await fnv(`public.admin_live_riders()`)).find((r) => r.id === rider1Id);
 ok("at two the rider is full", live2 && live2.active_count === 2 && live2.can_take === false);
 
+// ---------------------------------------------------------------------------------------------------------
+// 0073: preferred riders. An ordered list is tried first, one real request at a time; then the dispatch above.
+console.log("\npreferred riders (0073)");
+const NEAR1 = [26.648, 74.0325], NEAR2 = [26.6482, 74.032], FAR = [28.6, 77.2];
+async function resetDispatch() {
+  await as(null);
+  await q(`update delivery_assignments set status = 'cancelled' where status in ('offered','accepted','picked_up')`);
+  await q(`update orders set status = 'cancelled' where status not in ('delivered','completed','cancelled','rejected')`);
+  await q(`delete from notifications`);
+}
+const openOffers = async (orderId) => q(`select id, rider_id, dispatch_source, dispatch_rank from delivery_assignments where order_id = $1 and status = 'offered' order by created_at`, [orderId]);
+await resetDispatch();
+await q(`update settings set value = '2'::jsonb where key = 'rider_max_active_orders'`);
+
+await as(RIDER1);
+ok("only an admin can change the preferred riders", /FORBIDDEN/.test(await err(`select public.admin_set_preferred_riders($1::uuid[])`, [[rider1Id]]) ?? ""));
+ok("only an admin can read them", /FORBIDDEN/.test(await err(`select public.admin_preferred_riders()`) ?? ""));
+await as(ADMIN);
+ok("an unknown rider is refused", /RIDER_NOT_FOUND/.test(await err(`select public.admin_set_preferred_riders($1::uuid[])`, [["99999999-0000-4000-8000-000000000009"]]) ?? ""));
+await as(null); await q(`update delivery_partners set status = 'suspended' where id = $1`, [rider2Id]); await as(ADMIN);
+ok("a rider who is not active is refused", /RIDER_NOT_ACTIVE/.test(await err(`select public.admin_set_preferred_riders($1::uuid[])`, [[rider2Id]]) ?? ""));
+await as(null); await q(`update delivery_partners set status = 'active' where id = $1`, [rider2Id]); await as(ADMIN);
+const saved = await fnv(`public.admin_set_preferred_riders($1::uuid[])`, [[rider2Id, rider1Id, rider2Id]]);
+const pos = (id) => saved.riders.find((r) => r.id === id)?.position;
+ok("the list keeps its order and drops a repeat", saved.enabled === true && pos(rider2Id) === 1 && pos(rider1Id) === 2 && saved.riders.filter((r) => r.preferred).length === 2, JSON.stringify(saved));
+ok("the change is on the audit trail with who made it", (await one(`select count(*)::int n from audit_logs where action = 'dispatch.preferred_changed' and actor_id = $1`, [ADMIN])).n === 1);
+
+// The first preferred rider is far from the shop: preferred riders are chosen by name, not by distance.
+await online(RIDER1, ...NEAR1); await online(RIDER2, ...FAR);
+const p1 = await packedOrder();
+let open1 = await openOffers(p1);
+ok("a packed order is offered to the first preferred rider only", open1.length === 1 && open1[0].rider_id === rider2Id && open1[0].dispatch_source === "preferred" && open1[0].dispatch_rank === 1, JSON.stringify(open1));
+ok("it is a real request: nothing is accepted for the rider", (await order(p1)).status === "ready_for_pickup" && (await one(`select count(*)::int n from delivery_assignments where order_id = $1 and status in ('accepted','picked_up')`, [p1])).n === 0);
+ok("the rider is told (one request notification)", (await one(`select count(*)::int n from notifications where user_id = $1 and type = 'delivery_offer' and data ->> 'order_id' = $2`, [RIDER2, p1])).n === 1);
+ok("the offer is on the audit trail", (await one(`select count(*)::int n from audit_logs where action = 'dispatch.preferred_offer' and entity_id = $1`, [p1])).n === 1);
+await as(null); await q(`select public.dispatch_pending()`); await q(`select public.auto_dispatch($1::uuid)`, [p1]); await q(`select public.auto_dispatch($1::uuid)`, [p1]);
+ok("running dispatch again (retry, reconnect, two sweeps) adds no second request", (await openOffers(p1)).length === 1 && (await one(`select count(*)::int n from delivery_assignments where order_id = $1`, [p1])).n === 1);
+ok("the database itself refuses a second open request for the same rider and order",
+  /delivery_assignments_one_open_offer_per_rider|duplicate key/.test(await err(`insert into delivery_assignments (order_id, rider_id, status, expires_at) values ($1, $2, 'offered', now() + interval '3 minutes')`, [p1, rider2Id]) ?? ""));
+
+// Declined: the next preferred rider is tried.
+await as(RIDER2); await q(`select public.rider_respond_assignment($1::uuid, false)`, [open1[0].id]);
+open1 = await openOffers(p1);
+ok("when the first declines, the second preferred rider is offered it", open1.length === 1 && open1[0].rider_id === rider1Id && open1[0].dispatch_source === "preferred" && open1[0].dispatch_rank === 2, JSON.stringify(open1));
+// No answer: every preferred rider has had a turn, so the normal dispatch takes over.
+await as(null); await q(`update delivery_assignments set expires_at = now() - interval '1 second' where id = $1`, [open1[0].id]); await q(`select public.dispatch_pending()`);
+open1 = await openOffers(p1);
+ok("after the preferred riders, the normal dispatch offers it (not to the rider who declined)", open1.length === 1 && open1[0].rider_id === rider1Id && open1[0].dispatch_source === "auto", JSON.stringify(open1));
+const fb = await one(`select count(*)::int n, max(after_data ->> 'preferred') note from audit_logs where action = 'dispatch.preferred_fallback' and entity_id = $1`, [p1]);
+ok("going past the preferred list is recorded once, with what each preferred rider did", fb.n === 1 && /declined/.test(fb.note) && /did not answer/.test(fb.note), JSON.stringify(fb));
+await as(RIDER1);
+const acc = await fnv(`public.rider_respond_assignment($1::uuid, true)`, [open1[0].id]);
+ok("the rider's own accept is what assigns the order", acc?.ok === true && (await order(p1)).status === "rider_assigned");
+
+// A preferred rider who is offline is skipped.
+await offline(RIDER2);
+const p2 = await packedOrder();
+const open2 = await openOffers(p2);
+ok("an offline preferred rider is skipped for the next one", open2.length === 1 && open2[0].rider_id === rider1Id && open2[0].dispatch_source === "preferred" && open2[0].dispatch_rank === 2, JSON.stringify(open2));
+// The workload rule counts the order on hand and the request still open: this rider is full now.
+const p3 = await packedOrder();
+const open3 = await openOffers(p3);
+ok("a preferred rider at the workload limit gets no preferred request", open3.every((a) => a.dispatch_source !== "preferred"), JSON.stringify(open3));
+
+// Nobody can take it: the order waits, flagged, and the alert names the preferred riders.
+await resetDispatch();
+await q(`update settings set value = '1'::jsonb where key = 'rider_max_active_orders'`);
+await online(RIDER1, ...NEAR1); await offline(RIDER2);
+const held = await packedOrder();
+await as(RIDER1); await q(`select public.rider_respond_assignment($1::uuid, true)`, [(await openOffers(held))[0].id]);
+const stuck = await packedOrder();
+ok("with no rider able to take it, the order waits with the no-rider flag", (await order(stuck)).status === "ready_for_pickup" && (await order(stuck)).exception === "no_rider" && (await openOffers(stuck)).length === 0);
+const alertBody = (await one(`select body from notifications where user_id = $1 and type = 'dispatch_no_rider' and data ->> 'order_id' = $2`, [ADMIN, stuck]))?.body ?? "";
+ok("the staff alert says what happened with each preferred rider", /^Preferred riders: /.test(alertBody) && /is offline/.test(alertBody) && /is busy/.test(alertBody), alertBody);
+// Manual assignment still works on that order.
+await online(RIDER2, ...FAR);
+await as(null); await q(`update settings set value = '2'::jsonb where key = 'rider_max_active_orders'`);
+await as(ADMIN);
+const man = await err(`select public.admin_assign_rider($1::uuid, $2::uuid)`, [stuck, rider2Id]);
+ok("an admin can still assign a rider by hand", man === null && (await openOffers(stuck)).some((a) => a.rider_id === rider2Id), man ?? "");
+
+// Switched off: the list is kept but not used.
+await resetDispatch();
+await as(ADMIN);
+const off = await fnv(`public.admin_set_preferred_riders($1::uuid[], false)`, [[rider2Id, rider1Id]]);
+await online(RIDER1, ...NEAR1); await online(RIDER2, ...NEAR2);
+const p4 = await packedOrder();
+const open4 = await openOffers(p4);
+ok("switched off, dispatch works as before and the list is kept", off.enabled === false && off.riders.filter((r) => r.preferred).length === 2 && open4.length === 2 && open4.every((a) => a.dispatch_source === "auto"), JSON.stringify(open4));
+ok("the time a preferred rider gets must be sensible", /INVALID_OFFER_SECONDS/.test(await err(`select public.admin_set_preferred_riders($1::uuid[], true, 5)`, [[rider1Id]]) ?? ""));
+const timed = await fnv(`public.admin_set_preferred_riders($1::uuid[], true, 45)`, [[rider1Id]]);
+await resetDispatch(); await online(RIDER1, ...NEAR1);
+const p5 = await packedOrder();
+const prefSecs = (await one(`select extract(epoch from (expires_at - created_at))::int s from delivery_assignments where order_id = $1 and status = 'offered'`, [p5]))?.s;
+ok("a preferred request uses its own time when one is set", timed.offer_seconds === 45 && prefSecs >= 44 && prefSecs <= 46, String(prefSecs));
+await as(ADMIN); await q(`select public.admin_set_preferred_riders('{}'::uuid[], true, 0)`);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

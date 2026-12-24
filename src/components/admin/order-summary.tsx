@@ -115,12 +115,21 @@ function InfoCard({ icon: Icon, label, id, children, action }: { icon: LucideIco
 
 /**
  * Order facts shared by the quick-view panel and the full order page. Server component.
- * Essentials first: status, payment and the promise time → what is wrong and what to do (only when
- * something is) → customer with a call button → address → rider → items with the total. The bill
- * breakdown, the record of events and the less-used details are folded shut in the panel. The actions
- * follow in `OrderAdminActions`.
+ * Essentials first: status, payment and the promise time, with what is wrong and what to do (only when
+ * something is; in the panel that notice leads) → customer with a call button → address → rider with
+ * the recorded times → items with the total → the record of events (open in the panel, folded on the
+ * page) → the bill breakdown and the less-used details, folded. The actions are `OrderAdminActions`,
+ * which both hosts place between the "status" and "details" parts.
  */
-export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTracking; compact?: boolean; timing?: OrderTiming; /** The order page draws the status card ("status") and the rest ("details") apart, with the actions between them on a phone. */ part?: "all" | "status" | "details" }) {
+export function OrderFacts({ t, compact, timing, part = "all" }: {
+  t: OrderTracking; compact?: boolean; timing?: OrderTiming;
+  /**
+   * The hosts draw the facts in parts with the actions between them. The order page: "status" (which
+   * carries the notice) → actions → "details". The panel (`compact`): "attention" (what is wrong and
+   * what to do, and the UPI check) → actions → "status" (without the notice) → "details".
+   */
+  part?: "all" | "attention" | "status" | "details";
+}) {
   const o = t.order;
   const addr = o.address_snapshot as unknown as AddressSnapshot;
   const phone = addr.phone || t.customer?.phone || "";
@@ -135,11 +144,23 @@ export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTrack
   const riderOn = a && a.status !== "offered";
   const events = t.history.length + (timing?.events.length ?? 0);
   const lastEvent = t.history.length ? t.history[t.history.length - 1] : null;
+  // A recorded time: the clock alone when it is recent, with its date when it is not (or when "now" is not known here).
+  const stamp = (at: string) => (timing && Math.abs(timing.now - new Date(at).getTime()) <= 12 * 3600e3 ? formatTime(at) : formatDateTime(at));
+  const riderTimes = a ? [a.accepted_at ? `Accepted ${stamp(a.accepted_at)}` : null, a.picked_up_at ? `picked up ${stamp(a.picked_up_at)}` : null, a.delivered_at ? `delivered ${stamp(a.delivered_at)}` : null].filter(Boolean).join(" · ") : "";
+  // What is wrong and what to do, and the UPI check when one is waiting. The panel leads with them; the page shows them under the status.
+  const attentionBlock = (
+    <>
+      {timing ? <AttentionNotice attention={timing.attention} sla={timing.sla} now={timing.now} /> : null}
+      {timing?.upi && !closed ? <UpiConfirmInline orderId={o.id} orderNumber={o.order_number} amount={timing.upi.amount} claimedAt={timing.upi.claimed_at} reference={timing.upi.reference} checkedAt={timing.upi.checked_at} /> : null}
+    </>
+  );
 
+  if (part === "attention") return timing && (timing.attention.reasons.some((r) => r.kind !== "new" && r.kind !== "unpaid") || timing.attention.onHold || (timing.upi && !closed)) ? <div className="space-y-5">{attentionBlock}</div> : null;
   return (
     <div className="space-y-5">
       {part !== "details" ? (
         <>
+      {compact && part === "all" ? attentionBlock : null}
       {/* Status, money and the promise in one card, then the order's journey as steps with their real times. */}
       <section aria-label="Status, payment and promise time" className="rounded-2xl border border-line bg-card p-4 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -170,13 +191,12 @@ export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTrack
         </div>
       </section>
 
-      {timing ? <AttentionNotice attention={timing.attention} sla={timing.sla} now={timing.now} /> : null}
-      {timing?.upi && !closed ? <UpiConfirmInline orderId={o.id} orderNumber={o.order_number} amount={timing.upi.amount} claimedAt={timing.upi.claimed_at} reference={timing.upi.reference} checkedAt={timing.upi.checked_at} /> : null}
+      {!compact ? attentionBlock : null}
 
       {o.status === "out_for_delivery" ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-saffron-200 bg-saffron-50 p-3.5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card text-saffron-700" aria-hidden><ShieldCheck className="h-5 w-5" /></span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-48">
             <p className="text-sm font-semibold text-ink">{t.otp_locked ? "Delivery code locked after too many wrong tries" : "Waiting for the customer's delivery code"}</p>
             <p className="text-xs text-ink-3">The customer sees it on their order screen{" "}(and by SMS once set up). Can&rsquo;t get it? Confirm with them by phone, then complete here with a reason.</p>
           </div>
@@ -218,6 +238,7 @@ export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTrack
                 {[VEHICLE_LABEL[a.rider.vehicle_type as keyof typeof VEHICLE_LABEL] ?? a.rider.vehicle_type, a.rider.vehicle_number].filter(Boolean).join(" · ")}
                 {a.last_location ? ` · GPS ${timeAgo(a.last_location.recorded_at)}` : ["accepted", "picked_up"].includes(a.status) ? " · no GPS yet" : ""}
               </p>
+              {riderTimes ? <p className="mt-0.5 text-xs tabular text-ink-3">{riderTimes}</p> : null}
             </>
           ) : a ? (
             <>
@@ -253,6 +274,10 @@ export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTrack
         <p className="mt-2 flex items-baseline justify-between gap-3 px-1 text-sm"><span className="text-ink-3">Total{o.payment_method === "cod" && !closed ? " to collect" : ""}</span><span className="font-semibold tabular text-ink">{formatINR(o.total, { precise: true })}</span></p>
       </section>
 
+      <Fold id="qv-timeline" title="Timeline" icon="timeline" defaultOpen={Boolean(compact)} summary={lastEvent ? `${events} recorded ${events === 1 ? "event" : "events"} · last: ${ORDER_STATUS_META[lastEvent.status].label}, ${formatDateTime(lastEvent.created_at)}` : "No events recorded"}>
+        <OrderEventLog history={t.history} events={timing?.events ?? []} />
+      </Fold>
+
       <Fold id="qv-bill" title="Bill breakdown" icon="bill" defaultOpen={false} summary={`Total ${formatINR(o.total, { precise: true })}${Number(o.coupon_discount) > 0 ? ` · coupon ${o.coupon_code ?? ""}` : ""}${Number(o.delivery_fee) ? "" : " · free delivery"}`}>
         <DetailList items={[
           // Rows that add up to the total: items at the selling price (MRP savings shown as information only).
@@ -265,10 +290,6 @@ export function OrderFacts({ t, compact, timing, part = "all" }: { t: OrderTrack
           { label: "Total", value: formatINR(o.total, { precise: true }), strong: true },
         ]} />
         {t.payment ? <p className="mt-2 text-xs text-ink-3">Paid through {t.payment.provider}{t.payment.provider_order_id ? ` · ${t.payment.provider_order_id}` : ""}{t.payment.refund_required ? " · refund required" : ""}</p> : null}
-      </Fold>
-
-      <Fold id="qv-timeline" title="Timeline" icon="timeline" defaultOpen={false} summary={lastEvent ? `${events} recorded ${events === 1 ? "event" : "events"} · last: ${ORDER_STATUS_META[lastEvent.status].label}, ${formatDateTime(lastEvent.created_at)}` : "No events recorded"}>
-        <OrderEventLog history={t.history} events={timing?.events ?? []} />
       </Fold>
 
       <Fold id="qv-more" title="More details" icon="more" defaultOpen={false} summary={`Placed ${formatDateTime(o.created_at)} · pickup from ${t.pickup.name}`}>

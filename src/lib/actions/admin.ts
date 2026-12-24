@@ -369,6 +369,47 @@ export async function assignRiderAction(orderId: string, riderId: string): Promi
   } catch (e) { return fail(e); }
 }
 
+/**
+ * Preferred riders for automatic assignment (0073): the ordered list, the on/off switch and the seconds a
+ * preferred rider gets. One validating, audited function writes all three; orders already waiting for a
+ * rider are looked at again with the new list, so their riders' alerts go out too.
+ */
+export async function savePreferredRidersAction(input: { riderIds: string[]; enabled: boolean; offerSeconds: number }): Promise<ActionResult> {
+  const parsed = z.object({ riderIds: z.array(uuid).max(20, "Choose at most 20 preferred riders"), enabled: z.boolean(), offerSeconds: z.number().int().min(0).max(900) }).safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  try {
+    await requireAdmin();
+    const { error } = await adminRpc("admin_set_preferred_riders", { p_rider_ids: parsed.data.riderIds, p_enabled: parsed.data.enabled, p_offer_seconds: parsed.data.offerSeconds });
+    if (error) {
+      if (/PGRST202|42883/.test((error as { code?: string }).code ?? "") || /admin_set_preferred_riders/.test(error.message)) return { ok: false, error: "Preferred riders are not switched on in the database yet (migration 0073)." };
+      const m = /^(RIDER_NOT_ACTIVE|TOO_MANY_PREFERRED|INVALID_OFFER_SECONDS):\s*(.+)$/.exec(error.message);
+      return m ? { ok: false, error: m[2] } : fail(error);
+    }
+    after(() => deliverRiderAlerts({}).catch(() => undefined));
+    return { ok: true, data: undefined };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Staff exception to the delivery photo (0074): lets ONE delivery be completed without it, with a written
+ * reason. Recorded with who allowed it; the customer's code is still needed. Never the rider on the order.
+ */
+export async function waiveDeliveryProofAction(orderId: string, reason: string): Promise<ActionResult> {
+  const parsed = z.object({ orderId: uuid, reason: z.string().trim().min(10, "Write why there is no photo (at least 10 characters).").max(300) }).safeParse({ orderId, reason });
+  if (!parsed.success) return invalid(parsed);
+  try {
+    await requireAdmin();
+    const { error } = await adminRpc("admin_waive_delivery_proof", { p_order_id: parsed.data.orderId, p_reason: parsed.data.reason });
+    if (error) {
+      if (/PGRST202|42883/.test((error as { code?: string }).code ?? "")) return { ok: false, error: "Delivery photos are not switched on in the database yet (migration 0074)." };
+      if (/^REASON_REQUIRED/.test(error.message)) return { ok: false, error: "Write why there is no photo (at least 10 characters)." };
+      if (/^FORBIDDEN/.test(error.message)) return { ok: false, error: "You are the rider on this order, so another admin has to allow this." };
+      return fail(error);
+    }
+    return { ok: true, data: undefined };
+  } catch (e) { return fail(e); }
+}
+
 /** A rider accepted but never collected the bag (0050): cancels their assignment, returns the order to packed and offers it again. */
 export async function unassignRiderAction(orderId: string, note?: string): Promise<ActionResult<{ reassignedTo: string | null }>> {
   if (!uuid.safeParse(orderId).success) return { ok: false, error: "Invalid order" };
@@ -445,7 +486,7 @@ export async function resolveOrderReviewAction(orderId: string, note?: string): 
 }
 
 /** Calls the Razorpay refund route with the caller's cookies so the route's own admin check applies. */
-export async function issueRefundAction(orderId: string, amount?: number): Promise<ActionResult<{ refundId: string; amount: number }>> {
+export async function issueRefundAction(orderId: string, amount?: number): Promise<ActionResult<{ refundId: string; amount: number; /** Asked of Razorpay, not confirmed yet: nothing is marked refunded until Razorpay says so. */ pending: boolean }>> {
   const parsed = z.object({ orderId: uuid, amount: z.coerce.number().positive().optional() }).safeParse({ orderId, amount });
   if (!parsed.success) return invalid(parsed);
   try {
@@ -453,11 +494,11 @@ export async function issueRefundAction(orderId: string, amount?: number): Promi
     const h = await headers();
     const res = await fetch(`${env.siteUrl.replace(/\/$/, "")}/api/payments/razorpay/refund`, { method: "POST", headers: { "Content-Type": "application/json", cookie: h.get("cookie") ?? "", // The admin's own sign-in: an /api call takes the staff cookie when it says it comes from an admin page (realm.ts).
       referer: `${env.siteUrl.replace(/\/$/, "")}/admin` }, body: JSON.stringify(parsed.data), cache: "no-store" });
-    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; refundId?: string; amount?: number; error?: string };
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; refundId?: string; amount?: number; pending?: boolean; error?: string };
     if (!res.ok || !body.ok) return { ok: false, error: body.error ?? (res.status === 503 ? "Razorpay is not configured on this deployment (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, SUPABASE_SERVICE_ROLE_KEY). Mark the refund manually after paying out." : `Refund failed (${res.status})`) };
-    await audit("payment.refund", "payments", orderId, null, { refund_id: body.refundId, amount: body.amount, via: "razorpay" });
+    await audit(body.pending ? "payment.refund_requested" : "payment.refund", "payments", orderId, null, { refund_id: body.refundId, amount: body.amount, via: "razorpay" });
     // No revalidatePath: the buttons call router.refresh() themselves (see revalidateOps).
-    return { ok: true, data: { refundId: body.refundId!, amount: body.amount! } };
+    return { ok: true, data: { refundId: body.refundId!, amount: body.amount!, pending: Boolean(body.pending) } };
   } catch (e) { return fail(e); }
 }
 

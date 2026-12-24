@@ -144,8 +144,11 @@ export type FilterOption = Option;
 /** `options` may carry labelled groups (see GroupedOptions); they render as <optgroup>. */
 export type FilterDef = { key: string; label: string; options: GroupedOptions; anyLabel?: string };
 
-export function ListToolbar({ searchKey = "q", searchPlaceholder = "Search", filters = [], dateRange, actions, className }: {
+export function ListToolbar({ searchKey = "q", searchPlaceholder = "Search", filters = [], dateRange, actions, className, app = false }: {
   searchKey?: string | null; searchPlaceholder?: string; filters?: FilterDef[]; dateRange?: { label?: string } | boolean; actions?: React.ReactNode; className?: string;
+  /** Phone-app look below `sm` (opt-in; off = the toolbar as every other list has it): the search field fills the row at 16px text
+      (iOS zooms the page for anything smaller) and Filters is an icon button beside it, so nothing can run off the screen. */
+  app?: boolean;
 }) {
   const { sp, set, pending } = useQueryState();
   const initial = searchKey ? sp.get(searchKey) ?? "" : "";
@@ -175,21 +178,25 @@ export function ListToolbar({ searchKey = "q", searchPlaceholder = "Search", fil
   const clearAll = () => { setDraft(Object.fromEntries(panelKeys.map((k) => [k, ""]))); setOpen(false); afterOverlayClose(() => set(Object.fromEntries(panelKeys.map((k) => [k, null])))); };
   return (
     <div className={cn("mb-3 space-y-2", className)}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn("flex flex-wrap items-center gap-2", app && "max-sm:flex-nowrap")}>
         {searchKey ? (
-          <div className="relative min-w-0 flex-1 basis-48 sm:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4" aria-hidden />
+          <div className={cn("relative min-w-0 flex-1 basis-48 sm:max-w-sm", app && "max-sm:basis-0")}>
+            <Search className={cn("pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4", app && "max-sm:left-3.5 max-sm:h-[18px] max-sm:w-[18px]")} aria-hidden />
             <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={searchPlaceholder} aria-label={searchPlaceholder}
-              className="h-9 w-full rounded-lg border border-line-2 bg-card pl-9 pr-9 text-sm pointer-coarse:h-11 text-ink placeholder:text-ink-4 transition-shadow focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 [&::-webkit-search-cancel-button]:hidden" />
-            {text ? <button type="button" onClick={() => setText("")} aria-label="Clear search" className="tap absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-4 hover:bg-surface-2 hover:text-ink"><X className="h-3.5 w-3.5" /></button> : null}
+              className={cn("h-9 w-full rounded-lg border border-line-2 bg-card pl-9 pr-9 text-sm pointer-coarse:h-11 text-ink placeholder:text-ink-4 transition-shadow focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 [&::-webkit-search-cancel-button]:hidden",
+                app && "max-sm:h-11 max-sm:rounded-xl max-sm:border-line max-sm:pl-10 max-sm:pr-10 max-sm:text-base max-sm:text-ellipsis max-sm:shadow-card")} />
+            {text ? <button type="button" onClick={() => setText("")} aria-label="Clear search" className={cn("tap absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-4 hover:bg-surface-2 hover:text-ink", app && "max-sm:right-1 max-sm:h-9 max-sm:w-9 max-sm:rounded-lg")}><X className={cn("h-3.5 w-3.5", app && "max-sm:h-4 max-sm:w-4")} /></button>
+              : app && pending ? <span aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 hidden h-4 w-4 -translate-y-1/2 animate-spin rounded-full border-2 border-line-2 border-t-brand-600 motion-reduce:animate-none max-sm:block" /> : null}
           </div>
         ) : null}
         {panelKeys.length ? (
-            <button type="button" onClick={openPanel} aria-haspopup="dialog" className={cn("inline-flex h-9 shrink-0 items-center pointer-coarse:h-11 gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600", applied.length ? "border-brand-300 text-brand-800" : "border-line-2 text-ink-2")}>
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />Filters{applied.length ? <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-bold leading-[18px] text-white">{applied.length}</span> : null}
+            <button type="button" onClick={openPanel} aria-haspopup="dialog" aria-label={app ? (applied.length ? `Filters, ${applied.length} applied` : "Filters") : undefined}
+              className={cn("inline-flex h-9 shrink-0 items-center pointer-coarse:h-11 gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600", applied.length ? "border-brand-300 text-brand-800" : "border-line-2 text-ink-2",
+                app && "max-sm:relative max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:rounded-xl max-sm:px-0 max-sm:shadow-card max-sm:active:scale-95", app && !applied.length && "max-sm:border-line")}>
+              <SlidersHorizontal className={cn("h-4 w-4", app && "max-sm:h-[18px] max-sm:w-[18px]")} aria-hidden /><span className={cn(app && "max-sm:hidden")}>Filters</span>{applied.length ? <span className={cn("rounded-full bg-brand-600 px-1.5 text-[11px] font-bold leading-[18px] text-white", app && "max-sm:absolute max-sm:-right-1 max-sm:-top-1 max-sm:min-w-[18px] max-sm:px-1 max-sm:text-center max-sm:ring-2 max-sm:ring-surface")}>{applied.length}</span> : null}
             </button>
         ) : null}
-        {pending ? <span className="text-xs text-ink-3" role="status">Updating…</span> : null}
+        {pending ? <span className={cn("text-xs text-ink-3", app && "max-sm:sr-only")} role="status">Updating…</span> : null}
         {actions ? <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">{actions}</div> : null}
       </div>
 

@@ -1,10 +1,15 @@
+import * as React from "react";
 import Link from "next/link";
 import { AlertTriangle, CalendarClock, Clock, Info, TimerOff } from "lucide-react";
-import { OrderStatusPill, PaymentStatusPill, StatusPill, paymentMethodLabel, rupees, type Column, type Tone } from "@/components/admin/kit";
-import { ACTIVE, STAGE_LABEL, minutesWords, type AttentionGroup, type AttentionKind, type AttentionReason, type OrderAttention, type OrderSla, type ReasonTone, type SlaSnapshot } from "@/lib/orders/attention";
+import { DataTable, OrderStatusPill, PaymentStatusPill, StatusPill, paymentMethodLabel, rupees, type Column, type Tone } from "@/components/admin/kit";
+import { ACTIVE, GROUP_NOTE, STAGE_LABEL, minutesWords, type AttentionGroup, type AttentionKind, type AttentionReason, type OrderAttention, type OrderSla, type ReasonTone, type SlaSnapshot } from "@/lib/orders/attention";
 import { orderTask, type OrderTask, type TaskAddress } from "@/lib/orders/task";
 import type { QueueRow } from "@/lib/data/order-sla";
-import { OrderTaskRow } from "./order-task-row";
+import { ORDER_STATUS_META } from "@/lib/order-status";
+import { unansweredWords } from "@/lib/orders/rider";
+import { OrderTaskRow, RiderLine } from "./order-task-row";
+import { OrderCard, OrderCards } from "./order-card";
+import { LiveMinutes } from "./live-clock";
 import { OrderRowAction } from "./row-action";
 import { cn, formatDateTime, formatTime, timeAgo } from "@/lib/utils";
 
@@ -102,35 +107,61 @@ export function TimingStatus({ state, snapshot, message }: { state: "on" | "not_
 
 const PAID = new Set(["paid", "authorized"]);
 
-/** One queue row as a task (headline, facts, one next step), from the order's own columns only. */
-export function queueRowTask({ order: o, sla, attention }: QueueRow): OrderTask {
+/** One queue row as a task (stage, lateness, customer, money, rider, guidance, one next step), from the order's own columns and assignment rows only. */
+export function queueRowTask({ order: o, sla, attention, group, rider }: QueueRow): OrderTask {
   return orderTask({
-    id: o.id, orderNumber: o.order_number, attention, sla,
+    id: o.id, orderNumber: o.order_number, attention, sla, status: o.status, group, rider,
     address: o.address_snapshot as TaskAddress, customerName: o.customer?.full_name, createdAt: o.created_at, total: o.total,
-    paymentLabel: `${paymentMethodLabel(o.payment_method)}${PAID.has(o.payment_status) ? " · paid" : ""}`,
+    paymentLabel: paymentMethodLabel(o.payment_method), paid: PAID.has(o.payment_status),
     timeAgo,
   });
 }
 
 export type QueueGroup = { key: AttentionGroup; label: string; rows: QueueRow[] };
-/** Groups where the next step is a judgement call keep the one-sentence "why"; elsewhere the headline and button say it. */
-const WHY_GROUPS = new Set<AttentionGroup>(["decide", "delivery"]);
+const GROUP_DOT: Record<AttentionGroup, string> = { decide: "bg-danger", delivery: "bg-danger", rider: "bg-warning", payment: "bg-warning", late: "bg-warning", new: "bg-ink-4" };
+/** The count beside a group's heading, in the group's own urgency. */
+const GROUP_COUNT: Record<AttentionGroup, string> = {
+  decide: "bg-danger text-white", delivery: "bg-danger text-white",
+  rider: "bg-warning-50 text-warning ring-1 ring-inset ring-warning/30", payment: "bg-warning-50 text-warning ring-1 ring-inset ring-warning/30", late: "bg-warning-50 text-warning ring-1 ring-inset ring-warning/30",
+  new: "bg-surface-2 text-ink-2 ring-1 ring-inset ring-line-2",
+};
+const groupId = (g: AttentionGroup) => `queue-${g}`;
 
-/** The "Needs attention" queue: a small heading with a count per group, then one task row per order. */
+/**
+ * The "Needs attention" queue. With more than one kind of problem a line of chips at the top says how
+ * many of each there are and jumps to it (from tablet width up; a phone goes straight to the orders); then each group has its heading, its count and one line
+ * saying what the group is (said once there, not on every order), and one card per order. Cards are
+ * keyed by order id, so a live refresh or a reconnect updates a card in place and can never add a
+ * second one for the same order.
+ */
 export function AttentionQueue({ groups, viewHref, selectedId }: { groups: QueueGroup[]; viewHref: (id: string) => string; selectedId: string | null }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      {groups.length > 1 ? (
+        <nav aria-label="Jump to a group" className="hidden flex-wrap gap-1.5 sm:flex">
+          {groups.map((g) => (
+            <a key={g.key} href={`#${groupId(g.key)}`} className="tap inline-flex h-8 items-center gap-1.5 rounded-full border border-line-2 bg-card px-3 text-xs font-semibold text-ink-2 transition-colors duration-150 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-600 pointer-coarse:h-11">
+              <span className={cn("h-2 w-2 shrink-0 rounded-full", GROUP_DOT[g.key])} aria-hidden />
+              <span className="tabular text-ink">{g.rows.length}</span>{g.label}
+            </a>
+          ))}
+        </nav>
+      ) : null}
       {groups.map((g) => (
-        <section key={g.key} aria-label={g.label}>
-          <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold text-ink-2">
-            {g.label}
-            <span className="min-w-5 rounded-full bg-surface-2 px-1.5 text-center text-[11px] font-bold leading-[18px] tabular text-ink-2">{g.rows.length}<span className="sr-only">{g.rows.length === 1 ? " order" : " orders"}</span></span>
-          </h2>
-          <div className="overflow-hidden rounded-xl border border-line bg-card shadow-card">
-            <ul className="divide-y divide-line">
-              {g.rows.map((r) => <OrderTaskRow key={r.order.id} task={queueRowTask(r)} viewHref={viewHref(r.order.id)} showWhy={WHY_GROUPS.has(g.key)} selected={selectedId === r.order.id} />)}
-            </ul>
+        <section key={g.key} id={groupId(g.key)} aria-labelledby={`${groupId(g.key)}-title`} className="scroll-mt-20">
+          {/* On a phone the heading is a section label that stays under the top bar while its orders scroll past
+              (its own child of the section, so it sticks for exactly as long as the group is on screen). */}
+          <div className="px-1 max-sm:sticky max-sm:top-[calc(3.5rem+env(safe-area-inset-top))] max-sm:z-[5] max-sm:-mx-3 max-sm:bg-surface/90 max-sm:px-4 max-sm:py-2 max-sm:backdrop-blur-md">
+            <h2 id={`${groupId(g.key)}-title`} className="flex items-center gap-2 font-display text-[15px] font-bold text-ink max-sm:text-xs max-sm:uppercase max-sm:tracking-[0.07em] max-sm:text-ink-2">
+              <span className={cn("h-2 w-2 shrink-0 rounded-full", GROUP_DOT[g.key])} aria-hidden />
+              {g.label}
+              <span className={cn("min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-[18px] tracking-normal tabular", GROUP_COUNT[g.key])}>{g.rows.length}<span className="sr-only">{g.rows.length === 1 ? " order" : " orders"}</span></span>
+            </h2>
           </div>
+          <p className="mb-2 mt-0.5 px-1 text-xs text-ink-3 max-sm:mb-2.5 max-sm:mt-0">{GROUP_NOTE[g.key]}</p>
+          <OrderCards>
+            {g.rows.map((r) => <OrderTaskRow key={r.order.id} variant="card" task={queueRowTask(r)} viewHref={viewHref(r.order.id)} group={g.key} selected={selectedId === r.order.id} />)}
+          </OrderCards>
         </section>
       ))}
     </div>
@@ -138,7 +169,7 @@ export function AttentionQueue({ groups, viewHref, selectedId }: { groups: Queue
 }
 
 /** Reasons worth a pill on a list row. Lateness sits in the status cell; "to pack", "to accept" and an unpaid order are what the status, payment and button already say. */
-const PILL_KINDS: AttentionKind[] = ["review", "delivery_failed", "unattended", "no_rider", "upi_check", "item_exception", "old"];
+const PILL_KINDS: AttentionKind[] = ["review", "delivery_failed", "unattended", "no_rider", "rider_wait", "upi_check", "item_exception", "old"];
 function topReason(a: OrderAttention) {
   for (const k of PILL_KINDS) { const r = a.reasons.find((x) => x.kind === k); if (r) return r; }
   return null;
@@ -167,7 +198,7 @@ export function orderListColumns(viewHref: (id: string) => string): Column<Queue
     } },
     { key: "status", width: "190px", header: "Status", render: ({ order: o, attention: a }) => {
       const open = ACTIVE.includes(o.status);
-      const note = a.lateMinutes != null ? <span className="text-xs font-semibold text-danger">{minutesWords(a.lateMinutes)} late</span>
+      const note = a.lateMinutes != null ? <LiveMinutes since={a.lateSince} base={a.lateMinutes} asOf={a.asOf} suffix=" late" className="text-xs font-semibold text-danger" />
         : a.onHold ? <span className="text-xs text-ink-3">Scheduled · not due yet</span>
         : open && o.promised_at ? <span className="whitespace-nowrap text-xs tabular text-ink-3">due {clock(o.promised_at, now)}</span>
         : !open && o.delivered_at ? <span className="whitespace-nowrap text-xs tabular text-ink-3" title={formatDateTime(o.delivered_at)}>{clock(o.delivered_at, now)}</span>
@@ -179,4 +210,55 @@ export function orderListColumns(viewHref: (id: string) => string): Column<Queue
     { key: "placed", width: "110px", header: "Placed", hideBelow: "xl", render: ({ order: o }) => <span className="whitespace-nowrap text-xs text-ink-3" title={formatDateTime(o.created_at)}>{timeAgo(o.created_at)}{o.delivery_type !== "standard" ? <span className="block capitalize">{o.delivery_type}</span> : null}</span> },
     { key: "act", width: "180px", header: <span className="sr-only">Next step</span>, align: "right", render: ({ order: o, attention: a }) => <OrderRowAction orderId={o.id} orderNumber={o.order_number} step={a.next} viewHref={viewHref(o.id)} /> },
   ];
+}
+
+/** One order of a plain list as the shared order card: the same facts and words as its table row, laid out for a phone. */
+function ListCard({ row, viewHref, selected }: { row: QueueRow; viewHref: string; selected: boolean }) {
+  const { order: o, attention: a, rider } = row;
+  const open = ACTIVE.includes(o.status);
+  const task = queueRowTask(row);
+  const pill = open ? topReason(a) : null;
+  // Before it is packed no rider is asked: nothing to say about one (the table has no rider column either).
+  const riderToSay = open && !(rider.kind === "none" && !rider.packed && !unansweredWords(rider));
+  const aside = a.lateMinutes != null ? <LiveMinutes since={a.lateSince} base={a.lateMinutes} asOf={a.asOf} suffix=" late" className="text-[13px] font-bold tabular text-danger" />
+    : a.onHold ? <span className="text-xs text-ink-3">Scheduled · not due yet</span>
+    : open && o.promised_at ? <span className="whitespace-nowrap text-xs tabular text-ink-3">due {clock(o.promised_at, a.asOf)}</span>
+    : !open && o.delivered_at ? <span className="whitespace-nowrap text-xs tabular text-ink-3" title={formatDateTime(o.delivered_at)}>{clock(o.delivered_at, a.asOf)}</span>
+    : task.when ? <span className="whitespace-nowrap text-xs text-ink-3">{task.when}</span>
+    : null;
+  return (
+    <OrderCard href={viewHref} orderNumber={o.order_number} label={`Order ${o.order_number}, ${ORDER_STATUS_META[o.status]?.short ?? o.status}. Open details`}
+      tone={open ? task.tone : "none"} selected={selected} hasStep={Boolean(a.next)}
+      pills={<><OrderStatusPill status={o.status} />{pill ? <StatusPill tone={PILL[pill.tone]}>{pill.label}</StatusPill> : null}</>}
+      aside={aside}
+      who={task.customer} where={[task.area, `${o.item_count} ${o.item_count === 1 ? "item" : "items"}`].filter(Boolean).join(" · ")}
+      money={rupees(o.total)} pay={<PaymentStatusPill status={o.payment_status} method={o.payment_method} />}
+      rider={riderToSay ? <RiderLine rider={rider} asOf={a.asOf} orderNumber={o.order_number} showCall={a.next?.key !== "call_rider"} /> : null}
+      action={<OrderRowAction orderId={o.id} orderNumber={o.order_number} step={a.next} viewHref={viewHref} />} />
+  );
+}
+
+/** A white card for "nothing here", in the same shape as the order cards. */
+export function OrdersEmptyCard({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("rounded-2xl border border-line bg-card shadow-card sm:rounded-xl", className)}>{children}</div>;
+}
+
+/**
+ * A plain list of orders (In progress, Delivered, Cancelled, All). On a phone each order is one card,
+ * the same card the queue uses; from `sm` up it is the table. Both are drawn from the same rows, and
+ * only one of them is ever displayed.
+ */
+export function OrderList({ rows, viewHref, selectedId, empty }: { rows: QueueRow[]; viewHref: (id: string) => string; selectedId: string | null; empty: React.ReactNode }) {
+  return (
+    <>
+      <div className="sm:hidden">
+        {rows.length === 0 ? <OrdersEmptyCard>{empty}</OrdersEmptyCard> : (
+          <OrderCards label="Orders">
+            {rows.map((r) => <ListCard key={r.order.id} row={r} viewHref={viewHref(r.order.id)} selected={selectedId === r.order.id} />)}
+          </OrderCards>
+        )}
+      </div>
+      <DataTable className="max-sm:hidden" caption="Orders" rows={rows} rowKey={(r) => r.order.id} selectedKey={selectedId} empty={empty} columns={orderListColumns(viewHref)} />
+    </>
+  );
 }

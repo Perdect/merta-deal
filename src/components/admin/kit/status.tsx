@@ -23,11 +23,14 @@ const PAY_TONE: Record<Enums<"payment_status">, Tone> = {
 };
 const PAY_SHORT: Partial<Record<Enums<"payment_status">, string>> = { pending: "Pending", failed: "Failed", cod_pending: "COD due" };
 
-export function PaymentStatusPill({ status }: { status: Enums<"payment_status"> }) {
-  return <StatusPill tone={PAY_TONE[status] ?? "neutral"}>{PAY_SHORT[status] ?? PAYMENT_STATUS_LABEL[status] ?? status}</StatusPill>;
+const METHOD_SHORT: Record<Enums<"payment_method">, string> = { cod: "Cash", upi: "UPI", card: "Card", netbanking: "Net banking", wallet: "Wallet", razorpay: "Online" };
+
+/** The payment state as a pill. With `method` (opt-in) the same pill also says how it is paid: "Cash · COD due". */
+export function PaymentStatusPill({ status, method }: { status: Enums<"payment_status">; method?: Enums<"payment_method"> }) {
+  const words = PAY_SHORT[status] ?? PAYMENT_STATUS_LABEL[status] ?? status;
+  return <StatusPill tone={PAY_TONE[status] ?? "neutral"}>{method ? `${METHOD_SHORT[method] ?? method} · ${words}` : words}</StatusPill>;
 }
 
-const METHOD_SHORT: Record<Enums<"payment_method">, string> = { cod: "Cash", upi: "UPI", card: "Card", netbanking: "Net banking", wallet: "Wallet", razorpay: "Online" };
 export function paymentMethodLabel(m: Enums<"payment_method">, long = false) { return long ? PAYMENT_METHOD_LABEL[m] ?? m : METHOD_SHORT[m] ?? m; }
 
 /** Generic lookup for the smaller vocabularies (riders, tickets, payouts, reviews, coupons). */

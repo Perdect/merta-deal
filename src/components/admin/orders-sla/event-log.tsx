@@ -22,6 +22,7 @@ function slaLine(e: SlaEvent): { title: string; note?: string } {
     case "stale": return { title: "Flagged: still open after a long time", note: `Open for ${text(f.age_minutes)} min.` };
     case "customer_delay": return { title: e.decision === "notified_customer" ? "Customer told it is running late" : "Past the promised time", note: e.decision === "notified_customer" ? undefined : "Too old for a “running late” message; flagged for a decision instead." };
     case "payment_reminder": return { title: "Customer reminded to pay" };
+    case "customer_review": return { title: "Customer told we are checking the order", note: "Sent once, when the order was flagged for a decision. No new time was promised." };
     case "auto_cancel": return e.decision === "cancelled"
       ? { title: "Cancelled automatically", note: `Rule: ${text(f.rule).replace(/_/g, " ")} · waited ${text(f.waited_minutes)} min of ${text(f.limit_minutes)} · refund: ${text(f.refund)}` }
       : { title: "Automatic cancellation failed", note: text(f.error) || undefined };
