@@ -278,6 +278,8 @@ console.log("Admin assignment and reassignment");
 await allOffline();
 const o7 = await packedOrder(); const O7 = await orderRow(o7);
 ok("with no rider online nobody is offered or notified", (await one(`select count(*)::int n from delivery_assignments where order_id = $1`, [o7])).n === 0 && (await one(`select count(*)::int n from notifications where type = 'delivery_offer' and data ->> 'order_id' = $1`, [o7])).n === 0);
+// 0078: an admin can only assign a rider who is online.
+await q(`update delivery_partners set is_online = true where id in ($1, $2)`, [rider1Id, rider2Id]);
 await as(ADMIN); const a7 = await fnv(`public.admin_assign_rider($1::uuid, $2::uuid)`, [o7, rider1Id]); await as(null);
 ok("the hand-picked rider gets the request notification, the other rider gets nothing", (await notes(RIDER1, "delivery_offer", o7)).length === 1 && (await notes(RIDER2, "delivery_offer", o7)).length === 0);
 const s7 = await sweep(o7);
@@ -295,6 +297,7 @@ ok("the fresh assignment is pushed once to that rider", s7c.pushed.length === 1 
 
 console.log("Unassignment");
 await as(RIDER2); await q(`select public.rider_respond_assignment($1::uuid, true)`, [a7c]);
+await as(null); await allOffline();
 await as(ADMIN); const un7 = await fnv(`public.admin_unassign_rider($1::uuid, 'Rider did not reach the shop')`, [o7]); await as(null);
 const rel7b = await notes(RIDER2, "delivery_cancelled", o7);
 ok("the unassigned rider gets one notice and the order is offered to nobody (no rider online)", un7.ok === true && un7.reassigned_to === null && rel7b.length === 1 && rel7b[0].data.assignment_id === a7c);

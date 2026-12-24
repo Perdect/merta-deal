@@ -63,6 +63,15 @@ export function OrderTrackingView({ initial, placed, paymentState, push, attenti
   const [busy, setBusy] = React.useState(false);
   const [seen, setSeen] = React.useState(initial);
   if (seen !== initial) { setSeen(initial); setT(initial); }
+  // Another rider took the order over (an admin reassigned it): the previous rider's point and trail belong to
+  // a different delivery, so the map starts again from what the new assignment itself holds (nothing, until
+  // the new rider's phone reports).
+  const assignmentId = t.assignment?.id ?? null;
+  const [riderOf, setRiderOf] = React.useState(assignmentId);
+  if (riderOf !== assignmentId) {
+    const loc = t.assignment?.last_location ?? null;
+    setRiderOf(assignmentId); setRider(loc); setTrail(loc ? [{ lat: loc.lat, lng: loc.lng }] : []);
+  }
   // When a fetch last succeeded. The first render's data is the server's, so it starts at mount.
   const [syncedAt, setSyncedAt] = React.useState<number | null>(null);
   const [offline, setOffline] = React.useState(false);

@@ -6,6 +6,12 @@ import { useRiderStore, type GpsFix } from "./rider-store";
 
 const MIN_INTERVAL_MS = 5_000;
 const MIN_MOVE_M = 20;
+/** A send that has not answered by now is given up, so one hung request cannot hold back every later fix. */
+const SEND_TIMEOUT_MS = 8_000;
+/** A fix less exact than this (cell tower or Wi-Fi, often hundreds of metres out) waits while a better one is recent. */
+const MAX_ACCURACY_M = 150;
+/** How long a better fix counts as recent. After that a coarse fix is sent as it is, with its accuracy. */
+const COARSE_WAIT_MS = 30_000;
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /**
@@ -13,6 +19,9 @@ const num = (v: number | null | undefined) => (typeof v === "number" && Number.i
  * Uses `watchPosition` with high accuracy, throttled to one RPC every 5 s or 20 m moved,
  * and restarts the watch when the tab becomes visible again (browsers throttle hidden tabs —
  * true background tracking needs the native wrapper; the profile page says so).
+ * Coordinates are sent exactly as the phone gave them. A fix worse than 150 m is held back only while a
+ * better one reached the server in the last 30 s; a send that does not answer in 8 s is reported as not
+ * synced; and once the phone says location is blocked or unavailable nothing old is sent again.
  */
 /** How often the last fix is sent again while the rider stands still. */
 const RESEND_MS = 20_000;
@@ -29,20 +38,35 @@ export function useRiderGps(enabled: boolean) {
     let lastSent: { at: number; lat: number; lng: number } | null = null;
     let inflight = false;
     let stopped = false;
+    // When a fix within 150 m (or of unknown accuracy) last reached the server.
+    let lastGoodSentAt = 0;
     // The newest fix the phone reported, and one that arrived while a send was on its way (sent right after).
     let latest: GpsFix | null = null;
     let queued: GpsFix | null = null;
 
+    const coarse = (fix: GpsFix) => fix.accuracy != null && fix.accuracy > MAX_ACCURACY_M;
+    const held = (fix: GpsFix) => coarse(fix) && Date.now() - lastGoodSentAt < COARSE_WAIT_MS;
+
     const send = async (fix: GpsFix) => {
-      if (inflight) return;
+      if (inflight || held(fix)) return;
       inflight = true;
-      const { error } = await supabase.rpc("record_rider_location", { p_lat: fix.lat, p_lng: fix.lng, p_accuracy: fix.accuracy ?? undefined, p_heading: fix.heading ?? undefined, p_speed: fix.speed ?? undefined });
-      inflight = false;
+      // A request on a connection that died without the phone noticing never answers: give it up after 8 s.
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), SEND_TIMEOUT_MS);
+      let failure: string | null = null;
+      try {
+        const { error } = await supabase.rpc("record_rider_location", { p_lat: fix.lat, p_lng: fix.lng, p_accuracy: fix.accuracy ?? undefined, p_heading: fix.heading ?? undefined, p_speed: fix.speed ?? undefined }).abortSignal(ac.signal);
+        if (error) failure = ac.signal.aborted ? "Location not sent: no answer from the server." : error.message;
+      } catch (e) {
+        failure = ac.signal.aborted ? "Location not sent: no answer from the server." : e instanceof Error ? e.message : "Location not sent.";
+      } finally { clearTimeout(timer); inflight = false; }
       if (stopped) return;
-      if (error) { setGps({ sendError: error.message }); return; }
+      if (failure) { setGps({ sendError: failure }); return; }
       lastSent = { at: Date.now(), lat: fix.lat, lng: fix.lng };
+      if (!coarse(fix)) lastGoodSentAt = lastSent.at;
       setGps({ lastSentAt: fix.at, sendError: null });
-      if (queued && queued !== fix) { const next = queued; queued = null; void send(next); }
+      const next = queued; queued = null;
+      if (next && next.at > fix.at) void send(next);
     };
 
     const onPosition = (pos: GeolocationPosition) => {
@@ -57,6 +81,9 @@ export function useRiderGps(enabled: boolean) {
     };
 
     const onError = (err: GeolocationPositionError) => {
+      // Blocked or switched off: the phone no longer stands behind its last position, so it is not sent again
+      // (the 20 s re-send would otherwise keep a dead position reading "just now" on the shop's screens).
+      if (err.code === err.PERMISSION_DENIED || err.code === err.POSITION_UNAVAILABLE) { latest = null; queued = null; }
       if (err.code === err.PERMISSION_DENIED) setGps({ status: "denied", error: "Location access is blocked. Allow location for this site in your browser settings." });
       else if (err.code === err.POSITION_UNAVAILABLE) setGps({ status: "error", error: "GPS signal unavailable right now. Move to an open area." });
       else setGps({ status: "error", error: "Waiting for a GPS fix…" });

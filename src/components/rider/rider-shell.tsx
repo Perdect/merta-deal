@@ -22,7 +22,7 @@ import { useRiderGps, useWakeLock } from "./use-rider-gps";
 import { useNow } from "./use-now";
 import { realtimeTopic } from "@/lib/realtime-topic";
 import { subscribeLive, isUuid } from "@/lib/realtime/live";
-import { RequestsProvider, useRequests } from "./offer-alert";
+import { RequestsProvider, useRequests, REQUEST_STRIP_SPACE } from "./offer-alert";
 import { RiderFrame } from "./rider-frame";
 import { OnlineSwitch } from "./online-toggle";
 import { AlertBanner, type PushConfig } from "@/components/alerts/alert-setup";
@@ -135,20 +135,29 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
     <RiderFrame lang={lang === "hi" ? "hi" : "en-IN"} className={cn("flex min-h-dvh flex-col bg-surface-2", lang === "hi" && "font-hindi")} style={{ "--bottom-nav-h": keyboard ? "0px" : "68px" } as React.CSSProperties}>
       <RequestsProvider push={push} enabled={current.status === "active"} {...requestsDemo}>
         <RiderTopBar name={user.name} avatarUrl={user.avatarUrl ?? null} rider={current} gpsOn={gpsOn} />
-        <main className="w-full flex-1 px-4 pt-2" style={{ paddingBottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 24px)" }}>
+        <RiderMain>
           <OfflineBanner />
           <UpdatedBanner />
           <RiderStatusBanner status={current.status} />
           {current.status === "active" ? <AlertBanner portal="rider" push={push} href="/rider/profile#alerts" copy={alertCopy} /> : null}
           {/* A new screen comes in with a short fade, like an app screen; nothing moves for a rider who has asked for less motion. */}
           <div key={pathname} className="motion-safe:animate-fade-in">{children}</div>
-        </main>
+        </RiderMain>
         <RiderBottomNav />
       </RequestsProvider>
       <PwaClient appName="MD Rider" />
       <UpdatePrompt />
     </RiderFrame>
   );
+}
+
+/**
+ * The screen between the top bar and the tab bar. Its end keeps clear of the tab bar, and of the request strip
+ * while that is showing on a tab other than home (it used to cover the last row there: Sign out on Profile).
+ */
+function RiderMain({ children }: { children: React.ReactNode }) {
+  const { strip } = useRequests();
+  return <main className="w-full flex-1 px-4 pt-2" style={{ paddingBottom: `calc(var(--bottom-nav-h) + var(--safe-bottom) + ${24 + (strip ? REQUEST_STRIP_SPACE : 0)}px)` }}>{children}</main>;
 }
 
 /**
@@ -161,16 +170,19 @@ function RiderTopBar({ name, avatarUrl, rider, gpsOn }: { name: string | null; a
   const first = (name ?? "").trim().split(/\s+/)[0] || t("rider.partner");
   // The dot is the Online switch's own state (the store), never a guess: green while online, grey while not.
   const online = useRiderStore((s) => s.isOnline) && rider.status === "active";
+  // 0078: no new requests, the deliveries in hand go on, offline after the last one. The rider's own choice.
+  const finishing = useRiderStore((s) => s.offlineAfter && s.isOnline && s.activeDelivery);
   return (
     <header className="sticky top-0 z-30 bg-surface-2/95 backdrop-blur-md" style={{ paddingTop: "var(--safe-top)" }}>
       <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">
         <Link href="/rider/profile" prefetch={false} aria-label={`${t("nav.profile")} · ${t(online ? "online.youAreOnline" : "online.youAreOffline")}`} className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-2">
           <Avatar name={name} src={avatarUrl} size={44} className="bg-card shadow-card ring-2 ring-card" />
-          <span aria-hidden className={cn("absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-surface-2", online ? "bg-success" : "bg-ink-4")} />
+          <span aria-hidden className={cn("absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-surface-2", finishing ? "bg-warning" : online ? "bg-success" : "bg-ink-4")} />
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-[18px] font-extrabold leading-tight text-ink">{t("home.hello", { name: first })}</h1>
           <div className="mt-0.5"><StateLine gpsOn={gpsOn} /></div>
+          {finishing ? <p className="mt-0.5 truncate text-[13px] font-bold leading-tight text-warning" role="status">{t("offline.finishing")}</p> : null}
         </div>
         {rider.status === "active" ? <OnlineSwitch /> : <span className="inline-flex h-11 shrink-0 items-center rounded-full bg-card px-4 text-[14px] font-bold text-ink-2 shadow-card">{rider.status === "pending" ? t("status.pending") : t("status.suspended")}</span>}
       </div>

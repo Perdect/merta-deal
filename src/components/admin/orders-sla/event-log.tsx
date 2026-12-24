@@ -26,6 +26,14 @@ function slaLine(e: SlaEvent): { title: string; note?: string } {
     case "auto_cancel": return e.decision === "cancelled"
       ? { title: "Cancelled automatically", note: `Rule: ${text(f.rule).replace(/_/g, " ")} · waited ${text(f.waited_minutes)} min of ${text(f.limit_minutes)} · refund: ${text(f.refund)}` }
       : { title: "Automatic cancellation failed", note: text(f.error) || undefined };
+    // 0079: one row per silence of the rider holding the order. `kind` says what stopped (no app check-in at all, or
+    // the app checks in and sends no location); the times are the last ones the database holds; `minutes` is the limit.
+    case "rider_unreachable": {
+      const gpsOnly = text(f.kind) === "no_gps";
+      const last = text(gpsOnly ? f.last_gps_at : f.last_contact_at);
+      const lastAt = last && !Number.isNaN(new Date(last).getTime()) ? formatDateTime(last) : "";
+      return { title: gpsOnly ? "No location from the rider" : "No contact from the rider", note: `${gpsOnly ? "The rider's app is checking in and no GPS fix is arriving" : "No app check-in and no GPS fix from the rider"}${lastAt ? `; last heard ${lastAt}` : ""}${text(f.minutes) ? ` (limit ${text(f.minutes)} min)` : ""}. ${e.decision === "notified_admins" ? "Admins were notified. " : ""}The flag clears by itself when the rider is heard from again.` };
+    }
     case "review_cleared": return { title: `Kept open${text(f.by) ? ` by ${text(f.by)}` : ""}`, note: text(f.note) || undefined };
     default: return { title: e.rule.replace(/_/g, " "), note: e.decision.replace(/_/g, " ") };
   }

@@ -14,11 +14,16 @@ import { toast } from "@/components/ui/toast";
  * open tabs are told), and the page is REPLACED rather than softly redirected. A full load is the point:
  * nothing drawn or held in memory for the account that just left is still there for whoever uses this
  * browser next.
+ *
+ * `before` (the rider app only) runs first: it tells the server the rider is signing out and may stop to ask
+ * (a delivery still in hand). When it resolves false the person stays signed in and nothing else happens.
+ * Without it the form behaves exactly as described above.
  */
-export function SignOutForm({ portal, className, children }: { portal?: StaffPortal; className?: string; children: React.ReactNode }) {
+export function SignOutForm({ portal, className, children, before }: { portal?: StaffPortal; className?: string; children: React.ReactNode; before?: () => Promise<boolean> }) {
   const action = async () => {
     let to: string;
     try {
+      if (before && !(await before())) return;
       to = (await endSessionAction(portal ?? null)).redirectTo;
     } catch {
       toast.error("Couldn't sign out", "Check your internet connection and try again.");

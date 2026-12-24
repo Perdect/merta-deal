@@ -432,6 +432,8 @@ const revG1 = await W.reveal(G.o);
 await as(RIDER1); await q(`select public.rider_report_failed_delivery($1::uuid, 'customer_unreachable', 'Called three times')`, [G.a]);
 let sG = await W.sec(G.o);
 ok("a failed attempt withdraws the codes made for that rider", (await W.order(G.o)).status === "ready_for_pickup" && sG.sms_code_hash === null && sG.app_code_hash === null);
+// 0078: an admin can only assign a rider who is online.
+await as(null); await q(`update delivery_partners set is_online = true where id = $1`, [W.riderId[RIDER2]]);
 await as(ADMIN); await q(`select public.admin_assign_rider($1::uuid, $2::uuid)`, [G.o, W.riderId[RIDER2]]);
 await as(RIDER2);
 const g2 = (await one(`select id, status from delivery_assignments where order_id = $1 and rider_id = $2 and status in ('offered','accepted') order by created_at desc limit 1`, [G.o, W.riderId[RIDER2]]));

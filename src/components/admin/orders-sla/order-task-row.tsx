@@ -28,7 +28,7 @@ const URGENCY: Record<TaskTone, string> = { red: "Urgent", amber: "To check", ne
 const LATE: Record<TaskTone, string> = { red: "text-danger", amber: "text-warning", neutral: "text-ink-2" };
 /** The problem a group's own heading already names: not repeated on its cards. */
 const SAID_BY_GROUP: Partial<Record<AttentionGroup, AttentionKind[]>> = { decide: ["review"], rider: ["rider_wait"], payment: ["upi_check"] };
-const PROBLEM_TONE: Partial<Record<AttentionKind, "red" | "amber">> = { review: "red", delivery_failed: "red", unattended: "red", no_rider: "red" };
+const PROBLEM_TONE: Partial<Record<AttentionKind, "red" | "amber">> = { review: "red", delivery_failed: "red", unattended: "red", no_rider: "red", rider_unreachable: "red" };
 
 const callLink = "relative z-[1] inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-brand-700 hover:bg-brand-50 hover:underline focus-visible:outline-2 focus-visible:outline-brand-600 pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:px-2.5";
 

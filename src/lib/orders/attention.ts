@@ -65,11 +65,23 @@ const EXCEPTION: Record<string, { label: string; why: string; tone: ReasonTone; 
   no_rider: { kind: "no_rider", label: "No rider found", tone: "red", why: "No free rider could be offered it: every online rider is busy, or none is online or near the warehouse. Assign one yourself, or open a stuck order and unassign its rider." },
   unattended: { kind: "unattended", label: "Nobody accepted", tone: "red", why: "It has waited past the alert window without anyone accepting it." },
   item_exception: { kind: "item_exception", label: "Item unavailable", tone: "amber", why: "The customer has been asked to approve a change to an item. Open the order to see their answer or resolve it for them." },
+  // 0079: set by the sweep while the rider holding the order sends no app check-in or GPS; it clears itself when the rider is heard from again.
+  rider_unreachable: { kind: "rider_unreachable", label: "No contact from rider", tone: "red", why: "The rider holding this order has sent no app check-in or GPS fix for longer than the limit. Call the rider. If they do not answer, call the customer, then open the order to decide what happens to it." },
 };
 
+/**
+ * "No contact from the rider for 14 min", from real timestamps only: the rider's own last contact when the
+ * caller holds it, else the time the order was flagged (said as such), else no figure at all.
+ */
+export function riderQuietWords(now: number, lastContactAt?: string | null, flaggedAt?: string | null): string {
+  if (lastContactAt) return `No contact from the rider for ${minutesWords(Math.max(0, minutesBetween(now, lastContactAt)))}`;
+  if (flaggedAt) return `No contact from the rider · flagged ${minutesWords(Math.max(0, minutesBetween(now, flaggedAt)))} ago`;
+  return "No contact from the rider";
+}
+
 export type ReasonTone = "red" | "amber" | "blue" | "neutral";
-export type AttentionKind = "review" | "delivery_failed" | "no_rider" | "rider_wait" | "unattended" | "item_exception" | "upi_check" | "unpaid" | "late" | "old" | "new";
-export type AttentionReason = { kind: AttentionKind; label: string; why: string; tone: ReasonTone; /** When this began, if a real timestamp says so. */ since: string | null };
+export type AttentionKind = "review" | "delivery_failed" | "rider_unreachable" | "no_rider" | "rider_wait" | "unattended" | "item_exception" | "upi_check" | "unpaid" | "late" | "old" | "new";
+export type AttentionReason = { kind: AttentionKind; label: string; why: string; tone: ReasonTone; /** When this began, if a real timestamp says so. */ since: string | null; /** The situation in one line, where the rule worked one out from the row's own timestamps. */ headline?: string };
 
 /** The one useful next step. `direct` steps call a server action from the row; the others open the order panel. */
 export type NextStep =
@@ -89,8 +101,8 @@ export type AttentionContext = {
   now: number;
   /** A direct UPI payment is waiting on this order; `claimed` once the customer said they paid. Null = not known (the read failed). */
   upi?: { waiting: boolean; claimed_at: string | null } | null;
-  /** The rider holding the order (accepted or picked up), when one does. */
-  rider?: { phone: string | null } | null;
+  /** The rider holding the order (accepted or picked up), when one does. `lastContactAt` = their last app check-in or GPS fix, when the caller read it. */
+  rider?: { phone: string | null; lastContactAt?: string | null } | null;
   /** An offer is out to a rider and has not run out. Leave undefined when the offers could not be read. */
   offerOpen?: boolean;
   /** Offers for the current wait that ran out unanswered or were declined. Undefined = not known. */
@@ -148,7 +160,10 @@ export function orderAttention(o: AttentionOrder, sla: OrderSla | null, ctx: Att
 
   if (sla?.review_at) reasons.push({ kind: "review", label: "Needs a decision", tone: "red", since: sla.review_at, why: REVIEW_LABEL[sla.review_reason ?? ""] ?? "It has been late for too long and is not safe to cancel automatically. Decide what happens to it." });
   const ex = o.exception ? EXCEPTION[o.exception] ?? { kind: "item_exception" as const, label: o.exception.replace(/_/g, " "), tone: "amber" as const, why: "Open the order to see what happened." } : null;
-  if (ex) reasons.push({ kind: ex.kind, label: ex.label, tone: ex.tone, why: ex.why, since: o.exception_at ?? null });
+  if (ex?.kind === "rider_unreachable") {
+    const quiet = riderQuietWords(ctx.now, ctx.rider?.lastContactAt, o.exception_at);
+    reasons.push({ kind: ex.kind, label: ex.label, tone: ex.tone, headline: quiet, why: `${quiet}. ${ex.why}`, since: ctx.rider?.lastContactAt ?? o.exception_at ?? null });
+  } else if (ex) reasons.push({ kind: ex.kind, label: ex.label, tone: ex.tone, why: ex.why, since: o.exception_at ?? null });
   if (upiWaiting && upiClaimedAt) reasons.push({ kind: "upi_check", label: "UPI to confirm", tone: "amber", since: upiClaimedAt, why: ACTION_HINT.confirm_payment });
   // Packed and nobody has accepted it. With no offer out either, nobody is working on it at all.
   const waitingForRider = o.status === "ready_for_pickup" && !ctx.rider;
@@ -181,7 +196,8 @@ export function orderAttention(o: AttentionOrder, sla: OrderSla | null, ctx: Att
   else if (toAccept) next = { key: "accept", label: "Accept", direct: true };
   else if (toPack) next = { key: "ready", label: "Packed · call rider", direct: true };
   else if (o.status === "ready_for_pickup" && !ctx.offerOpen) next = { key: "assign", label: "Assign rider", direct: false };
-  else if (["rider_assigned", "out_for_delivery"].includes(o.status) && lateMinutes != null && ctx.rider?.phone) next = { key: "call_rider", label: "Call rider", direct: false, phone: ctx.rider.phone };
+  // With a rider and running late, or the rider has gone quiet: the one step is to call them (without a saved number it falls through to opening the order).
+  else if (["rider_assigned", "out_for_delivery"].includes(o.status) && (lateMinutes != null || o.exception === "rider_unreachable") && ctx.rider?.phone) next = { key: "call_rider", label: "Call rider", direct: false, phone: ctx.rider.phone };
   // A flagged order needs a decision, not a one-tap step from the list: the panel shows the facts and every action.
   if (sla?.review_at && next?.key !== "confirm_upi") next = { key: "review", label: "Review", direct: false };
   // An exception with no one-tap step (an item the customer must approve, a failed delivery already re-offered) is looked at in the panel.
@@ -193,7 +209,7 @@ export function orderAttention(o: AttentionOrder, sla: OrderSla | null, ctx: Att
 }
 
 /** Reasons from the most serious to the least, in step with `attentionGroup`: the first one an order has names its problem and its group. */
-export const KIND_ORDER: AttentionKind[] = ["review", "delivery_failed", "item_exception", "no_rider", "rider_wait", "upi_check", "unattended", "late", "old", "new", "unpaid"];
+export const KIND_ORDER: AttentionKind[] = ["review", "delivery_failed", "rider_unreachable", "item_exception", "no_rider", "rider_wait", "upi_check", "unattended", "late", "old", "new", "unpaid"];
 
 /** Does this order belong in the "Needs attention" queue? Waiting on a customer's payment inside its window does not. */
 export function needsAttention(a: OrderAttention) {
@@ -207,7 +223,7 @@ export const GROUP_LABEL: Record<AttentionGroup, string> = { decide: "Needs a de
 /** One line per group, said once under its heading instead of on every order. */
 export const GROUP_NOTE: Record<AttentionGroup, string> = {
   decide: "Late for too long. None of these is cancelled automatically: decide what happens to each.",
-  delivery: "A delivery or an item went wrong.",
+  delivery: "A delivery or an item went wrong, or a rider has gone quiet.",
   rider: "Packed, and no rider has accepted yet.",
   payment: "The customer says they paid by UPI. Check the bank before it is packed.",
   late: "Past a target, and still moving.",
@@ -217,7 +233,7 @@ export const GROUP_NOTE: Record<AttentionGroup, string> = {
 export function attentionGroup(a: OrderAttention): AttentionGroup | null {
   const kinds = new Set(a.reasons.map((r) => r.kind));
   if (kinds.has("review")) return "decide";
-  if (kinds.has("delivery_failed") || kinds.has("item_exception")) return "delivery";
+  if (kinds.has("delivery_failed") || kinds.has("rider_unreachable") || kinds.has("item_exception")) return "delivery";
   if (kinds.has("no_rider") || kinds.has("rider_wait") || (a.waitingForRider && kinds.has("late"))) return "rider";
   if (kinds.has("upi_check")) return "payment";
   if (kinds.has("late") || kinds.has("old") || kinds.has("unattended")) return "late";

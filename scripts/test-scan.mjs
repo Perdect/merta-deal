@@ -216,6 +216,8 @@ console.log("Delivery");
 await q(`update delivery_assignments set status = 'cancelled' where order_id = $1 and status = 'offered'`, [mixed]);
 const riders = await q(`select dp.id, dp.user_id from delivery_partners dp where dp.status = 'active' and not exists (select 1 from delivery_assignments a where a.rider_id = dp.id and a.status in ('accepted','picked_up')) order by dp.id limit 2`);
 const [R, OTHER] = riders;
+// 0078: an order is only assigned to a rider who is online.
+await q(`update delivery_partners set is_online = true where id = any($1::uuid[])`, [riders.map((r) => r.id)]);
 ok("cannot dispatch before a rider accepts", /NO_RIDER_ACCEPTED/.test(await err(`select public.scan_confirm_dispatch($1::uuid)`, [mixed]) ?? ""));
 const a1 = await fnv(`public.scan_assign_rider($1::uuid, $2::uuid)`, [mixed, R.id]);
 const a2 = await fnv(`public.scan_assign_rider($1::uuid, $2::uuid)`, [mixed, R.id]);

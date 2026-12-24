@@ -14,7 +14,9 @@ const LAST_RELOAD = "md-guard-reload";
  * name over requests that now run as someone else (or as nobody). Since 26 Nov 2026 the staff apps keep
  * their own sign-in (`realm.ts`), so the shop's sign-ins no longer touch it and what the shop keeps in this
  * browser is not this frame's to clear. Whenever the tab is used again — shown,
- * focused, restored by the Back button, or told by another tab — the id in the cookie is compared with the
+ * focused, restored by the Back button, or told by another tab — and whenever the browser's own Supabase
+ * client reports that the sign-in ended or now belongs to someone else (a refresh token that was refused, a
+ * sign-out it heard of, while the tab simply stayed open), the id in the cookie is compared with the
  * id this frame was drawn for, and on a difference the page is loaded again: the server then decides, as
  * it does for any request (the right frame, the sign-in page, or "this account has no access").
  *
@@ -42,11 +44,20 @@ export function SessionGuard({ userId }: { userId: string }) {
     const onFocus = () => { void check(); };
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) void check(); };
     const off = onSessionAnnounced(onFocus);
+    // The project's own browser client for this realm. The check is put off to the next task: the library
+    // holds its session lock while it calls back, and `getSession()` inside the callback would wait on it.
+    let later: ReturnType<typeof setTimeout> | null = null;
+    const { data: auth } = createClient().auth.onAuthStateChange((event, session) => {
+      // Not the report made on subscribing (the frame was drawn from that same cookie a moment ago): only changes after it.
+      if (event === "INITIAL_SESSION" || (event !== "SIGNED_OUT" && (session?.user?.id ?? null) === userId)) return;
+      if (later) clearTimeout(later);
+      later = setTimeout(() => { later = null; void check(); }, 0);
+    });
     window.addEventListener("focus", onFocus);
     window.addEventListener("pageshow", onShow);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      off();
+      off(); auth.subscription.unsubscribe(); if (later) clearTimeout(later);
       window.removeEventListener("focus", onFocus); window.removeEventListener("pageshow", onShow);
       document.removeEventListener("visibilitychange", onVisible);
     };

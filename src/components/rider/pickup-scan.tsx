@@ -13,28 +13,30 @@ import { useT } from "@/lib/rider-i18n";
  * Rider pickup by scanning the order label on the bag. The server checks the order is this rider's
  * and is packed; a scan can only mark the order picked up, never delivered.
  */
-export function PickupScan({ a, onChanged }: { a: RiderAssignment; onChanged: () => void }) {
+export function PickupScan({ a, onChanged, more = false }: { a: RiderAssignment; onChanged: () => void; /** Another order on hand is still to be collected. */ more?: boolean }) {
   const { t } = useT();
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  // The camera reads the same label many times a second: only one check is ever on its way.
+  const inFlight = React.useRef(false);
   const [message, setMessage] = React.useState<{ ok: boolean; text: string } | null>(null);
   const onCode = React.useCallback(async (code: string) => {
-    if (busy) return;
-    setBusy(true); setMessage(null);
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setMessage(null);
     try {
       const r = await resolveCodeAction(code);
       if (!r.ok) { scanFeedback(false); setMessage({ ok: false, text: r.error }); return; }
       if (r.data.kind !== "rider_order" || r.data.order.id !== a.order.id) { scanFeedback(false); setMessage({ ok: false, text: r.data.kind === "rider_order" ? t("scan.wrongOrder", { scanned: r.data.order.order_number, expected: a.order.order_number }) : t("scan.notThisOrder") }); return; }
       if (!r.data.order.packed) { scanFeedback(false); setMessage({ ok: false, text: t("scan.notPacked") }); return; }
       const p = await riderScanPickupAction(a.order.id);
-      if (!p.ok) { scanFeedback(false); setMessage({ ok: false, text: p.error }); return; }
+      if (!p.ok) { scanFeedback(false); setMessage({ ok: false, text: p.error }); onChanged(); return; }
       scanFeedback(true);
-      toast.success(p.data.already ? t("scan.alreadyPickedUp") : t("collect.pickedUp"), t("collect.nowToCustomer"));
+      toast.success(p.data.already ? t("scan.alreadyPickedUp") : t("collect.pickedUp"), more ? t("collect.moreToCollect") : t("collect.nowToCustomer"));
       setOpen(false);
       onChanged();
     } catch { scanFeedback(false); setMessage({ ok: false, text: t("scan.noConnection") }); }
-    finally { setBusy(false); }
-  }, [a.order.id, a.order.order_number, busy, onChanged, t]);
+    finally { inFlight.current = false; setBusy(false); }
+  }, [a.order.id, a.order.order_number, more, onChanged, t]);
   const { videoRef, status, canSwitch, switchCamera, torchSupported, torchOn, toggleTorch } = useScanner(open, onCode);
 
   if (!open) return <Button variant="outline" size="lg" fullWidth className="mt-3 h-12 rounded-xl" onClick={() => setOpen(true)}><ScanLine className="h-5 w-5" /> {t("scan.button")}</Button>;

@@ -18,6 +18,8 @@ type RiderState = {
   stats: RiderStats | null;
   isOnline: boolean;
   activeDelivery: boolean;
+  /** 0078: the rider chose "go offline after current deliveries" (the database's own flag; no new requests come). */
+  offlineAfter: boolean;
   /** Bumped by realtime events on delivery_assignments (and on reconnect / resume) so screens refetch. */
   assignmentsVersion: number;
   realtime: RealtimeState;
@@ -30,11 +32,18 @@ type RiderState = {
   setRider: (rider: DeliveryPartner) => void;
   setStats: (stats: RiderStats | null) => void;
   setOnline: (v: boolean) => void;
+  setOfflineAfter: (v: boolean) => void;
   setActiveDelivery: (v: boolean) => void;
   bumpAssignments: () => void;
   setRealtime: (v: RealtimeState) => void;
   setGps: (patch: Partial<GpsState>) => void;
   setOnlineBusy: (busy: boolean, error?: string | null) => void;
+};
+
+/** The row's flag when the row carries one (a database without 0078 does not), else what was known. */
+const finishing = (r: DeliveryPartner | null | undefined, known: boolean) => {
+  const v = (r as { offline_after_deliveries?: unknown } | null | undefined)?.offline_after_deliveries;
+  return typeof v === "boolean" ? v : known;
 };
 
 const idleGps: GpsState = { status: "idle", fix: null, lastSentAt: null, sendError: null, error: null };
@@ -44,15 +53,18 @@ export const useRiderStore = create<RiderState>((set) => ({
   stats: null,
   isOnline: false,
   activeDelivery: false,
+  offlineAfter: false,
   assignmentsVersion: 0,
   realtime: "connecting",
   gps: idleGps,
   onlineBusy: false,
   onlineError: null,
-  hydrate: (rider, activeDelivery) => set({ rider, isOnline: rider.is_online, activeDelivery }),
-  setRider: (rider) => set({ rider, isOnline: rider.is_online }),
-  setStats: (stats) => set((s) => ({ stats, activeDelivery: stats ? stats.active > 0 : s.activeDelivery, isOnline: stats ? stats.rider.is_online : s.isOnline, rider: stats ? stats.rider : s.rider })),
-  setOnline: (isOnline) => set((s) => ({ isOnline, rider: s.rider ? { ...s.rider, is_online: isOnline } : s.rider })),
+  hydrate: (rider, activeDelivery) => set((s) => ({ rider, isOnline: rider.is_online, activeDelivery, offlineAfter: rider.is_online && finishing(rider, s.offlineAfter) })),
+  setRider: (rider) => set((s) => ({ rider, isOnline: rider.is_online, offlineAfter: rider.is_online && finishing(rider, s.offlineAfter) })),
+  setStats: (stats) => set((s) => ({ stats, activeDelivery: stats ? stats.active > 0 : s.activeDelivery, isOnline: stats ? stats.rider.is_online : s.isOnline, rider: stats ? stats.rider : s.rider,
+    offlineAfter: stats ? stats.rider.is_online && finishing(stats.rider, s.offlineAfter) : s.offlineAfter })),
+  setOnline: (isOnline) => set((s) => ({ isOnline, offlineAfter: isOnline ? s.offlineAfter : false, rider: s.rider ? { ...s.rider, is_online: isOnline } : s.rider })),
+  setOfflineAfter: (offlineAfter) => set((s) => ({ offlineAfter, rider: s.rider ? ({ ...s.rider, offline_after_deliveries: offlineAfter } as DeliveryPartner) : s.rider })),
   setActiveDelivery: (activeDelivery) => set({ activeDelivery }),
   bumpAssignments: () => set((s) => ({ assignmentsVersion: s.assignmentsVersion + 1 })),
   setRealtime: (realtime) => set({ realtime }),

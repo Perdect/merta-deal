@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Bike, CircleAlert, CircleCheck, PackageCheck, Power, Radio, SearchX, TimerOff, UserX, type LucideIcon } from "lucide-react";
 import { getLiveRiders, getRiderDetail, getCities, spGet, spPage, type SP, type RiderRow } from "@/lib/data/admin";
 import { listRidersOps, countRidersByStatus, listHref, type RiderFilters } from "@/lib/data/admin-ops";
-import { getDispatchAlerts, getRiderOps, loaded, riderLastContact, type RiderCurrent } from "@/lib/data/admin-dashboard";
+import { getDispatchAlerts, getRiderOps, loaded, type RiderCurrent } from "@/lib/data/admin-dashboard";
 import { AdminPageHeader, Panel, MetricCard, ActionRow, DataTable, CellStack, RowLink, EmptyBlock, ErrorBlock, ListToolbar, StatusTabs, ListPagination, QuickView, DetailList, StatusText, LiveList, rupees, rupeesRounded } from "@/components/admin/kit";
 import { RidersLiveBoard } from "@/components/admin/riders-map";
 import { RiderStatusActions } from "@/components/admin/rider-actions";
@@ -13,7 +13,7 @@ import { getRiderApplications } from "@/lib/data/rider-applications";
 import { getPreferredRiders } from "@/lib/data/dispatch";
 import { PreferredRidersPanel } from "@/components/admin/dispatch/preferred-riders";
 import { getSessionUser } from "@/lib/supabase/server";
-import { RiderStatusPill, RiderNowPill, OnlinePill, ActivePill, VEHICLE_LABEL } from "@/components/admin/ops/pills";
+import { RiderStatusPill, RiderNowPill, RiderQuietPill, OnlinePill, ActivePill, VEHICLE_LABEL, riderQuietNow } from "@/components/admin/ops/pills";
 import { VEHICLE_OPTIONS } from "@/components/admin/constants";
 import { Avatar, StarRating } from "@/components/ui/misc";
 import { formatDate, formatDateTime, formatNumber, formatTime, timeAgo } from "@/lib/utils";
@@ -55,7 +55,10 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
   const filtered = Boolean(filters.q || filters.online || filters.vehicle);
   const vName = view ? view.rider.user?.full_name ?? "Rider" : "";
   const vNow = view ? ops?.current[view.rider.id] : undefined;
-  const vContact = view ? riderLastContact(view.rider) : null;
+  const vHeld = vNow && vNow.status !== "offered" ? vNow : null;
+  const vQuiet = view && vHeld ? riderQuietNow(ops?.unreachableMinutes, { seenAt: view.rider.last_seen_at, gpsAt: view.rider.last_location_at, heldSince: vHeld.responded_at }) : null;
+  // When each rider accepted the delivery they hold: a rider who has only just accepted is not called quiet.
+  const heldSince = ops ? Object.fromEntries(Object.entries(ops.current).filter(([, c]) => c.status !== "offered").map(([id, c]) => [id, c.responded_at])) : undefined;
 
   const orders = (n: number) => `${formatNumber(n)} packed ${n === 1 ? "order is" : "orders are"}`;
   const problems: { key: string; href: string; icon: LucideIcon; title: string; detail?: string; tone: "red" | "amber"; count?: number }[] = [];
@@ -93,8 +96,8 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
         </Panel>
       ) : null}
 
-      <Panel title="Live now" description={`Approved riders who are online, with the last time their app checked in and their last GPS fix.${ops?.staleMinutes ? ` A rider who is not on a delivery is set offline after ${formatNumber(ops.staleMinutes)} minutes without contact.` : ""}`} className="mb-5">
-        <RidersLiveBoard initial={live} contact={ops?.contact} />
+      <Panel title="Live now" description={`Approved riders who are online, and any rider who is offline with a delivery still in hand. Each row says when the app last checked in and when it last sent a GPS fix.${ops?.unreachableMinutes ? ` A rider on a delivery who is not heard from for ${formatNumber(ops.unreachableMinutes)} minutes is marked "No contact".` : ""}${ops?.staleMinutes ? ` A rider who is not on a delivery is set offline after ${formatNumber(ops.staleMinutes)} minutes without contact.` : ""}`} className="mb-5">
+        <RidersLiveBoard initial={live} seen={ops?.seen} heldSince={heldSince} unreachableMinutes={ops?.unreachableMinutes} />
       </Panel>
 
       <PreferredRidersPanel state={preferred} id="preferred" />
@@ -125,7 +128,7 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
               </span>
             ) },
             { key: "status", header: "Status", render: (r) => <RiderStatusPill status={r.status} /> },
-            { key: "now", header: "Right now", render: (r) => <RiderNow rider={r} now={ops?.current[r.id]} known={Boolean(ops)} /> },
+            { key: "now", header: "Right now", render: (r) => <RiderNow rider={r} now={ops?.current[r.id]} known={Boolean(ops)} quietAfter={ops?.unreachableMinutes} /> },
             { key: "vehicle", header: "Vehicle", hideBelow: "md", render: (r) => <CellStack primary={VEHICLE_LABEL[r.vehicle_type] ?? r.vehicle_type} secondary={r.vehicle_number ?? undefined} /> },
             { key: "rating", header: "Rating", hideBelow: "lg", render: (r) => <StarRating value={r.rating_avg} count={r.rating_count} /> },
             { key: "deliveries", header: "Deliveries", align: "right", hideBelow: "sm", render: (r) => <span className="tabular">{formatNumber(r.total_deliveries)}</span> },
@@ -145,9 +148,10 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
               <section aria-labelledby="rv-now">
                 <h3 id="rv-now" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink"><Radio className="h-4 w-4 text-ink-3" aria-hidden />Right now</h3>
                 <DetailList items={[
-                  { label: "Availability", value: view.rider.status !== "active" ? "Cannot go online until approved" : ops ? <RiderNowPill online={view.rider.is_online} now={vNow} /> : <OnlinePill online={view.rider.is_online} /> },
+                  { label: "Availability", value: view.rider.status !== "active" ? "Cannot go online until approved" : <OnlinePill online={view.rider.is_online} finishing={isFinishing(view.rider)} /> },
+                  { label: "Doing now", value: view.rider.status !== "active" ? "—" : ops ? <span className="inline-flex flex-wrap items-center justify-end gap-1.5"><RiderNowPill online={view.rider.is_online} now={vNow} /><RiderQuietPill quiet={vQuiet} /></span> : "Couldn't load" },
                   { label: "Current delivery", value: vNow ? <span className="inline-flex flex-wrap items-center justify-end gap-x-2"><Link href={`/admin/orders/${vNow.order_id}`} className="font-semibold text-brand-700 hover:underline">{vNow.order_number ?? "Open order"}</Link><span className="text-xs text-ink-3">{nowSince(vNow)}</span></span> : ops ? "None" : "Couldn't load" },
-                  { label: "Last seen", value: vContact ? <span title={formatDateTime(vContact)}>{timeAgo(vContact)}</span> : "No contact from the app yet" },
+                  { label: "App last checked in", value: view.rider.last_seen_at ? <span title={formatDateTime(view.rider.last_seen_at)}>{timeAgo(view.rider.last_seen_at)}</span> : "No check-in from the app yet" },
                   { label: "Last GPS fix", value: view.rider.last_location_at ? <span title={formatDateTime(view.rider.last_location_at)}>{timeAgo(view.rider.last_location_at)}</span> : "Never reported" },
                 ]} />
               </section>
@@ -192,28 +196,38 @@ export default async function AdminRidersPage({ searchParams }: { searchParams: 
   );
 }
 
+/** `offline_after_deliveries` (0078): the rider chose to go offline once the deliveries in hand are done. Absent before the migration. */
+function isFinishing(r: { is_online: boolean }) { return r.is_online && (r as { offline_after_deliveries?: unknown }).offline_after_deliveries === true; }
+
 /** When the rider took the step they are on, from the assignment's own timestamps. */
 function nowSince(now: RiderCurrent) {
   if (now.status === "picked_up") return now.arrived_customer_at ? `arrived ${timeAgo(now.arrived_customer_at)}` : now.picked_up_at ? `picked up ${timeAgo(now.picked_up_at)}` : "";
-  if (now.status === "accepted") return now.arrived_pickup_at ? `arrived ${timeAgo(now.arrived_pickup_at)}` : now.responded_at ? `accepted ${timeAgo(now.responded_at)}` : "";
+  // The rider app has no pickup-arrival tap any more: only an older delivery carries `arrived_pickup_at`.
+  if (now.status === "accepted") return now.arrived_pickup_at ? `at the pickup point since ${formatTime(now.arrived_pickup_at)}` : now.responded_at ? `accepted ${timeAgo(now.responded_at)} · not collected yet` : "not collected yet";
   return `offer open until ${formatTime(now.expires_at)}`;
 }
 
 /**
- * One rider's availability for the list: what they are doing (with the order), then the last time the
- * app was heard from. `known` is false when the assignments could not be read; the row then shows only
- * the online switch, because "free" would be a guess.
+ * One rider's availability for the list, as separate facts: what they are doing (with the order), the
+ * online switch when it is not plain "online" (offline with a delivery in hand, or finishing), a "No
+ * contact" pill for a rider on a delivery who has gone quiet, then when the app last checked in and when
+ * it last sent a GPS fix. `known` is false when the assignments could not be read; the row then shows
+ * only the online switch, because "free" would be a guess.
  */
-function RiderNow({ rider: r, now, known }: { rider: RiderRow; now: RiderCurrent | undefined; known: boolean }) {
+function RiderNow({ rider: r, now, known, quietAfter }: { rider: RiderRow; now: RiderCurrent | undefined; known: boolean; /** `rider_unreachable_minutes`; undefined = the default. */ quietAfter?: number }) {
   if (r.status !== "active") return <span className="text-xs text-ink-3">{r.status === "pending" ? "Cannot go online until approved" : "Cannot go online while suspended"}</span>;
-  const contact = riderLastContact(r);
+  const held = now && now.status !== "offered" ? now : null;
+  const finishing = isFinishing(r);
+  const quiet = held ? riderQuietNow(quietAfter, { seenAt: r.last_seen_at, gpsAt: r.last_location_at, heldSince: held.responded_at }) : null;
   return (
     <span className="flex min-w-0 flex-col items-start gap-1 @max-lg:items-end">
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 @max-lg:justify-end">
-        {known ? <RiderNowPill online={r.is_online} now={now} /> : <OnlinePill online={r.is_online} />}
+        {known ? <RiderNowPill online={r.is_online} now={now} /> : <OnlinePill online={r.is_online} finishing={finishing} />}
+        {known && (finishing || (held && !r.is_online)) ? <OnlinePill online={r.is_online} finishing={finishing} /> : null}
+        <RiderQuietPill quiet={quiet} />
         {now ? <Link href={`/admin/orders/${now.order_id}`} className="text-xs font-semibold text-brand-700 hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">{now.order_number ?? "Open order"}</Link> : null}
       </span>
-      <span className="whitespace-nowrap text-xs text-ink-3" title={contact ? formatDateTime(contact) : undefined}>{contact ? `Last seen ${timeAgo(contact)}` : "No contact from the app yet"}</span>
+      <span className="text-xs text-ink-3 @max-lg:text-right">{r.last_seen_at || r.last_location_at ? <><span className="whitespace-nowrap" title={r.last_seen_at ? formatDateTime(r.last_seen_at) : undefined}>{r.last_seen_at ? `App seen ${timeAgo(r.last_seen_at)}` : "App: no check-in yet"}</span> · <span className="whitespace-nowrap" title={r.last_location_at ? formatDateTime(r.last_location_at) : undefined}>{r.last_location_at ? `GPS ${timeAgo(r.last_location_at)}` : "GPS never reported"}</span></> : "No contact from the app yet"}</span>
     </span>
   );
 }

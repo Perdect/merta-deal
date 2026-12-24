@@ -9,12 +9,13 @@ import { ORDER_STATUS_META } from "@/lib/order-status";
 import { STAGE_LABEL } from "@/lib/orders/attention";
 import { VEHICLE_LABEL } from "@/components/admin/ops/pills";
 import { SupportConfirmDelivery } from "./rider-payouts";
+import { RiderGpsAge } from "./order-actions";
 import { AttentionNotice } from "./orders-sla/attention-ui";
 import { Fold, UpiConfirmInline } from "./orders-sla/panel-parts";
 import { OrderEventLog } from "./orders-sla/event-log";
 import { DeliveryOtpHistory } from "./delivery-otp-history";
 import type { OrderTiming } from "@/lib/data/order-sla";
-import { cn, formatINR, formatDateTime, formatTime, minutesUntil, timeAgo } from "@/lib/utils";
+import { cn, formatINR, formatDateTime, formatTime, minutesUntil } from "@/lib/utils";
 
 export type AddressSnapshot = { full_name: string; phone: string; house: string; street: string; area: string; landmark?: string; city: string; pincode: string; lat?: number; lng?: number };
 
@@ -236,7 +237,7 @@ export function OrderFacts({ t, compact, timing, part = "all" }: {
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">{a.rider.name ?? "Rider"}<StatusText value={a.status} /></p>
               <p className="mt-0.5 text-xs text-ink-3">
                 {[VEHICLE_LABEL[a.rider.vehicle_type as keyof typeof VEHICLE_LABEL] ?? a.rider.vehicle_type, a.rider.vehicle_number].filter(Boolean).join(" · ")}
-                {a.last_location ? ` · GPS ${timeAgo(a.last_location.recorded_at)}` : ["accepted", "picked_up"].includes(a.status) ? " · no GPS yet" : ""}
+                <RiderGpsAge assignmentId={a.id} initial={a.last_location} active={["accepted", "picked_up"].includes(a.status)} />
               </p>
               {riderTimes ? <p className="mt-0.5 text-xs tabular text-ink-3">{riderTimes}</p> : null}
             </>

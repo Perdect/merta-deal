@@ -86,15 +86,34 @@ export async function updateRiderProfileAction(_prev: RiderFormResult | null, fo
 }
 
 /** Go online (requires a real GPS fix from the browser) or offline. */
-export async function setOnlineAction(online: boolean, coords?: { lat: number; lng: number }): Promise<ActionResult<{ is_online: boolean }>> {
+export type SetOnlineResult = ActionResult<{ is_online: boolean }> | { ok: false; error: string; code: "ACTIVE_DELIVERIES" };
+export async function setOnlineAction(online: boolean, coords?: { lat: number; lng: number }): Promise<SetOnlineResult> {
   if (online && (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng))) return { ok: false, error: "Location is required to go online. Allow GPS access and try again." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("rider_set_online", online ? { p_online: true, p_lat: coords!.lat, p_lng: coords!.lng } : { p_online: false });
+  // 0078: the database refuses to set a rider offline while they hold a delivery.
+  if (error && /ACTIVE_DELIVERIES/.test(error.message ?? "")) return { ok: false, error: friendlyError(error), code: "ACTIVE_DELIVERIES" };
   if (error) return { ok: false, error: friendlyError(error) };
   revalidatePath("/rider");
   // Going online or offline re-offers waiting orders (dispatch_pending): the riders they went to are alerted once this answer is out.
   after(() => deliverRiderAlerts().catch(() => undefined));
   return { ok: true, data: { is_online: Boolean((data as { is_online?: boolean })?.is_online) } };
+}
+
+/**
+ * "Go offline after current deliveries" (0078, `rider_set_offline_after`): no new requests from now, the
+ * deliveries in hand go on, and the database sets the rider offline when the last one is over. `supported`
+ * is false on a database without the function, so the screen can say the option is not there yet.
+ */
+export async function setOfflineAfterAction(on: boolean): Promise<ActionResult<{ supported: boolean; is_online: boolean; offline_after: boolean }>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("rider_set_offline_after" as never, { p_on: on } as never);
+  if (error && (error.code === "PGRST202" || error.code === "42883")) return { ok: true, data: { supported: false, is_online: true, offline_after: false } };
+  if (error) return { ok: false, error: friendlyError(error) };
+  const d = (data ?? {}) as { is_online?: boolean; offline_after?: boolean };
+  // The offers this rider held were closed and their orders offered to others: those riders are alerted.
+  after(() => deliverRiderAlerts().catch(() => undefined));
+  return { ok: true, data: { supported: true, is_online: Boolean(d.is_online), offline_after: Boolean(d.offline_after) } };
 }
 
 export type RespondOutcome = "taken" | "expired" | "moved_on";
@@ -126,17 +145,37 @@ export async function respondAssignmentAction(assignmentId: string, accept: bool
 }
 
 /**
- * Records "I've reached the pickup point / the customer" on the assignment (idempotent; admins are told once for the store).
- * Reaching the customer is also the moment the delivery code goes to the customer by SMS (0059): the database
- * asks for one code per assignment however often this is called, and the send runs once this answer is out.
- * What happened to it is read back from the database (`rider_delivery_otp_state`), never assumed here.
+ * Sends the delivery OTP a request asked for and, when it did not go out and the server could not record that
+ * itself (no usable service-role key or no approved template), records "not sent" with the rider's own session
+ * (0077, `rider_delivery_otp_unsent`: assignee only, a request still waiting only). Without that record both
+ * screens said "Sending OTP…" for a minute before admitting it. True when the SMS is known not to have gone.
  */
-export async function riderArrivedAction(assignmentId: string, where: "pickup" | "customer"): Promise<ActionResult> {
+async function sendOrSettleDeliveryCode(supabase: Awaited<ReturnType<typeof createClient>>, assignmentId: string): Promise<{ outcome: "sent" | "failed" | "unavailable" | "held"; notSent: boolean }> {
+  const out = await deliverDeliveryCode(assignmentId).catch(() => ({ status: "held", reason: "error" }) as const);
+  if (out.status === "sent") return { outcome: "sent", notSent: false };
+  // "held" is also the answer for a request already handled or being sent right now: the database tells them
+  // apart and changes only one that is still waiting.
+  const status = out.status === "failed" || deliveryCodeSmsStatus().configured ? "failed" : "unavailable";
+  const { data } = await supabase.rpc("rider_delivery_otp_unsent" as never, { p_assignment_id: assignmentId, p_status: status } as never);
+  const settled = (data as unknown as { ok?: boolean } | null)?.ok === true;
+  const known = out.status === "failed" || out.status === "unavailable" || (out.status === "held" && ["service_role_missing", "claim_failed", "not_migrated", "error"].includes(out.reason));
+  return { outcome: out.status, notSent: settled || known };
+}
+
+/**
+ * Records "I am at the customer" on the assignment (idempotent). The app no longer reports reaching the pickup
+ * point (three steps since 24 Dec 2026), so this only ever marks the customer's door. On a database that still
+ * sends the delivery OTP on arrival (before 0077, or with its setting off) this is also when the OTP goes to the
+ * customer: one request per assignment however often this is called, sent once this answer is out. What
+ * happened to it is read back from the database (`rider_delivery_otp_state`), never assumed here.
+ */
+export async function riderArrivedAction(assignmentId: string): Promise<ActionResult> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("rider_mark_arrived", { p_assignment_id: assignmentId, p_where: where });
+  const { error } = await supabase.rpc("rider_mark_arrived", { p_assignment_id: assignmentId, p_where: "customer" });
   if (error) return { ok: false, error: friendlyError(error) };
-  // Only after the database accepted this rider as the assignee at the customer's door.
-  if (where === "customer") after(() => deliverDeliveryCode(assignmentId).then(() => undefined, () => undefined));
+  // Only after the database accepted this rider as the assignee at the customer's door. With 0077 switched on
+  // nothing is waiting here (the OTP is asked for by the Send OTP tap) and this does nothing.
+  after(() => sendOrSettleDeliveryCode(supabase, assignmentId).then(() => undefined, () => undefined));
   return { ok: true, data: undefined };
 }
 
@@ -164,16 +203,16 @@ export async function resendDeliveryCodeAction(assignmentId: string): Promise<De
     // Only for the rider on this delivery: the database answers this read for the assignee and nobody else.
     const { error: notMine } = await supabase.rpc("rider_delivery_otp_state" as never, { p_assignment_id: assignmentId } as never);
     if (notMine) return { ok: false, error: friendlyError(notMine) };
-    await deliverDeliveryCode(assignmentId);
+    await sendOrSettleDeliveryCode(supabase, assignmentId);
     return { ok: false, code: "OTP_SMS_UNAVAILABLE", error: friendlyError({ message: "OTP_SMS_UNAVAILABLE" }) };
   }
   const { data, error } = await supabase.rpc("rider_resend_delivery_otp" as never, { p_assignment_id: assignmentId } as never);
   if (error) return { ok: false, error: friendlyError(error) };
   const res = data as unknown as { ok: boolean; code?: string; retry_in_seconds?: number };
   if (!res.ok) return { ok: false, code: res.code ?? "OTP_RESEND_REFUSED", error: friendlyError({ message: res.code ?? "OTP_RESEND_REFUSED" }), retry_in_seconds: res.retry_in_seconds };
-  const out = await deliverDeliveryCode(assignmentId);
+  const out = await sendOrSettleDeliveryCode(supabase, assignmentId);
   const { data: state } = await supabase.rpc("rider_delivery_otp_state" as never, { p_assignment_id: assignmentId } as never);
-  return { ok: true, data: { sms_configured: true, outcome: out.status, state: (state as unknown as RiderDeliveryCodeState | null) ?? null } };
+  return { ok: true, data: { sms_configured: true, outcome: out.outcome, state: (state as unknown as RiderDeliveryCodeState | null) ?? null } };
 }
 
 export type DeliveryCodeRequest = {
@@ -211,9 +250,7 @@ export async function requestDeliveryCodeAction(assignmentId: string, cashCollec
   }
   // Sent now, inside this request, so the answer the rider sees is the SMS panel's own. Calling it again for
   // a request already handled sends nothing (one claim per request).
-  const out = await deliverDeliveryCode(assignmentId).catch(() => ({ status: "held", reason: "error" }) as const);
-  // "held" is also the answer for a request that was already handled; the state read below says which it is.
-  const notSent = out.status === "failed" || out.status === "unavailable" || (out.status === "held" && ["service_role_missing", "claim_failed", "not_migrated", "error"].includes(out.reason));
+  const { notSent } = await sendOrSettleDeliveryCode(supabase, assignmentId);
   return { ok: true, data: { supported: true, state: await readState(), ...(notSent ? { not_sent: true } : {}) } };
 }
 
@@ -361,16 +398,48 @@ export async function setRiderSmsAlertsAction(on: boolean): Promise<ActionResult
   return { ok: true, data: { on } };
 }
 
-export type FailedDeliveryReason = "customer_unreachable" | "address_problem" | "customer_refused" | "other";
-/** The handover couldn't happen: the order goes back for re-dispatch and admin re-dispatches or cancels it. */
-export async function reportFailedDeliveryAction(assignmentId: string, reason: FailedDeliveryReason, note?: string): Promise<ActionResult<{ order_status: string }>> {
+export type FailedDeliveryReason = "customer_unreachable" | "address_problem" | "customer_refused" | "vehicle_breakdown" | "emergency" | "other";
+export type FailedDeliveryReport = { order_status: string;
+  /** This report had already gone through (a retry after a lost answer); nothing was done twice. */ already?: boolean;
+  /** The order was not collected yet: it went back to waiting for a rider, and the customer was told nothing. */ released?: boolean };
+/**
+ * The rider can't complete a delivery: the order goes back for re-dispatch and admin re-dispatches or cancels it.
+ * `moved_on` is the database saying the delivery is not this rider's to report any more (cancelled, reassigned or
+ * finished meanwhile): the screen closes the sheet and re-reads instead of leaving a dead delivery open. The two
+ * newer reasons (vehicle breakdown, emergency) are refused as INVALID_REASON by a database without that migration.
+ */
+export async function reportFailedDeliveryAction(assignmentId: string, reason: FailedDeliveryReason, note?: string): Promise<ActionResult<FailedDeliveryReport> | { ok: false; error: string; moved_on: true }> {
   if (!/^[0-9a-f-]{36}$/.test(assignmentId)) return { ok: false, error: "Invalid delivery" };
   if (reason === "other" && (note ?? "").trim().length < 5) return { ok: false, error: "Describe what happened (at least 5 characters)." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("rider_report_failed_delivery" as never, { p_assignment_id: assignmentId, p_reason: reason, p_note: note?.trim() || null } as never);
-  if (error) return { ok: false, error: friendlyError(error) };
+  if (error) return /^INVALID_STATE/.test(error.message ?? "") ? { ok: false, error: friendlyError(error), moved_on: true } : { ok: false, error: friendlyError(error) };
   revalidatePath("/rider");
-  return { ok: true, data: { order_status: String((data as { order_status: string }).order_status) } };
+  // The order is offered to other riders again: their alerts go out once this answer is out.
+  after(() => deliverRiderAlerts().catch(() => undefined));
+  const res = (data ?? {}) as { order_status?: unknown; already?: unknown; released?: unknown };
+  return { ok: true, data: { order_status: String(res.order_status ?? ""), ...(res.already === true ? { already: true } : {}), ...(res.released === true ? { released: true } : {}) } };
+}
+
+export type BeforeSignOut = {
+  /** False on a database without `rider_before_sign_out`: nothing was recorded and nobody was told. */ supported: boolean;
+  /** Deliveries this rider still holds (accepted or collected). They stay assigned; staff are told. */ active: number;
+  /** True when the rider was set offline and their open requests were closed (only with no delivery in hand). */ went_offline: boolean;
+};
+/**
+ * Called before every rider sign-out. With no delivery in hand the database sets the rider offline and closes
+ * their open requests, so no order waits on a phone that is signed out. With a delivery in hand it changes
+ * nothing about it, records the sign-out and tells the admins. The sign-out itself is `endSessionAction`.
+ */
+export async function riderBeforeSignOutAction(): Promise<ActionResult<BeforeSignOut>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("rider_before_sign_out" as never);
+  if (error && (error.code === "PGRST202" || error.code === "42883")) return { ok: true, data: { supported: false, active: 0, went_offline: false } };
+  if (error) return { ok: false, error: friendlyError(error) };
+  const d = (data ?? {}) as { active?: unknown; went_offline?: unknown };
+  // Closed requests are offered to other riders: they are alerted once this answer is out.
+  if (d.went_offline === true) after(() => deliverRiderAlerts().catch(() => undefined));
+  return { ok: true, data: { supported: true, active: Number(d.active ?? 0) || 0, went_offline: d.went_offline === true } };
 }
 
 /* ---------- Public application (0047): no account needed; an admin creates the email sign-in after review ---------- */

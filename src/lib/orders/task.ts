@@ -70,6 +70,7 @@ export function taskHeadline(a: OrderAttention, sla: OrderSla | null): string {
     case "review":
       return `Needs a decision${late ? ` · ${stage && stageLate ? `${stage.toLowerCase()} ` : ""}${late}` : sla?.is_stale ? ` · open ${minutesWords(sla.age_minutes)}` : ""}`;
     case "delivery_failed": return "Delivery failed · the bag is back at the shop";
+    case "rider_unreachable": return top.headline ?? "No contact from the rider";
     case "unattended": return "Nobody has accepted this order";
     case "no_rider": return "Packed, but no rider was found";
     case "rider_wait": return "Packed · waiting for a rider";
@@ -113,6 +114,7 @@ export function taskGuidance(a: OrderAttention, sla: OrderSla | null, rider?: Ri
   switch (top.kind) {
     case "review": return REVIEW_SHORT[sla?.review_reason ?? ""] ?? "Late for too long. Finish it, or cancel it yourself.";
     case "delivery_failed": return "The rider could not hand it over and the bag is back at the shop. Call the customer, then send a rider again or cancel.";
+    case "rider_unreachable": return `${rider?.kind === "held" && (rider.state === "to_shop" || rider.state === "at_shop") ? "The rider accepted it and their app and GPS have gone quiet before collecting." : "The rider has it and their app and GPS have gone quiet."} ${rider?.kind === "held" && !rider.phone ? "No phone number is saved for them: open the order." : "Call them; if they do not answer, call the customer and open the order."}`;
     case "unattended": return "Nobody accepted it inside the alert window.";
     case "no_rider": return riderGuidance(rider, true);
     case "rider_wait": return riderGuidance(rider, false);
@@ -120,7 +122,7 @@ export function taskGuidance(a: OrderAttention, sla: OrderSla | null, rider?: Ri
     case "late":
       if (a.waitingForRider) return riderGuidance(rider, false);
       // A late order with a rider normally gets "Call rider"; it falls back to opening the order when no number is saved (the rider line says so).
-      if (a.next?.key === "open" && rider?.kind === "held") return rider.phone ? null : rider.state === "to_shop" || rider.state === "at_shop" ? "Accepted but not collected. Open the order to unassign the rider and offer it again." : null;
+      if (a.next?.key === "open" && rider?.kind === "held") return rider.phone ? null : rider.state === "to_shop" || rider.state === "at_shop" ? "Accepted, not collected yet. Open the order to unassign the rider and offer it again." : null;
       if (a.next?.key === "open") return sla ? ACTION_HINT[sla.action] : null;
       return null;
     case "item_exception": return "The customer was asked to approve a change to an item. See their answer, or decide for them.";

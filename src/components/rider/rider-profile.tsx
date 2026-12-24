@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, LifeBuoy, LogOut, Phone, Mail, ShieldCheck, Languages, Pencil, MapPin, ChevronRight, Bike, MessageSquareText, Smartphone, Camera, Loader2 } from "lucide-react";
 import type { DeliveryPartner, Notification } from "@/types/app";
-import { setRiderPhotoAction, updateRiderProfileAction, markRiderNotificationsReadAction, setRiderSmsAlertsAction, type RiderFormResult } from "@/lib/actions/rider";
+import { setRiderPhotoAction, updateRiderProfileAction, markRiderNotificationsReadAction, setRiderSmsAlertsAction, riderBeforeSignOutAction, type RiderFormResult } from "@/lib/actions/rider";
+import { readRiderAssignments } from "@/lib/live-reads";
 import { SignOutForm } from "@/components/auth/sign-out-form";
 import { useNotifications } from "@/hooks/use-notifications";
 import { Button } from "@/components/ui/button";
@@ -138,7 +139,7 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
         <Row icon={<Smartphone className="h-5 w-5" />} title={t("install.title")} onClick={() => setPanel("install")} />
         <Row icon={<Bell className="h-5 w-5" />} title={t("notif.title")} value={unread ? t("notif.newCount", { n: unread }) : undefined} hot={unread > 0} onClick={() => setPanel("notifications")} />
         <Row icon={<LifeBuoy className="h-5 w-5" />} title={t("profile.support")} href="/account/support" />
-        <SignOutForm portal="rider"><SignOutRow /></SignOutForm>
+        <RiderSignOut />
       </nav>
 
       <BottomSheet open={panel === "vehicle"} onClose={close} title={t("profile.vehicleDocs")}>
@@ -271,16 +272,78 @@ function VehicleForm({ rider, onSaved }: { rider: DeliveryPartner; onSaved: () =
   );
 }
 
-/** Sign out as the last row of the list: shows the pending state so a second tap can't fire the action twice. */
-function SignOutRow() {
+/**
+ * Sign out, the last row of the list. A rider never signs out of a delivery without knowing it: with one in
+ * hand the row opens a sheet that says so, and "Sign out anyway" first has the server record it and tell the
+ * Merta Deal staff (`rider_before_sign_out`; the delivery stays assigned). With none in hand the same call sets
+ * the rider offline and closes their open requests, and a failure there never holds the sign-out back. If the
+ * record cannot be made while a delivery is in hand, the rider is told and can try again or sign out regardless.
+ */
+function RiderSignOut() {
+  const { t } = useT();
+  const onDelivery = useRiderStore((s) => s.activeDelivery);
+  const setActiveDelivery = useRiderStore((s) => s.setActiveDelivery);
+  const [sheet, setSheet] = React.useState(false);
+  const [notRecorded, setNotRecorded] = React.useState(false);
+  // The server has already recorded this sign-out (and told the staff): it is not told a second time.
+  const told = React.useRef(false);
+  const ask = () => { setNotRecorded(false); setSheet(true); };
+
+  /** Nothing in hand as far as this screen knows: the server's own list is read first, then it is told. */
+  const beforePlain = async () => {
+    const fresh = await readRiderAssignments(["accepted", "picked_up"]);
+    if (fresh.ok && fresh.data.length > 0) { setActiveDelivery(true); ask(); return false; }
+    try {
+      const r = await riderBeforeSignOutAction();
+      if (r.ok && r.data.active > 0) { told.current = true; setActiveDelivery(true); ask(); return false; }
+    } catch { /* could not be told: with nothing in hand the sign-out goes ahead */ }
+    return true;
+  };
+  /** "Sign out anyway" with a delivery in hand: only once the server has recorded it. */
+  const beforeAnyway = async () => {
+    if (told.current) return true;
+    try {
+      const r = await riderBeforeSignOutAction();
+      if (r.ok && r.data.supported) { told.current = true; return true; }
+    } catch { /* said below */ }
+    setNotRecorded(true);
+    return false;
+  };
+
+  return (
+    <>
+      {onDelivery ? <SignOutRow onClick={ask} /> : <SignOutForm portal="rider" before={beforePlain}><SignOutRow /></SignOutForm>}
+      <BottomSheet open={sheet} onClose={() => setSheet(false)} title={t("signout.activeTitle")}>
+        <div className="pb-2 pt-1">
+          <p className="text-[16px] leading-snug text-ink">{t("signout.activeBody")}</p>
+          <Button size="lg" fullWidth className="mt-4 h-14 rounded-2xl text-[17px]" onClick={() => setSheet(false)}>{t("signout.stay")}</Button>
+          {notRecorded ? <Alert tone="danger" className="mt-3 rounded-2xl text-[15px]">{t("signout.notRecorded")}</Alert> : null}
+          <SignOutForm portal="rider" before={beforeAnyway} className="mt-3"><SignOutSubmit variant="danger">{notRecorded ? t("signout.tryAgain") : t("signout.anyway")}</SignOutSubmit></SignOutForm>
+          <p className="mt-1.5 text-center text-[14px] leading-snug text-ink-3">{t("signout.anywayHint")}</p>
+          {notRecorded ? <SignOutForm portal="rider" className="mt-2"><SignOutSubmit variant="outline">{t("signout.withoutTelling")}</SignOutSubmit></SignOutForm> : null}
+        </div>
+      </BottomSheet>
+    </>
+  );
+}
+
+/** The sign-out row: shows the pending state so a second tap can't fire the action twice. With `onClick` it only opens the sheet. */
+function SignOutRow({ onClick }: { onClick?: () => void }) {
   const { t } = useT();
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="flex min-h-[64px] w-full select-none items-center gap-3 px-4 py-2 text-left active:bg-danger-50 disabled:opacity-60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-danger">
+    <button type={onClick ? "button" : "submit"} onClick={onClick} disabled={pending} className="flex min-h-[64px] w-full select-none items-center gap-3 px-4 py-2 text-left active:bg-danger-50 disabled:opacity-60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-danger">
       <RowIcon danger><LogOut className="h-5 w-5" /></RowIcon>
       <span className="min-w-0 flex-1 text-[16px] font-semibold text-danger">{pending ? t("profile.signingOut") : t("profile.signOut")}</span>
     </button>
   );
+}
+
+/** A sign-out button inside the sheet: busy while its own form is signing out. */
+function SignOutSubmit({ variant, children }: { variant: "danger" | "outline"; children: React.ReactNode }) {
+  const { t } = useT();
+  const { pending } = useFormStatus();
+  return <Button type="submit" size="lg" variant={variant} fullWidth className="h-13 rounded-2xl text-[16px]" loading={pending}>{pending ? t("profile.signingOut") : children}</Button>;
 }
 
 type NotificationGroup = { key: string; latest: Notification; count: number; unread: boolean };
@@ -308,13 +371,16 @@ function NotificationsList({ items, unread, setItems }: { items: Notification[];
   const { t } = useT();
   const groups = React.useMemo(() => groupNotifications(items), [items]);
   const [busy, setBusy] = React.useState(false);
+  const inFlight = React.useRef(false);
   const markAll = async () => {
-    if (busy) return;
-    setBusy(true);
-    const r = await markRiderNotificationsReadAction();
-    setBusy(false);
-    if (!r.ok) { toast.error(r.error); return; }
-    setItems((cur) => cur.map((n) => ({ ...n, is_read: true })));
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true);
+    try {
+      const r = await markRiderNotificationsReadAction();
+      if (!r.ok) { toast.error(r.error); return; }
+      setItems((cur) => cur.map((n) => ({ ...n, is_read: true })));
+    } catch { toast.error(t("common.noConnectionRetry")); }
+    finally { inFlight.current = false; setBusy(false); }
   };
   if (items.length === 0) return <EmptyState compact title={t("notif.emptyTitle")} description={t("notif.emptyBody")} />;
   return (

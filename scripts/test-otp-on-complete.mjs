@@ -135,5 +135,30 @@ ok("with the setting missing, arrival asks for the OTP (the old rule is the fall
 ok("anon cannot call it", (await one(`select has_function_privilege('anon', 'public.rider_request_delivery_otp(uuid, boolean, boolean)', 'execute') p`)).p === false);
 try { await db.exec(read("supabase/migrations/0077_delivery_otp_on_complete.sql")); ok("0077 can be applied again", (await one(`select value from settings where key = 'delivery_otp_send_on_complete'`)).value === true); } catch (e) { ok("0077 can be applied again", false, e.message); }
 
+console.log("\n0077: the site says at once that the SMS did not go");
+const F = await onTheWay();
+await ask(F.a, true, false);
+ok("the request is waiting", (await state(F.a)).sms.status === "pending");
+await as(RIDER2);
+ok("another rider cannot mark it", /FORBIDDEN|NOT_A_RIDER/.test((await err(`select public.rider_delivery_otp_unsent($1::uuid)`, [F.a])) ?? ""));
+await as(RIDER1); r = await fnv(`public.rider_delivery_otp_unsent($1::uuid)`, [F.a]);
+s = await state(F.a);
+ok("the rider's session records it as not available, straight away", r.ok === true && s.sms.status === "unavailable" && s.sms.live === false, JSON.stringify({ r, sms: s.sms }));
+await as(CUST); const cs = await fnv(`public.customer_delivery_code($1::uuid, false)`, [F.o]);
+ok("the customer's screen reads the same, no minute of 'sending'", cs.sms?.status === "unavailable", JSON.stringify(cs.sms));
+ok("it is in the trail, marked as coming from the rider's session", (await one(`select detail ->> 'via' v from delivery_otp_events where order_id = $1 and event = 'sms_unavailable'`, [F.o]))?.v === "rider_session");
+await as(RIDER1); r = await fnv(`public.rider_delivery_otp_unsent($1::uuid, 'failed')`, [F.a]);
+ok("a second call changes nothing", r.ok === false && (await state(F.a)).sms.status === "unavailable");
+ok("the delivery still completes with the customer's OTP", (await finish(F)).ok === true);
+const G = await onTheWay();
+await ask(G.a, true, false);
+await as(null); await q(`update order_secrets set sms_status = 'sent', sms_status_at = now() where order_id = $1`, [G.o]);
+await as(RIDER1); r = await fnv(`public.rider_delivery_otp_unsent($1::uuid)`, [G.a]);
+ok("an SMS that was sent can never be marked as not sent", r.ok === false && (await state(G.a)).sms.status === "sent", JSON.stringify(r));
+await as(null); await q(`update order_secrets set sms_status = 'queued' where order_id = $1`, [G.o]);
+await as(RIDER1); r = await fnv(`public.rider_delivery_otp_unsent($1::uuid)`, [G.a]);
+ok("nor one that is being sent right now", r.ok === false);
+ok("anon cannot call it", (await one(`select has_function_privilege('anon', 'public.rider_delivery_otp_unsent(uuid, text)', 'execute') p`)).p === false);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

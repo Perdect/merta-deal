@@ -18,6 +18,7 @@ import type { OrderTiming, QueueRow, SlaEvent } from "@/lib/data/order-sla";
 import type { OrderTracking, Setting } from "@/types/app";
 import { formatDateTime } from "@/lib/utils";
 import OrdersLoading from "@/app/admin/(panel)/orders/loading";
+import { MarkDeliveredButton } from "@/components/admin/mark-delivered";
 
 /**
  * Development only (404 in production): the Orders queue, list and order panel with made-up orders, so
@@ -45,9 +46,11 @@ const SAMPLES: Sample[] = [
   // Needs a decision: never packed; and out with a rider far past its time (the rider and a call link show on the card).
   { n: 1, status: "confirmed", placed: 1050, promisedIn: -1015, stage: "packing", action: "pack", start: 1050, target: 15, review: "confirmed" },
   { n: 15, status: "out_for_delivery", placed: 175, promisedIn: -140, stage: "delivery", action: "chase_delivery", start: 150, target: 25, review: "with_rider", offers: [held("picked_up", { offered: 160, answered: 158, picked: 150 })] },
-  // Delivery problems: a failed delivery back at the shop; an item the customer has to approve.
+  // Delivery problems: a failed delivery back at the shop; an item the customer has to approve; a rider who has gone quiet.
   { n: 17, status: "ready_for_pickup", placed: 95, promisedIn: -60, exception: "delivery_failed", stage: "rider", action: "find_rider", start: 12, target: 10, offers: [{ status: "cancelled", offered: 70, answered: 12, rider: "Sample rider B" }] },
   { n: 18, status: "preparing", placed: 16, promisedIn: 19, exception: "item_exception", stage: "packing", action: "customer_reply", start: 16, target: 15 },
+  // The rider holding the order has gone quiet (0079, `rider_unreachable`): the card says so and the one step is to call them.
+  { n: 20, status: "out_for_delivery", placed: 38, promisedIn: 2, exception: "rider_unreachable", stage: "delivery", action: "chase_delivery", start: 22, target: 25, offers: [held("picked_up", { offered: 26, answered: 25, picked: 22, rider: "Sample rider E" })] },
   // Waiting for a rider: nobody could be offered it (two offers ran out, one declined); earlier offers unanswered and a new one out to two riders.
   { n: 2, status: "ready_for_pickup", placed: 48, promisedIn: -13, exception: "no_rider", stage: "rider", action: "find_rider", start: 30, target: 10, offers: [{ status: "expired", offered: 29, left: -1680 }, { status: "expired", offered: 27, left: -1560 }, { status: "rejected", offered: 25, answered: 24, left: -1440 }] },
   { n: 16, status: "ready_for_pickup", placed: 21, promisedIn: 14, stage: "rider", action: "find_rider", start: 4, target: 10, offers: [{ status: "expired", offered: 4, left: -180 }, { status: "offered", offered: 1, left: 48 }, { status: "offered", offered: 1, left: 43 }] },
@@ -196,7 +199,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                   <OrderFacts t={tracking(open)} compact timing={timing} part="attention" />
                   <section aria-label="Next step" className="space-y-2 rounded-2xl border border-line bg-card p-3.5 shadow-card">
                     <p className="text-xs font-semibold text-ink-3">Actions for this order (sample buttons; the real panel runs the order&rsquo;s own actions)</p>
-                    <div className="flex flex-wrap gap-2">{open.attention.next ? <Button size="sm">{open.attention.next.label}</Button> : null}<Button size="sm" variant="outline" className="text-danger">Cancel order</Button></div>
+                    <div className="flex flex-wrap gap-2">{open.attention.next ? <Button size="sm">{open.attention.next.label}</Button> : null}{open.order.status === "ready_for_pickup" ? <span className="[&>button]:h-9 [&>button]:px-3 [&>button]:text-sm"><MarkDeliveredButton orderId={open.order.id} orderNumber={open.order.order_number} cod={open.order.payment_method === "cod"} total={Number(open.order.total)} /></span> : null}<Button size="sm" variant="outline" className="text-danger">Cancel order</Button></div>
                     <p className="text-xs text-ink-3">Cancel says: {stockAndRiderWords(null)} {refundWords(open.order)}</p>
                   </section>
                   <OrderFacts t={tracking(open)} compact timing={timing} part="status" />

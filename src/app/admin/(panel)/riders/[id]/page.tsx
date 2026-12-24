@@ -3,11 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bike, Star } from "lucide-react";
 import { getRiderDetail, getCities, type RiderAssignmentRow } from "@/lib/data/admin";
-import { riderLastContact } from "@/lib/data/admin-dashboard";
+import { getRiderUnreachableMinutes } from "@/lib/data/admin-dashboard";
 import { AdminPageHeader, Panel, DetailList, DataTable, CellStack, EmptyBlock, MetricCard, StatusText, rupees, rupeesRounded } from "@/components/admin/kit";
 import { RiderStatusActions, RiderEditPanel } from "@/components/admin/rider-actions";
 import { ResetPinButton } from "@/components/admin/reset-pin";
-import { RiderStatusPill, RiderNowPill, OnlinePill, ActivePill, VEHICLE_LABEL } from "@/components/admin/ops/pills";
+import { RiderStatusPill, RiderNowPill, RiderQuietPill, OnlinePill, ActivePill, VEHICLE_LABEL, riderQuietNow } from "@/components/admin/ops/pills";
 import { Avatar } from "@/components/ui/misc";
 import { Stars } from "@/components/admin/care/shared";
 import { formatDate, formatDateTime, formatNumber, formatTime, timeAgo } from "@/lib/utils";
@@ -24,14 +24,15 @@ function heldNow(assignments: RiderAssignmentRow[]): Held | null {
 /** When the rider took the step they are on, from the assignment's own timestamps. */
 function heldSince(a: Held) {
   if (a.status === "picked_up") return a.arrived_customer_at ? `arrived ${timeAgo(a.arrived_customer_at)}` : a.picked_up_at ? `picked up ${timeAgo(a.picked_up_at)}` : "";
-  if (a.status === "accepted") return a.arrived_pickup_at ? `arrived ${timeAgo(a.arrived_pickup_at)}` : a.responded_at ? `accepted ${timeAgo(a.responded_at)}` : "";
+  // The rider app has no pickup-arrival tap any more: only an older delivery carries `arrived_pickup_at`.
+  if (a.status === "accepted") return a.arrived_pickup_at ? `at the pickup point since ${formatTime(a.arrived_pickup_at)}` : a.responded_at ? `accepted ${timeAgo(a.responded_at)} · not collected yet` : "not collected yet";
   return `offer open until ${formatTime(a.expires_at)}`;
 }
 
 export default async function AdminRiderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [detail, cities] = await Promise.all([getRiderDetail(id), getCities()]);
+  const [detail, cities, quietAfter] = await Promise.all([getRiderDetail(id), getCities(), getRiderUnreachableMinutes()]);
   if (!detail) notFound();
   const { rider: r, assignments, reviews } = detail;
   const name = r.user?.full_name ?? "Rider";
@@ -40,8 +41,11 @@ export default async function AdminRiderPage({ params }: { params: Promise<{ id:
   const declined = assignments.filter((a) => a.status === "rejected" || a.status === "expired").length;
   const city = cities.find((c) => c.id === r.city_id);
   const held = heldNow(assignments);
-  const contact = riderLastContact(r);
-  const nowPill = r.status === "active" ? <RiderNowPill online={r.is_online} now={held} /> : <OnlinePill online={r.is_online} />;
+  // 0078: the rider chose to go offline once the deliveries in hand are done (the column is absent before the migration).
+  const finishing = r.is_online && (r as { offline_after_deliveries?: unknown }).offline_after_deliveries === true;
+  const onDelivery = held && held.status !== "offered" ? held : null;
+  const quiet = onDelivery ? riderQuietNow(quietAfter, { seenAt: r.last_seen_at, gpsAt: r.last_location_at, heldSince: onDelivery.responded_at }) : null;
+  const nowPill = r.status === "active" ? <><RiderNowPill online={r.is_online} now={held} />{finishing || (onDelivery && !r.is_online) ? <OnlinePill online={r.is_online} finishing={finishing} /> : null}<RiderQuietPill quiet={quiet} /></> : <OnlinePill online={r.is_online} />;
 
   return (
     <>
@@ -101,11 +105,12 @@ export default async function AdminRiderPage({ params }: { params: Promise<{ id:
             ]} />
             <div className="mt-4 border-t border-line pt-3"><ResetPinButton userId={r.user_id} name={name} /></div>
           </Panel>
-          <Panel title="Right now" description="Availability, the delivery in hand and when the app was last heard from">
+          <Panel title="Right now" description={`Availability, the delivery in hand, and two separate times: the app's last check-in and its last GPS fix.${quietAfter ? ` On a delivery, ${formatNumber(quietAfter)} minutes without either is marked "No contact".` : ""}`}>
             <DetailList items={[
-              { label: "Availability", value: r.status === "active" ? nowPill : "Cannot go online until approved" },
+              { label: "Availability", value: r.status === "active" ? <OnlinePill online={r.is_online} finishing={finishing} /> : "Cannot go online until approved" },
+              { label: "Doing now", value: r.status === "active" ? <span className="inline-flex flex-wrap items-center justify-end gap-1.5"><RiderNowPill online={r.is_online} now={held} /><RiderQuietPill quiet={quiet} /></span> : "—" },
               { label: "Current delivery", value: held?.order ? <span className="inline-flex flex-wrap items-center justify-end gap-x-2"><Link href={`/admin/orders/${held.order.id}`} className="font-semibold text-brand-700 hover:underline">{held.order.order_number}</Link><span className="text-xs text-ink-3">{heldSince(held)}</span></span> : "None" },
-              { label: "Last seen", value: contact ? <span title={formatDateTime(contact)}>{timeAgo(contact)}</span> : "No contact from the app yet" },
+              { label: "App last checked in", value: r.last_seen_at ? <span title={formatDateTime(r.last_seen_at)}>{timeAgo(r.last_seen_at)}</span> : "No check-in from the app yet" },
               { label: "Last GPS fix", value: r.last_location_at ? <span title={formatDateTime(r.last_location_at)}>{timeAgo(r.last_location_at)}</span> : "Never reported" },
               { label: "Coordinates", value: r.current_lat != null && r.current_lng != null ? <a href={`https://www.google.com/maps?q=${r.current_lat},${r.current_lng}`} target="_blank" rel="noreferrer" className="tabular hover:underline">{r.current_lat.toFixed(4)}, {r.current_lng.toFixed(4)}</a> : "—" },
             ]} />

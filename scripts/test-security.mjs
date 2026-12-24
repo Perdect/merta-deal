@@ -258,7 +258,9 @@ ok("failed attempt closes the assignment with the reason", fa.status === 'cancel
 ok("order returns to ready for pickup", fr.ok === true && fa.order_status === 'ready_for_pickup', JSON.stringify(fr));
 ok("no earning for a failed attempt", (await one(`select count(*)::int n from rider_earnings where assignment_id = $1`, [F.a])).n === 0);
 ok("rider is free again (no active delivery)", (await one(`select count(*)::int n from delivery_assignments where rider_id = $1 and status in ('accepted','picked_up')`, [fRider])).n === 0);
-ok("reporting twice is rejected", /INVALID_STATE/.test(await err(`select public.rider_report_failed_delivery($1::uuid, 'customer_unreachable')`, [F.a]) ?? ""));
+// 0079: a repeat (second tap, retry after a lost answer) is answered "already" and changes nothing.
+const fr2 = (await one(`select public.rider_report_failed_delivery($1::uuid, 'customer_unreachable') as r`, [F.a])).r;
+ok("reporting twice changes nothing and answers 'already'", fr2.ok === true && fr2.already === true && (await one(`select count(*)::int n from notifications where type = 'delivery_failed' and data ->> 'order_id' = (select order_id::text from delivery_assignments where id = $1) and user_id = (select o.user_id from orders o join delivery_assignments a on a.order_id = o.id where a.id = $1)`, [F.a])).n === 1, JSON.stringify(fr2));
 ok("customer and admins notified", (await one(`select count(distinct user_id)::int n from notifications where type = 'delivery_failed' and data->>'order_id' = $1`, [F.o])).n >= 2);
 await as(ADMIN);
 const re = (await one(`select public.admin_assign_rider($1::uuid, $2::uuid) r`, [F.o, fRider])).r;

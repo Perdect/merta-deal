@@ -93,3 +93,34 @@ begin
 end $$;
 revoke all on function public.rider_request_delivery_otp(uuid, boolean, boolean) from public, anon;
 grant execute on function public.rider_request_delivery_otp(uuid, boolean, boolean) to authenticated;
+
+-- "Sending OTP..." must not sit for a minute when the site already knows the SMS cannot go (24 Dec 2026).
+-- delivery_otp_record is for the service role only; when the site has no usable service-role key, or no
+-- approved SMS template, a waiting request stayed 'pending' until the 60-second rule called it failed, on the
+-- rider's screen and the customer's. This lets the site say so at once with the rider's own session:
+-- only the rider on the delivery, only a request still 'pending' (never one claimed for sending, or sent),
+-- and only ever towards "not sent". Nothing is made, revealed or sent here.
+create or replace function public.rider_delivery_otp_unsent(p_assignment_id uuid, p_status text default 'unavailable')
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare dp public.delivery_partners; a public.delivery_assignments; sec public.order_secrets;
+  v_status text := case when p_status = 'failed' then 'failed' else 'unavailable' end;
+  v_note text := 'The site could not send the SMS (no usable server key or SMS template).';
+begin
+  select * into dp from public.delivery_partners where user_id = auth.uid();
+  if dp.id is null then raise exception 'NOT_A_RIDER'; end if;
+  select * into a from public.delivery_assignments where id = p_assignment_id;
+  if a.id is null or a.rider_id <> dp.id then raise exception 'FORBIDDEN'; end if;
+  select * into sec from public.order_secrets where order_id = a.order_id for update;
+  if sec.order_id is null or sec.otp_assignment_id is distinct from a.id or sec.sms_status is distinct from 'pending' then
+    return jsonb_build_object('ok', false, 'status', sec.sms_status);
+  end if;
+  update public.order_secrets
+  set sms_status = v_status, sms_status_at = now(), sms_error = v_note,
+      sms_code_hash = null, sms_code_salt = null, sms_expires_at = null
+  where order_id = a.order_id;
+  perform public._delivery_otp_log(sec.sms_notification_id, v_status, null, v_note);
+  perform public._delivery_otp_event(a.order_id, a.id, 'sms_' || v_status, 'rider', jsonb_build_object('error', v_note, 'via', 'rider_session'));
+  return jsonb_build_object('ok', true, 'status', v_status);
+end $$;
+revoke all on function public.rider_delivery_otp_unsent(uuid, text) from public, anon;
+grant execute on function public.rider_delivery_otp_unsent(uuid, text) to authenticated;

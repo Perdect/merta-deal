@@ -162,8 +162,15 @@ await q(`update orders set exception = 'delivery_failed' where id = $1`, [o3]);
 await q(`update delivery_assignments set status = 'cancelled' where order_id = $1 and status = 'accepted'`, [o3]);
 await q(`update orders set status = 'ready_for_pickup' where id = $1`, [o3]);
 await as(RIDER1);
+// 0079: the first rider still has the bag, so nothing is offered again until staff decide, unless the owner
+// switched the automatic re-offer back on.
+ok("a failed-delivery order waits for staff by default", (await fnv(`public.rider_assignments(array['offered'])`)).filter((a) => a.order.id === o3).length === 0);
+await as(null); await q(`update settings set value = 'true'::jsonb where key = 'delivery_failed_auto_redispatch'`);
+await as(RIDER1);
 const re3 = (await fnv(`public.rider_assignments(array['offered'])`)).filter((a) => a.order.id === o3);
-ok("a failed-delivery order is re-offered on the next rider poll", re3.length === 1);
+ok("with the setting on it is re-offered on the next rider poll", re3.length === 1);
+await as(null); await q(`update settings set value = 'false'::jsonb where key = 'delivery_failed_auto_redispatch'`);
+await as(RIDER1);
 await q(`select public.rider_respond_assignment($1::uuid, true)`, [re3[0].id]);
 ok("accepting clears the failed-delivery flag", (await order(o3)).exception === null);
 await as(ADMIN);

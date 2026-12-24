@@ -252,15 +252,19 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
   const busy = verifying || Boolean(demo?.verifying);
   const value = otp.slice(0, len);
 
-  // The "reached" tap could not be recorded (a dropped request): the code is only sent once the server knows,
-  // so it is tried again here, once, when the server has twice answered that it has no arrival for this delivery.
+  // The server holds no arrival for this delivery (the tap was made on an older build, or its record was lost):
+  // the OTP can only be asked for once the server knows, so the arrival is sent again here. Not on the first
+  // answer (the tap's own request may still be on its way), then at most once per answer from the server, and
+  // never two at a time, for as long as it still says "not arrived".
   const missing = React.useRef(0);
+  const arriving = React.useRef(false);
   const { refresh: refreshCode } = code;
   React.useEffect(() => {
     if (demo || !s || s.arrived || !s.applies || !online) return;
     missing.current += 1;
-    if (missing.current !== 2) return;
-    void riderArrivedAction(a.id, "customer").then(() => refreshCode(), () => undefined);
+    if (missing.current < 2 || arriving.current) return;
+    arriving.current = true;
+    void riderArrivedAction(a.id).then((r) => (r.ok ? refreshCode() : undefined), () => undefined).finally(() => { arriving.current = false; });
   }, [s, online, a.id, refreshCode, demo]);
 
   // Waiting after too many wrong OTPs: the server's figure, counted down here for display only.
@@ -291,7 +295,9 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
     let reselect = false;
     try {
       const r = await verifyOtpAction(a.id, digits, cod && cash && !byUpi, cod && cash && byUpi);
-      if (!r.ok) { setError(r.error); return; }
+      // Not an OTP answer at all (the delivery is not this rider's any more, or the server failed): the reason
+      // is shown and the delivery is read again, so one that is gone does not stay on screen.
+      if (!r.ok) { setError(r.error); void onRecheck?.(); return; }
       if (!r.data.ok) {
         const f = r.data;
         setFail(f); setFailedValue(digits);
@@ -337,7 +343,7 @@ export function DeliveryOtpStep({ a, verifying, setVerifying, onNotYet, onComple
           else if (r.code === "CASH_NOT_CONFIRMED") { setCash(false); setTimeout(() => cashRef.current?.focus(), 0); }
         }
         if ("vibrate" in navigator) navigator.vibrate?.([80, 40, 80]);
-      } else setError(r.error);
+      } else { setError(r.error); void onRecheck?.(); }
     } catch { setError(t("otp.noConnection")); }
     finally { askingRef.current = false; setAsking(false); }
   };

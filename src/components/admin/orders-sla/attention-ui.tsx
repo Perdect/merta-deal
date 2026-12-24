@@ -169,7 +169,7 @@ export function AttentionQueue({ groups, viewHref, selectedId }: { groups: Queue
 }
 
 /** Reasons worth a pill on a list row. Lateness sits in the status cell; "to pack", "to accept" and an unpaid order are what the status, payment and button already say. */
-const PILL_KINDS: AttentionKind[] = ["review", "delivery_failed", "unattended", "no_rider", "rider_wait", "upi_check", "item_exception", "old"];
+const PILL_KINDS: AttentionKind[] = ["review", "delivery_failed", "rider_unreachable", "unattended", "no_rider", "rider_wait", "upi_check", "item_exception", "old"];
 function topReason(a: OrderAttention) {
   for (const k of PILL_KINDS) { const r = a.reasons.find((x) => x.kind === k); if (r) return r; }
   return null;

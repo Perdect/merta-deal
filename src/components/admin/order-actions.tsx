@@ -9,14 +9,30 @@ import { Alert } from "@/components/ui/states";
 import { Avatar, StarRating } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
-import { useOrderRealtime } from "@/hooks/use-order-realtime";
+import { GPS_STALE_MS, gpsAgeWords, publishRiderFix, useNow, useOrderRealtime, useRiderFix } from "@/hooks/use-order-realtime";
 import { assignRiderAction, unassignRiderAction, redispatchAction, adminCancelOrderAction, issueRefundAction, markRefundManualAction } from "@/lib/actions/admin";
-import type { OrderTracking } from "@/types/app";
+import type { OrderTracking, TrackingLocation } from "@/types/app";
 import type { LiveRider } from "@/lib/data/admin";
+import type { LiveRiderRow } from "./ops/pills";
 import { FulfilActions } from "./fulfil-actions";
+import { MarkDeliveredButton } from "./mark-delivered";
 import { KeepOpenButton } from "./orders-sla/panel-parts";
 import { refundWords, stockAndRiderWords } from "./orders-sla/words";
 import { cn, formatINR, haversineKm, timeAgo } from "@/lib/utils";
+
+/**
+ * " · GPS 20 s ago" on the order's rider card. The age counts up by itself and follows the fixes the order's
+ * subscription receives (the server-rendered text only changed when the page was refreshed, so "GPS 1 min ago"
+ * could sit there for an hour). Past a minute, while the rider is on the job, it reads "last GPS …".
+ */
+export function RiderGpsAge({ assignmentId, initial, active }: { assignmentId: string; /** The last fix the server read. */ initial: TrackingLocation | null; /** The rider holds the delivery now (accepted or picked up). */ active: boolean }) {
+  const { fix } = useRiderFix(assignmentId, initial);
+  const now = useNow(1000);
+  if (!fix) return active ? " · no GPS yet" : null;
+  if (!now) return " · GPS …";
+  const age = Math.max(0, now - new Date(fix.recorded_at).getTime());
+  return <span className={cn("tabular", active && age > GPS_STALE_MS && "font-medium text-warning")}> · {active && age > GPS_STALE_MS ? "last GPS" : "GPS"} {gpsAgeWords(age)}</span>;
+}
 
 // A rider is only sent for a packed bag (0050): assigning earlier left orders stuck with nothing to collect.
 const ASSIGNABLE = ["ready_for_pickup"];
@@ -35,7 +51,9 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
   const [refundAmount, setRefundAmount] = React.useState(String(t.payment?.amount ?? o.total));
   const [reference, setReference] = React.useState("");
   const [riderQ, setRiderQ] = React.useState("");
-  const connected = useOrderRealtime(o.id, t.assignment?.id ?? null, () => router.refresh());
+  // The order's one subscription also hears the rider's GPS points: they are passed on, so the map and the rider card's "GPS … ago" follow them.
+  const assignmentId = t.assignment?.id ?? null;
+  const connected = useOrderRealtime(o.id, assignmentId, () => router.refresh(), (loc) => { if (assignmentId) publishRiderFix(assignmentId, loc); });
 
   // One action at a time: a second tap (or a different button) while a call is in flight is ignored.
   const run = async (key: string, fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string) => {
@@ -46,10 +64,15 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
   };
 
   const pickup = t.pickup.lat != null && t.pickup.lng != null ? { lat: t.pickup.lat, lng: t.pickup.lng } : null;
-  const online = riders.filter((r) => !r.busy || r.can_take || r.current_order?.id === o.id).map((r) => ({ ...r, km: r.lat != null && r.lng != null && pickup ? haversineKm(r.lat, r.lng, pickup.lat, pickup.lng) : null })).sort((a, b) => (a.km ?? 999) - (b.km ?? 999));
+  // Offered for assigning: a rider who can take an order. Since 0078 the list also carries riders who are offline with a
+  // delivery in hand or finishing before going offline; they cannot be sent a new order (the rider on this order stays listed).
+  const online = (riders as LiveRiderRow[]).filter((r) => r.current_order?.id === o.id || (r.is_online !== false && !r.finishing && (!r.busy || r.can_take))).map((r) => ({ ...r, km: r.lat != null && r.lng != null && pickup ? haversineKm(r.lat, r.lng, pickup.lat, pickup.lng) : null })).sort((a, b) => (a.km ?? 999) - (b.km ?? 999));
   const visibleRiders = online.filter((r) => !riderQ || (r.name ?? "").toLowerCase().includes(riderQ.toLowerCase()) || (r.vehicle_number ?? "").toLowerCase().includes(riderQ.toLowerCase()));
   const canAssign = ASSIGNABLE.includes(o.status) && (!t.assignment || t.assignment.status === "offered");
   const canCancel = CANCELLABLE.includes(o.status);
+  // 0080: a packed order no rider holds can be closed by staff (the owner carried it, the customer collected it). A rider
+  // who accepted is unassigned first; a collected order is completed with the OTP or "Complete without OTP".
+  const canMarkDelivered = o.status === "ready_for_pickup" && (!t.assignment || !["accepted", "picked_up"].includes(t.assignment.status));
   const refundable = t.payment && t.payment.provider === "razorpay" && ["paid", "authorized", "partially_refunded"].includes(t.payment.status);
   const refundPending = t.payment?.refund_required;
 
@@ -64,6 +87,7 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
       <div className={cn(compact ? "flex flex-wrap gap-2 [&>button]:h-9 [&>button]:px-3 [&>button]:text-sm" : "grid gap-2")}>
         {canAssign ? <Button variant="primary" disabled={busy !== null} onClick={() => setAssignOpen(true)}><Bike className="h-4 w-4" /> Assign rider</Button> : null}
         {o.status === "ready_for_pickup" ? <Button variant="outline" loading={busy === "dispatch"} disabled={busy !== null} onClick={() => run("dispatch", async () => { const r = await redispatchAction(o.id); if (r.ok && !r.data.assignmentId) return { ok: false, error: "Still no eligible rider within the dispatch radius (online, active, free, not previously declined)." }; return r; }, "Dispatch offer sent to nearest rider")}><RefreshCw className="h-4 w-4" /> Re-run auto-dispatch</Button> : null}
+        {canMarkDelivered ? <MarkDeliveredButton orderId={o.id} orderNumber={o.order_number} cod={o.payment_method === "cod"} total={Number(o.total)} disabled={busy !== null} /> : null}
         {t.assignment?.status === "accepted" && o.status === "rider_assigned" ? <Button variant="outline" disabled={busy !== null} onClick={() => setUnassignOpen(true)}><UserMinus className="h-4 w-4" /> Unassign rider</Button> : null}
         {flagged && canCancel ? <KeepOpenButton orderId={o.id} orderNumber={o.order_number} compact={compact} /> : null}
         {canCancel ? <Button variant="outline" className="text-danger" disabled={busy !== null} onClick={() => setCancelOpen(true)}><XCircle className="h-4 w-4" /> Cancel order</Button> : null}
@@ -81,7 +105,7 @@ export function OrderAdminActions({ tracking: t, riders, razorpayConfigured, com
                 <Avatar name={r.name} src={r.avatar_url} size={38} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{r.name ?? "Rider"} <span className="ml-1 text-xs font-normal capitalize text-ink-3">{r.vehicle_type}{r.vehicle_number ? ` · ${r.vehicle_number}` : ""}</span></p>
-                  <p className="flex items-center gap-2 text-xs text-ink-3"><StarRating value={r.rating_avg} size={11} />{r.km != null ? <span className="tabular">{r.km.toFixed(1)} km from pickup</span> : <span className="inline-flex items-center gap-1"><MapPinOff className="h-3 w-3" /> no GPS fix</span>}{r.last_location_at ? <span>· seen {timeAgo(r.last_location_at)}</span> : null}{r.current_order?.id === o.id ? <Badge tone="info" size="xs">on this order</Badge> : r.busy ? <Badge tone="warning" size="xs">{r.active_count ?? 1} order{(r.active_count ?? 1) === 1 ? "" : "s"} on hand</Badge> : null}</p>
+                  <p className="flex items-center gap-2 text-xs text-ink-3"><StarRating value={r.rating_avg} size={11} />{r.km != null ? <span className="tabular">{r.km.toFixed(1)} km from pickup</span> : <span className="inline-flex items-center gap-1"><MapPinOff className="h-3 w-3" /> no GPS fix</span>}{r.last_location_at ? <span>· GPS {timeAgo(r.last_location_at)}</span> : null}{r.current_order?.id === o.id ? <Badge tone="info" size="xs">on this order</Badge> : r.busy ? <Badge tone="warning" size="xs">{r.active_count ?? 1} order{(r.active_count ?? 1) === 1 ? "" : "s"} on hand</Badge> : null}</p>
                 </div>
                 <Button size="sm" className="pointer-coarse:h-11" loading={busy === r.id} disabled={busy !== null} onClick={() => run(r.id, () => assignRiderAction(o.id, r.id), `Offer sent to ${r.name ?? "rider"}`).then((ok) => ok && setAssignOpen(false))}>Assign</Button>
               </li>

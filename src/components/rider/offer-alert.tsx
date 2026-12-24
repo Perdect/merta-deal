@@ -28,6 +28,8 @@ export const RING_MS = 30_000;
 const REMIND_GAP_MS = 120_000;
 /** A card stays for a moment after its time runs out, while the server is asked whether the order is offered again. */
 const GRACE_MS = 5_000;
+/** Room the request strip takes above the tab bar on the other tabs (its 56 px, the 10 px under it and a little air): the screen keeps that much clear at its end while the strip shows. */
+export const REQUEST_STRIP_SPACE = 72;
 
 const SEEN_KEY = "md-rider-seen-orders";
 const SEEN_KEEP_MS = 48 * 3_600_000;
@@ -60,6 +62,8 @@ type Requests = {
   loaded: boolean;
   /** The phone is ringing for a new request right now. */
   ringing: boolean;
+  /** The strip that leads to the requests is on screen (a tab other than home, requests open, keyboard down). */
+  strip: boolean;
   sound: Sound;
   busy: { id: string; kind: "accept" | "reject" } | null;
   /** The request whose Decline has been tapped once and is waiting for the second tap. */
@@ -73,7 +77,7 @@ type Requests = {
   claim: () => void;
 };
 const RequestsContext = React.createContext<Requests | null>(null);
-const NONE: Requests = { shown: [], open: 0, loaded: false, ringing: false, sound: { state: "unknown", leader: true, muted: false }, busy: null, armed: null, now: 0, accept: () => {}, decline: () => {}, stopRinging: () => {}, setMuted: () => {}, unlock: () => {}, claim: () => {} };
+const NONE: Requests = { shown: [], open: 0, loaded: false, ringing: false, strip: false, sound: { state: "unknown", leader: true, muted: false }, busy: null, armed: null, now: 0, accept: () => {}, decline: () => {}, stopRinging: () => {}, setMuted: () => {}, unlock: () => {}, claim: () => {} };
 /** The rider's open delivery requests, as the shell holds them. Empty outside the shell. */
 export function useRequests(): Requests { return React.useContext(RequestsContext) ?? NONE; }
 
@@ -211,22 +215,22 @@ export function RequestsProvider({ push, enabled, children, source = fromServer,
   const { setMuted, unlock: unlockSound, claim, sound: soundState, leader, muted } = ringer;
   const unlock = React.useCallback(() => { void unlockSound(); }, [unlockSound]);
 
-  const value = React.useMemo<Requests>(() => ({ shown, open, loaded, ringing, sound: { state: soundState, leader, muted }, busy, armed, now, accept, decline, stopRinging, setMuted, unlock, claim }),
-    [shown, open, loaded, ringing, soundState, leader, muted, busy, armed, now, accept, decline, stopRinging, setMuted, unlock, claim]);
+  // Shown on a delivery too: a rider below rider_max_active_orders is offered more (0068).
+  const pathname = usePathname();
+  const keyboard = useKeyboardOpen();
+  const strip = enabled && pathname !== home && open > 0 && (isOnline || onDelivery) && !keyboard;
 
-  return <RequestsContext.Provider value={value}>{children}{enabled ? <RequestStrip home={home} /> : null}</RequestsContext.Provider>;
+  const value = React.useMemo<Requests>(() => ({ shown, open, loaded, ringing, strip, sound: { state: soundState, leader, muted }, busy, armed, now, accept, decline, stopRinging, setMuted, unlock, claim }),
+    [shown, open, loaded, ringing, strip, soundState, leader, muted, busy, armed, now, accept, decline, stopRinging, setMuted, unlock, claim]);
+
+  return <RequestsContext.Provider value={value}>{children}<RequestStrip /></RequestsContext.Provider>;
 }
 
 /** On the other tabs: a bar above the tab bar saying requests are waiting, which leads to the home screen where they are listed. */
-function RequestStrip({ home }: { home: string }) {
+function RequestStrip() {
   const { t } = useT();
-  const pathname = usePathname();
-  const { open, ringing } = useRequests();
-  const onDelivery = useRiderStore((s) => s.activeDelivery);
-  const isOnline = useRiderStore((s) => s.isOnline);
-  const keyboard = useKeyboardOpen();
-  // Shown on a delivery too: a rider below rider_max_active_orders is offered more (0068).
-  if (pathname === home || open === 0 || (!isOnline && !onDelivery) || keyboard) return null;
+  const { open, ringing, strip } = useRequests();
+  if (!strip) return null;
   return (
     <Link href="/rider" className="fixed inset-x-3 z-[45] mx-auto flex min-h-14 max-w-lg items-center gap-3 rounded-[20px] bg-brand-600 px-4 py-2.5 text-white shadow-float motion-safe:animate-slide-up" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 10px)" }}>
       <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">

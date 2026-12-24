@@ -68,3 +68,61 @@ export function useOrderRealtime(orderId: string, assignmentId: string | null, o
   }, [orderId, assignmentId]);
   return connected;
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * The rider's newest GPS fix per delivery, shared between the parts of one screen. A screen keeps ONE
+ * order subscription (above); whoever holds it passes the fixes on with `publishRiderFix`, and the map
+ * and the "GPS … ago" text read them with `useRiderFix`. Only real fixes go in: the points Realtime
+ * delivered and the last one the server page read. Kept per assignment, so a reassigned order never
+ * shows the previous rider's position.
+ * ---------------------------------------------------------------------------------------------- */
+
+type RiderTrack = { last: TrackingLocation; trail: { lat: number; lng: number }[] };
+const tracks = new Map<string, RiderTrack>();
+const trackSubs = new Set<() => void>();
+const subscribeTracks = (cb: () => void) => { trackSubs.add(cb); return () => { trackSubs.delete(cb); }; };
+const at = (loc: TrackingLocation) => new Date(loc.recorded_at).getTime();
+
+/** Records a fix for a delivery. An older or repeated fix is ignored, so the position never steps back. */
+export function publishRiderFix(assignmentId: string, loc: TrackingLocation) {
+  const cur = tracks.get(assignmentId);
+  if (cur && !(at(loc) > at(cur.last))) return;
+  tracks.set(assignmentId, { last: loc, trail: [...(cur?.trail ?? []).slice(-200), { lat: loc.lat, lng: loc.lng }] });
+  // A browser tab looks at one or two deliveries at a time: keep the newest few.
+  if (tracks.size > 12) for (const k of [...tracks.keys()].slice(0, tracks.size - 12)) tracks.delete(k);
+  trackSubs.forEach((f) => f());
+}
+
+/**
+ * The newest fix this screen holds for a delivery, and the points received so far. `server` is the fix
+ * the page was rendered with; it is used until a newer one arrives (and before the page has hydrated).
+ */
+export function useRiderFix(assignmentId: string | null | undefined, server: TrackingLocation | null | undefined): { fix: TrackingLocation | null; trail: { lat: number; lng: number }[] } {
+  const track = React.useSyncExternalStore(subscribeTracks, () => (assignmentId ? tracks.get(assignmentId) ?? null : null), () => null);
+  const seed = server ?? null;
+  const seedAt = seed?.recorded_at ?? null;
+  // The server's fix joins the same record: a page refresh (the fallback while Realtime is down) may bring a newer one.
+  React.useEffect(() => { if (assignmentId && seed) publishRiderFix(assignmentId, seed); }, [assignmentId, seedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  return React.useMemo(() => {
+    if (!track) return { fix: seed, trail: seed ? [{ lat: seed.lat, lng: seed.lng }] : [] };
+    return { fix: seed && at(seed) > at(track.last) ? seed : track.last, trail: track.trail };
+  }, [track, seedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** A fix older than this is called what it is, a last known location, and its pin stops pulsing. */
+export const GPS_STALE_MS = 60_000;
+
+/** "20 s ago", "3 min ago", "2 hr ago": seconds matter for a position, so they are shown under a minute. */
+export function gpsAgeWords(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} hr ago` : `${Math.floor(s / 86400)} d ago`;
+}
+
+/**
+ * A clock for ages that must keep moving ("GPS 20 s ago"): the browser's time, re-read every `everyMs`.
+ * 0 on the server and while the page hydrates, so nothing time-dependent is drawn until the browser is asked.
+ */
+export function useNow(everyMs = 1000): number {
+  const subscribe = React.useCallback((cb: () => void) => { const id = setInterval(cb, everyMs); return () => clearInterval(id); }, [everyMs]);
+  return React.useSyncExternalStore(subscribe, () => Math.floor(Date.now() / everyMs) * everyMs, () => 0);
+}

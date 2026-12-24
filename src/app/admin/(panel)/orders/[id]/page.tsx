@@ -9,7 +9,7 @@ import type { ScanOrder } from "@/lib/scan/types";
 import { serverEnv } from "@/lib/env";
 import { OrderAdminActions } from "@/components/admin/order-actions";
 import { OrderFacts, type AddressSnapshot } from "@/components/admin/order-summary";
-import { LiveMap } from "@/components/shop/live-map";
+import { OrderLiveMap } from "@/components/admin/order-live-map";
 import { AdminPageHeader, Panel, StatusText } from "@/components/admin/kit";
 import { formatINR, formatDateTime, formatTime } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
@@ -58,9 +58,10 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
         {(live || o.status === "ready_for_pickup") ? (
           <div className="min-w-0 lg:col-start-1">
-            <Panel title="Live location" description={live ? "Rider, shop and customer" : "Shop and customer; the rider shows once assigned"} flush>
+            <Panel title="Live location" description={live ? "Rider, shop and customer. The rider's pin moves as their phone reports; the line under the map says how old the last GPS fix is." : "Shop and customer; the rider shows once assigned"} flush>
               <div className="overflow-hidden rounded-b-xl border-t border-line">
-                <LiveMap store={{ lat: t.pickup.lat ?? 0, lng: t.pickup.lng ?? 0, name: t.pickup.name }} customer={addr.lat && addr.lng ? { lat: addr.lat, lng: addr.lng } : null} rider={live ? t.assignment!.last_location : null} trail={t.assignment?.last_location ? [{ lat: t.assignment.last_location.lat, lng: t.assignment.last_location.lng }] : []} showRoute={Boolean(live)} />
+                {/* Keyed by the delivery: after a reassignment the map starts again with the new rider's own fixes. */}
+                <OrderLiveMap key={t.assignment?.id ?? "none"} assignmentId={live ? t.assignment!.id : null} riderOn={Boolean(live)} store={t.pickup.lat != null && t.pickup.lng != null ? { lat: t.pickup.lat, lng: t.pickup.lng, name: t.pickup.name } : null} customer={addr.lat && addr.lng ? { lat: addr.lat, lng: addr.lng } : null} initial={live ? t.assignment!.last_location : null} />
               </div>
             </Panel>
           </div>

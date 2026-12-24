@@ -2,10 +2,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RefreshCw, BellRing, CircleSlash, PowerOff, Wifi, WifiOff, Bike } from "lucide-react";
+import { RefreshCw, BellRing, CircleSlash, PowerOff, Wifi, WifiOff, Bike, Phone } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
 import { type RiderHomeData } from "@/lib/actions/rider";
-import { readRiderHome } from "@/lib/live-reads";
+import { readRiderAssignments, readRiderHome } from "@/lib/live-reads";
+import { site } from "@/config/site";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn, formatINR } from "@/lib/utils";
@@ -28,7 +29,13 @@ const MyLocationMap = dynamic(() => import("./my-location-map").then((m) => m.My
  *   on a delivery          → that delivery: the map, then the sheet with its one next step
  * Today's numbers follow as one compact card (delivered, earned, cash to hand over). The online switch and
  * the connection / GPS line are in the top bar, on every screen.
+ *
+ * A delivery never just disappears: one that leaves the list without this phone having completed or handed it
+ * back (staff cancelled, unassigned or reassigned it) is named in a card the rider dismisses, and one the
+ * server holds as delivered (the OTP went through and only its answer was lost) shows the Delivered screen.
  */
+/** A delivery that left this rider's list by someone else's doing. `holding`: the rider had collected it. `unknown`: what became of it could not be read. */
+type GoneDelivery = { id: string; order: string; holding: boolean; unknown: boolean };
 export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeData; /** Assignment id from a notification link (`/rider?a=`). */ focus?: string | null; /** Development preview only. */ demo?: ActiveDeliveryDemo }) {
   const { t } = useT();
   const storeStats = useRiderStore((s) => s.stats);
@@ -43,6 +50,7 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
 
   const [active, setActive] = React.useState<RiderAssignment[]>(initial.active);
   const [completed, setCompleted] = React.useState<CompletedDelivery | null>(null);
+  const [gone, setGone] = React.useState<GoneDelivery[]>([]);
   const [refreshing, setRefreshing] = React.useState(false);
 
   const [seen, setSeen] = React.useState(initial);
@@ -61,22 +69,50 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
 
   const firstRef = React.useRef(true);
   React.useEffect(() => { if (firstRef.current) { firstRef.current = false; return; } void refresh(true); }, [version, refresh]);
+  // With a delivery in hand the list is read every 20 s even while the live channel says it is live: a channel
+  // can be live and hear nothing, and a delivery staff cancelled or reassigned must not stay on this screen.
+  const onHand = active.length > 0;
   React.useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === "visible") void refresh(true); }, realtime === "live" ? 120_000 : 20_000);
+    const id = setInterval(() => { if (document.visibilityState === "visible") void refresh(true); }, realtime === "live" && !onHand ? 120_000 : 20_000);
     return () => clearInterval(id);
-  }, [refresh, realtime]);
+  }, [refresh, realtime, onHand]);
 
-  // Up to rider_max_active_orders at once (0068): the rider picks which one the screen shows.
-  const [pick, setPick] = React.useState<string | null>(null);
+  // Deliveries this phone itself completed or handed back are expected to leave the list; any other that
+  // leaves is looked up once and said out loud.
+  const selfRef = React.useRef<Set<string>>(new Set());
+  const knownRef = React.useRef<RiderAssignment[]>(initial.active);
+  React.useEffect(() => {
+    const lost = knownRef.current.filter((k) => !active.some((x) => x.id === k.id) && !selfRef.current.has(k.id));
+    knownRef.current = active;
+    if (demo || !lost.length) return;
+    void (async () => {
+      const r = await readRiderAssignments(["accepted", "picked_up", "delivered"]);
+      const now = r.ok ? r.data : [];
+      // Delivered after all: the normal Delivered screen, with the server's own row.
+      const done = now.find((x) => x.status === "delivered" && lost.some((l) => l.id === x.id));
+      if (done) setCompleted((cur) => cur ?? { assignment: done, result: { ok: true, status: "delivered", reward_points: 0, already: true } });
+      // Still in the server's list (an older answer overtook a newer one): nothing happened to it.
+      const left = lost.filter((l) => !now.some((x) => x.id === l.id));
+      if (left.length) setGone((cur) => [...cur, ...left.filter((l) => !cur.some((g) => g.id === l.id)).map((l) => ({ id: l.id, order: l.order.order_number, holding: l.status === "picked_up", unknown: !r.ok }))]);
+    })();
+  }, [active, demo]);
+
+  // Up to rider_max_active_orders at once (0068): the rider picks which one the screen shows. The screen stays
+  // on the delivery it is showing until the rider taps the switch or that delivery leaves the list: a newly
+  // accepted order never takes the screen (the OTP being typed, the cash tick and the photo would be lost).
+  const [pick, setPick] = React.useState<string | null>(initial.active[0]?.id ?? null);
   const current = active.find((x) => x.id === pick) ?? active[0] ?? null;
+  if ((current?.id ?? null) !== pick) setPick(current?.id ?? null);
 
   return (
     <div className="space-y-4">
       <OpenedFromAlert focus={focus} initial={initial} />
+      {gone.map((g) => <GoneCard key={g.id} gone={g} onDismiss={() => setGone((cur) => cur.filter((x) => x.id !== g.id))} />)}
       {completed ? <DeliveryComplete completed={completed} onDone={() => { setCompleted(null); void refresh(); }} />
         : current ? (
           <>
-            <ActiveDelivery key={current.id} assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { setCompleted(c); void refresh(true); }} demo={demo}
+            <ActiveDelivery key={current.id} assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { selfRef.current.add(c.assignment.id); setCompleted(c); void refresh(true); }} demo={demo}
+              onReported={() => { selfRef.current.add(current.id); }} moreToCollect={active.some((x) => x.id !== current.id && x.status === "accepted")}
               switcher={active.length > 1 ? <OrderSwitch active={active} current={current.id} onPick={setPick} /> : undefined} />
             {/* A rider below the limit is offered more orders while on a delivery (0068): the requests are listed here,
                 without their own maps (the delivery's map is the one Google map on this screen). */}
@@ -121,6 +157,31 @@ function OpenedFromAlert({ focus, initial }: { focus: string | null; initial: Ri
         </div>
       </div>
       <Button size="lg" variant="outline" fullWidth className="mt-3 h-12 rounded-2xl text-[16px]" onClick={dismiss}>{t("link.dismiss")}</Button>
+    </section>
+  );
+}
+
+/**
+ * A delivery that was on this screen and is not this rider's any more, by someone else's doing: staff cancelled
+ * the order, unassigned it or gave it to another rider. It stays until dismissed, names the order, and tells a
+ * rider who had already collected it what to do with the bag.
+ */
+function GoneCard({ gone, onDismiss }: { gone: GoneDelivery; onDismiss: () => void }) {
+  const { t } = useT();
+  return (
+    <section role="alert" className="rounded-[24px] bg-card p-4 shadow-card motion-safe:animate-slide-up">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-warning-50 text-warning" aria-hidden><CircleSlash className="h-6 w-6" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-display text-[17px] font-extrabold leading-snug text-ink">{t("gone.title", { order: gone.order })}</p>
+          <p className="mt-0.5 text-[15px] text-ink-2">{gone.unknown ? t("gone.bodyUnknown") : t("gone.body")}</p>
+          {gone.holding ? <p className="mt-1.5 text-[15px] font-semibold text-ink">{t("gone.bodyHolding")}</p> : null}
+        </div>
+      </div>
+      <div className={cn("mt-3 grid gap-2", gone.holding && "grid-cols-2")}>
+        {gone.holding ? <a href={`tel:+${site.supportPhone.replace(/\D/g, "")}`} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-success-50 text-[16px] font-bold text-success active:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"><Phone className="h-5 w-5" aria-hidden />{t("otp.callSupport")}</a> : null}
+        <Button size="lg" variant="outline" fullWidth className="h-12 rounded-2xl text-[16px]" onClick={onDismiss}>{t("link.dismiss")}</Button>
+      </div>
     </section>
   );
 }

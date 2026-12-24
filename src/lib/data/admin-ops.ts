@@ -78,11 +78,18 @@ export type UserFilters = { q?: string; role?: string; active?: string; guest?: 
 export const USER_ROLE_GROUPS: Record<string, Enums<"user_role">[]> = {
   customer: ["customer"], rider: ["rider"], admins: ["admin", "super_admin"], admin: ["admin"], super_admin: ["super_admin"],
 };
-export const USER_TABS = ["", "customer", "rider", "admins"] as const;
+/**
+ * The Users tabs (24 Dec 2026, owner): a customer who signed in with the mobile OTP ("signed_in") is told apart
+ * from a visitor who only browsed, for whom the site keeps a guest session and no mobile number ("visitor").
+ * `?role=customer` (both together) still works as a raw role.
+ */
+export const USER_TABS = ["", "signed_in", "visitor", "rider", "admins"] as const;
 
 function applyUserFilters<Q extends Filterable>(query: Q, f: UserFilters, withRole = true): Q {
   let q = query;
   if (withRole && f.role && USER_ROLE_GROUPS[f.role]) q = q.in("role", USER_ROLE_GROUPS[f.role]);
+  if (withRole && f.role === "signed_in") q = q.eq("role", "customer").eq("is_guest", false);
+  if (withRole && f.role === "visitor") q = q.eq("role", "customer").eq("is_guest", true);
   if (f.active === "1") q = q.eq("is_active", true);
   if (f.active === "0") q = q.eq("is_active", false);
   if (f.guest === "1") q = q.eq("is_guest", true);

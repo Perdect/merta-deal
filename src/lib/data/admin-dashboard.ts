@@ -95,7 +95,7 @@ export const getUnconfirmed = cache(async (minutes = 5) => {
   return { items: (data ?? []) as { id: string; order_number: string; created_at: string }[], count: count ?? 0, minutes, /** Orders placed before this instant are counted. */ cutoff };
 });
 
-export type OrderExceptionKind = "no_rider" | "unattended" | "delivery_failed" | "item_exception";
+export type OrderExceptionKind = "no_rider" | "unattended" | "delivery_failed" | "item_exception" | "rider_unreachable";
 export type OrderException = { id: string; order_number: string; status: Enums<"order_status">; exception: string; exception_at: string | null };
 
 /**
@@ -150,7 +150,9 @@ export const getDispatchAlerts = cache(async (): Promise<DispatchAlerts> => {
   if (packed.error) throw fail("packed orders", packed.error);
   if (riders.error) throw fail("live riders", riders.error);
   const now = Date.now();
-  const online = riders.data ?? [];
+  // Since 0078 the list also carries a rider who is NOT online and still holds a delivery (`is_online: false`):
+  // they are on the board, and they are not "online" for dispatch. Before 0078 the field is absent and every row is online.
+  const online = (riders.data ?? []).filter((r) => (r as LiveRider & { is_online?: boolean }).is_online !== false);
   const rows = (packed.data ?? []) as unknown as { id: string; order_number: string; delivery_assignments: { status: Enums<"assignment_status">; expires_at: string; responded_at: string | null }[] | null }[];
   let waitingNoOffer = 0; let timedOut = 0; let declined = 0;
   const unanswered: DispatchAlerts["unanswered"] = [];
@@ -273,7 +275,7 @@ export const getLiveCounts = cache(async (): Promise<LiveCounts> => {
 export type RiderCurrent = {
   status: "offered" | "accepted" | "picked_up"; order_id: string; order_number: string | null;
   offered_at: string; expires_at: string; responded_at: string | null; picked_up_at: string | null;
-  /** Set by `rider_mark_arrived` (0051). */ arrived_pickup_at: string | null; arrived_customer_at: string | null;
+  /** Set by `rider_mark_arrived` (0051). The rider app no longer has the pickup tap (24 Dec 2026), so `arrived_pickup_at` is only on older deliveries. */ arrived_pickup_at: string | null; arrived_customer_at: string | null;
 };
 export type RiderOps = {
   /** Approved riders, split three ways with no overlap: holding a delivery, online and free, offline. */
@@ -282,6 +284,11 @@ export type RiderOps = {
   current: Record<string, RiderCurrent>;
   /** Last contact (heartbeat or GPS fix, whichever is later) per approved rider. */
   contact: Record<string, string | null>;
+  /** The two facts behind it, kept apart: when the rider's app last checked in, and when it last sent a GPS fix. */
+  seen: Record<string, string | null>;
+  gps: Record<string, string | null>;
+  /** `rider_unreachable_minutes` (0079): a rider HOLDING a delivery and unheard for this long is called out. The database's default (10) when the setting is missing or could not be read; 0 = switched off. */
+  unreachableMinutes: number;
   /** `rider_online_stale_minutes`: a quiet rider who is not on a delivery is set offline after this long. Null = could not read; 0 = switched off. */
   staleMinutes: number | null;
 };
@@ -292,13 +299,25 @@ export function riderLastContact(r: { last_seen_at?: string | null; last_locatio
   return times.length ? times.reduce((a, b) => (new Date(a).getTime() >= new Date(b).getTime() ? a : b)) : null;
 }
 
+/**
+ * `rider_unreachable_minutes` (0079, group order_timing): how long a rider holding a delivery may go unheard
+ * before the screens call it out. The database's default (10) when the setting is missing (before the
+ * migration) or could not be read; 0 = switched off.
+ */
+export const getRiderUnreachableMinutes = cache(async (): Promise<number> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("settings").select("value").eq("key", "rider_unreachable_minutes").maybeSingle();
+  const n = error || data == null ? NaN : Number(data.value);
+  return Number.isFinite(n) && n >= 0 ? n : 10;
+});
+
 /** Throws when the rider or assignment read fails, so the page can say so instead of showing zeros. */
 export const getRiderOps = cache(async (): Promise<RiderOps> => {
   const supabase = await createClient();
   const [partners, assignments, setting] = await Promise.all([
     supabase.from("delivery_partners").select("id, is_online, last_seen_at, last_location_at").eq("status", "active").limit(2000),
     supabase.from("delivery_assignments").select("rider_id, status, offered_at, expires_at, responded_at, picked_up_at, arrived_pickup_at, arrived_customer_at, order:orders(id, order_number)").in("status", ["offered", "accepted", "picked_up"]).order("created_at", { ascending: false }).limit(500),
-    supabase.from("settings").select("value").eq("key", "rider_online_stale_minutes").maybeSingle(),
+    supabase.from("settings").select("key, value").in("key", ["rider_online_stale_minutes", "rider_unreachable_minutes"]),
   ]);
   if (partners.error) throw fail("riders", partners.error);
   if (assignments.error) throw fail("live assignments", assignments.error);
@@ -317,6 +336,12 @@ export const getRiderOps = cache(async (): Promise<RiderOps> => {
   const rows = partners.data ?? [];
   const busy = rows.filter((r) => onDelivery(r.id)).length;
   const free = rows.filter((r) => r.is_online && !onDelivery(r.id)).length;
-  const stale = setting.error || setting.data == null ? null : Number(setting.data.value);
-  return { approved: rows.length, busy, free, offline: rows.length - busy - free, online: rows.filter((r) => r.is_online).length, current, contact: Object.fromEntries(rows.map((r) => [r.id, riderLastContact(r)])), staleMinutes: stale != null && Number.isFinite(stale) ? stale : null };
+  const num = (key: string) => { const row = setting.error ? null : (setting.data ?? []).find((x) => x.key === key); const n = row == null ? NaN : Number(row.value); return Number.isFinite(n) ? n : null; };
+  const stale = num("rider_online_stale_minutes");
+  const quiet = num("rider_unreachable_minutes");
+  return {
+    approved: rows.length, busy, free, offline: rows.length - busy - free, online: rows.filter((r) => r.is_online).length, current,
+    contact: Object.fromEntries(rows.map((r) => [r.id, riderLastContact(r)])), seen: Object.fromEntries(rows.map((r) => [r.id, r.last_seen_at])), gps: Object.fromEntries(rows.map((r) => [r.id, r.last_location_at])),
+    staleMinutes: stale, unreachableMinutes: quiet != null && quiet >= 0 ? quiet : 10,
+  };
 });

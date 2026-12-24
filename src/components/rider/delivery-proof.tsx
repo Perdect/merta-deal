@@ -183,10 +183,13 @@ export function DeliveryProof({ assignmentId, online, disabled, heading, classNa
     return () => { live = false; };
   }, [savedFor, assignmentId, fixture]);
 
+  // One save at a time: a second tap on "Try saving again" while the first is still uploading sends nothing.
+  const saving = React.useRef(false);
   const save = async (blob: Blob, path: string) => {
-    if (fixture) { pending.current = null; setHasPending(false); const next = { ...fixture, done: true, has_photo: true, uploaded_at: new Date().toISOString() }; setState(next); report.current({ known: true, required: next.required, done: true }); return; }
-    if (!navigator.onLine) { setProblem(c.offline); return; }
-    setWork("saving"); setProblem(null);
+    if (saving.current) return;
+    if (fixture) { pending.current = null; setHasPending(false); setWork("idle"); const next = { ...fixture, done: true, has_photo: true, uploaded_at: new Date().toISOString() }; setState(next); report.current({ known: true, required: next.required, done: true }); return; }
+    if (!navigator.onLine) { setWork("idle"); setProblem(c.offline); return; }
+    saving.current = true; setWork("saving"); setProblem(null);
     try {
       const supabase = createClient();
       const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false, cacheControl: "3600" });
@@ -202,7 +205,7 @@ export function DeliveryProof({ assignmentId, online, disabled, heading, classNa
       await load();
     } catch (e) {
       setProblem(friendlyError(e));
-    } finally { setWork("idle"); }
+    } finally { saving.current = false; setWork("idle"); }
   };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {

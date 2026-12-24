@@ -13,7 +13,8 @@ export const metadata: Metadata = { title: "Users" };
 
 const TABS = [
   { value: "", label: "All" },
-  { value: "customer", label: "Customers" },
+  { value: "signed_in", label: "Signed in with OTP" },
+  { value: "visitor", label: "Visitors · not signed in" },
   { value: "rider", label: "Riders" },
   { value: "admins", label: "Admins" },
 ];
@@ -30,14 +31,13 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <AdminPageHeader title="Users" description="Every account on Merta Deal: customers, riders and admins. Add staff here, edit a role or phone in place, or open a user for wallet and order history." actions={<AddUserButton isSuper={isSuper} />} />
+      <AdminPageHeader title="Users" description="Customers who signed in with their mobile OTP, visitors who only looked at the site, riders and admins. Add staff here, edit a role or phone in place, or open a user for wallet and order history." actions={<AddUserButton isSuper={isSuper} />} />
 
       <StatusTabs param="role" items={TABS.map((t) => ({ ...t, count: counts[t.value] ?? null }))} />
       {rawRole ? <p className="-mt-1 mb-3 text-xs text-ink-3">Showing role: <span className="font-medium text-ink">{ROLE_LABEL[rawRole as keyof typeof ROLE_LABEL] ?? rawRole}</span></p> : null}
 
       <ListToolbar searchPlaceholder="Name, phone, email or referral code" filters={[
         { key: "active", label: "Account status", options: [{ value: "1", label: "Active" }, { value: "0", label: "Deactivated" }] },
-        { key: "guest", label: "Account type", options: [{ value: "0", label: "Registered" }, { value: "1", label: "Guest checkout" }] },
       ]} />
 
       {error ? (
@@ -51,7 +51,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
             { key: "user", header: "User", render: (u) => (
               <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={u.full_name} src={u.avatar_url} size={34} className="shrink-0" />
-                <CellStack primary={<>{u.full_name ?? "Unnamed user"}{u.is_guest ? <span className="ml-1.5 text-xs font-normal text-ink-3">(guest)</span> : null}</>} secondary={u.email ?? u.phone ?? "No email"} href={`/admin/users/${u.id}`} />
+                <CellStack primary={u.is_guest ? "Visitor" : u.full_name ?? "Unnamed user"} secondary={u.is_guest ? "Not signed in · no mobile number" : u.email ?? u.phone ?? "No email"} href={`/admin/users/${u.id}`} />
               </span>
             ) },
             { key: "phone", header: "Phone", hideBelow: "md", render: (u) => (u.phone ? <a href={`tel:${u.phone}`} className="tabular text-ink-2 hover:underline">{u.phone}</a> : <span className="text-ink-4">—</span>) },
