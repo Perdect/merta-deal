@@ -38,7 +38,7 @@ export function describeOtpEvent(e: DeliveryOtpEvent): { text: string; tone?: To
   const money = () => [collected(d.cash_collected, "cash collected"), collected(d.upi_collected, "paid by UPI at the door")].filter(Boolean).join(", ");
   switch (e.event) {
     case "requested":
-      return { text: d.kind === "resend" ? "Rider asked for the OTP to be sent again" : d.kind === "arrival" ? "Rider marked arrival; OTP requested" : "OTP requested" };
+      return { text: d.kind === "resend" ? "Rider asked for the OTP to be sent again" : d.kind === "arrival" ? "Rider marked arrival; OTP requested" : d.kind === "complete" ? "Rider confirmed the payment and tapped Complete order; OTP requested" : "OTP requested" };
     case "resend_refused": {
       const code = typeof d.code === "string" ? d.code : null;
       const why = code ? RESEND_REFUSED[code] ?? words(code) : null;
@@ -122,7 +122,7 @@ export function DeliveryOtpHistoryView({ read, active, defaultOpen = false }: { 
             );
           })}
         </ol>
-      ) : <p className="text-sm text-ink-3">Nothing recorded yet. The OTP is requested when the rider marks arrival at the door.</p>}
+      ) : <p className="text-sm text-ink-3">Nothing recorded yet. The OTP is requested when the rider confirms the payment and taps Complete order.</p>}
     </Fold>
   );
 }

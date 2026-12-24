@@ -176,6 +176,47 @@ export async function resendDeliveryCodeAction(assignmentId: string): Promise<De
   return { ok: true, data: { sms_configured: true, outcome: out.status, state: (state as unknown as RiderDeliveryCodeState | null) ?? null } };
 }
 
+export type DeliveryCodeRequest = {
+  /** False on a database without 0077: there the OTP was already asked for when the rider reached the customer. */
+  supported: boolean;
+  state: RiderDeliveryCodeState | null;
+  /** True when this request already knows the SMS did not go out (not set up, refused, or it could not be claimed), so the phone need not wait to say so. */
+  not_sent?: boolean;
+};
+export type DeliveryCodeRequestResult = ActionResult<DeliveryCodeRequest> | { ok: false; error: string; code: OtpFailCode | "INVALID_STATE" };
+
+/**
+ * The rider's "Complete order" tap (0077): the money is confirmed (cash on delivery) or held (online), so the
+ * delivery OTP is asked for now, once per delivery, and sent to the customer. The database makes every check
+ * (assignee, at the customer, payment, photo) and answers a refusal with the same codes the OTP check uses.
+ * How the SMS really went is read back from the database, never assumed; the code never comes here.
+ */
+export async function requestDeliveryCodeAction(assignmentId: string, cashCollected = false, upiCollected = false): Promise<DeliveryCodeRequestResult> {
+  if (!/^[0-9a-f-]{36}$/.test(assignmentId)) return { ok: false, error: "Invalid delivery" };
+  const supabase = await createClient();
+  const readState = async () => {
+    const { data } = await supabase.rpc("rider_delivery_otp_state" as never, { p_assignment_id: assignmentId } as never);
+    return (data as unknown as RiderDeliveryCodeState | null) ?? null;
+  };
+  const { data, error } = await supabase.rpc("rider_request_delivery_otp" as never, { p_assignment_id: assignmentId, p_cash_collected: cashCollected, p_upi_collected: upiCollected } as never);
+  if (error) {
+    // Before 0077 the OTP goes out when the rider reaches the customer: nothing more to ask for here.
+    if (error.code === "PGRST202" || error.code === "42883") return { ok: true, data: { supported: false, state: await readState() } };
+    return { ok: false, error: friendlyError(error) };
+  }
+  const res = data as unknown as { ok: boolean; code?: string; reason?: string };
+  if (!res.ok) {
+    const code = res.code === "INVALID_STATE" ? "INVALID_STATE" : (OTP_FAIL_CODES as readonly string[]).includes(res.code ?? "") ? (res.code as OtpFailCode) : "INVALID_STATE";
+    return { ok: false, code, error: res.reason ?? friendlyError({ message: res.code ?? "INVALID_STATE" }) };
+  }
+  // Sent now, inside this request, so the answer the rider sees is the SMS panel's own. Calling it again for
+  // a request already handled sends nothing (one claim per request).
+  const out = await deliverDeliveryCode(assignmentId).catch(() => ({ status: "held", reason: "error" }) as const);
+  // "held" is also the answer for a request that was already handled; the state read below says which it is.
+  const notSent = out.status === "failed" || out.status === "unavailable" || (out.status === "held" && ["service_role_missing", "claim_failed", "not_migrated", "error"].includes(out.reason));
+  return { ok: true, data: { supported: true, state: await readState(), ...(notSent ? { not_sent: true } : {}) } };
+}
+
 export async function pickupAction(assignmentId: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("rider_pickup", { p_assignment_id: assignmentId });

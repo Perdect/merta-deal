@@ -186,8 +186,9 @@ function noticeFor(info: CustomerDeliveryCode, digits: number): Notice {
       return { text: "We don’t have a mobile number for this order, so no SMS was sent. Show the OTP here, or contact support.", reveal: "primary", support: true, tone: "problem" };
     default:
       return info.arrived
-        ? { text: "Your delivery partner has arrived. Show your OTP here.", reveal: "primary" }
-        : { text: `When your delivery partner arrives, we’ll send a ${digits}-digit delivery OTP to ${tail ? maskedMobile(tail) : "your registered mobile"}. If no SMS comes, you can show it here.`, reveal: "secondary", revealLabel: "Show OTP here" };
+        // 0077: the SMS is asked for when the delivery partner has the payment and taps Complete order.
+        ? { text: "Your delivery partner has arrived. Your OTP comes by SMS when they complete the order. If no SMS comes, you can show it here.", reveal: "secondary", revealLabel: "Show OTP here" }
+        : { text: `At your door, we’ll send a ${digits}-digit delivery OTP to ${tail ? maskedMobile(tail) : "your registered mobile"}. If no SMS comes, you can show it here.`, reveal: "secondary", revealLabel: "Show OTP here" };
   }
 }
 

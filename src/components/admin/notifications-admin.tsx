@@ -265,7 +265,7 @@ export function RiderAlertStatus({ available, channels, recent }: { available: b
  * ---------------------------------------------------------------------------------------------- */
 
 export type DeliveryCodeEvent = {
-  notification_id: string; at: string; kind: "arrival" | "resend"; order_id: string | null; order_number: string | null;
+  notification_id: string; at: string; kind: "arrival" | "resend" | "complete"; order_id: string | null; order_number: string | null;
   /** Null: the request was written but the server has not attempted it. */
   status: string | null; attempts: number; error: string | null; provider_id: string | null; updated_at: string | null;
 };
@@ -328,7 +328,7 @@ function DeliveryCodeStatus() {
                     <p className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
                       <span className="min-w-0">
                         {e.order_id ? <Link href={`/admin/orders/${e.order_id}`} className="font-semibold text-brand-700 hover:underline">{e.order_number ?? "Order"}</Link> : <span className="font-semibold text-ink">{e.order_number ?? "Order"}</span>}
-                        <span className="text-ink-2"> · {e.kind === "resend" ? "Resend asked by the rider" : "Rider reached the customer"}</span>
+                        <span className="text-ink-2"> · {e.kind === "resend" ? "Resend asked by the rider" : e.kind === "complete" ? "Rider tapped Complete order" : "Rider reached the customer"}</span>
                       </span>
                       <span className="text-xs text-ink-3" title={formatDateTime(e.at)}>{timeAgo(e.at)}</span>
                     </p>

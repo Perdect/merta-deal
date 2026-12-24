@@ -127,6 +127,8 @@ const SCREENS: Record<string, Screen> = {
   "map-no-pin": { group: "Map", label: "Customer address without a pin", active: { ...atCustomer, arrived_customer_at: null, drop_lat: null, drop_lng: null, order: { ...atCustomer.order, address: noPinAddress } } as unknown as RiderAssignment },
   "waiting-gps-denied": { group: "Home", label: "Waiting, location blocked", gps: "denied" },
   "waiting-no-key": { group: "Home", label: "Waiting, Maps key missing", demo: { map: "nokey" } },
+  "code-ask": { group: "Code", label: "Tick payment first (0077)", active: atCustomer, demo: { code: code({ sms: { status: null, live: false, phone_tail: null } }) } },
+  "code-ask-ready": { group: "Code", label: "Send OTP button (0077)", active: atCustomer, demo: { code: code({ sms: { status: null, live: false, phone_tail: null } }), cash: true } },
   "code-sent": { group: "Code", label: "OTP sent by SMS", active: atCustomer, demo: { code: code({ resend: { left: 2, max: 3, cooldown_seconds: 60, retry_in_seconds: 42 } }) } },
   "code-sending": { group: "Code", label: "OTP being sent", active: atCustomer, demo: { code: code({ sms: { status: "pending", live: false, phone_tail: null } }) } },
   "code-not-sent": { group: "Code", label: "SMS not set up", active: atCustomer, demo: { code: code({ sms: { status: "unavailable", live: false, phone_tail: null }, customer_has_code: true }) } },
