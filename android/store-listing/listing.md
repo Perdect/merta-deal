@@ -35,12 +35,12 @@ How it works
 
 Merta Deal delivers only inside its delivery areas in Merta City, Rajasthan. The delivery charge and every other charge are shown in your cart before you order.
 
-Customer care: support@mertadeal.com, +91 88750 20202
+Customer care: support@mertadeal.com, +91 77280 82707
 
 **Category:** Shopping
 **Tags:** Grocery delivery, Online grocery
 **Email:** support@mertadeal.com
-**Phone:** +91 88750 20202
+**Phone:** +91 77280 82707
 **Website:** https://mertadeal.com
 **Privacy policy:** https://mertadeal.com/privacy
 **Countries:** India only

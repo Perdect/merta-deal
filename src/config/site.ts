@@ -28,7 +28,7 @@ export const site = {
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   locale: "en-IN",
   currency: "INR",
-  supportPhone: "+91 88750 20202",
+  supportPhone: "+91 77280 82707",
   supportEmail: "support@mertadeal.com",
   /** The city as customers write it in Hindi (official spelling first; the common transliteration second). */
   cityHindi: "मेड़ता सिटी",
