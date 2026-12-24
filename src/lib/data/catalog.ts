@@ -24,7 +24,7 @@ const PUBLIC_TTL = 3600; // 1 h (was 10 min until 28 Nov 2026, when the Hobby pl
 const cachedCategories = unstable_cache(async (): Promise<Category[]> => {
   const { data } = await createPublicClient().from("categories").select("*").eq("is_active", true).order("sort_order");
   return (data ?? []) as Category[];
-}, ["categories"], { tags: [CATALOGUE_TAG], revalidate: PUBLIC_TTL });
+}, ["categories-2"], { tags: [CATALOGUE_TAG], revalidate: PUBLIC_TTL });
 export const getCategories = cache(() => cachedCategories());
 
 /**
@@ -198,7 +198,7 @@ export const getHomeBanners = cache(() => cachedBanners());
 
 /* Categories screen ------------------------------------------------------------------------- */
 
-export type CategoryTile = { key: string; label: string; href: string; image: string | null; count: number };
+export type CategoryTile = { key: string; label: string; href: string; image: string | null; /** Up to two product photos of the shelf, most popular first (the Categories screen draws them as a pair). */ images?: string[]; count: number };
 export type CategoryTab = { id: string; slug: string; name: string; image: string | null; color: string | null; count: number; tiles: CategoryTile[] };
 
 /**
@@ -219,27 +219,30 @@ const cachedCategoryTabs = unstable_cache(async (): Promise<CategoryTab[]> => {
   const supabase = createPublicClient();
   const [cats, cards] = await Promise.all([
     cachedCategories(),
-    supabase.from("v_product_cards").select("category_id, image_url, popularity_score").not("inventory_id", "is", null).order("popularity_score", { ascending: false }).limit(2000),
+    supabase.from("v_product_cards").select("category_id, name, image_url, popularity_score").not("inventory_id", "is", null).order("popularity_score", { ascending: false }).limit(2000),
   ]);
   if (cards.error) throw new Error(`category tiles failed: ${cards.error.message}`);
-  const byCat = new Map<string, { count: number; image: string | null }>();
-  for (const r of (cards.data ?? []) as { category_id: string | null; image_url: string | null }[]) {
+  // `images` = the photos of the two most popular products with different names (two sizes of one product look the same).
+  const byCat = new Map<string, { count: number; image: string | null; images: string[]; names: Set<string> }>();
+  for (const r of (cards.data ?? []) as { category_id: string | null; name: string | null; image_url: string | null }[]) {
     if (!r.category_id) continue;
-    const cur = byCat.get(r.category_id) ?? { count: 0, image: null };
+    const cur = byCat.get(r.category_id) ?? { count: 0, image: null, images: [], names: new Set<string>() };
     cur.count += 1; if (!cur.image && r.image_url) cur.image = r.image_url;
+    const name = (r.name ?? "").trim().toLowerCase();
+    if (r.image_url && cur.images.length < 2 && !cur.names.has(name) && !cur.images.includes(r.image_url)) { cur.images.push(r.image_url); cur.names.add(name); }
     byCat.set(r.category_id, cur);
   }
   const parents = cats.filter((c) => !c.parent_id);
   return parents.map((p) => {
     const children = cats.filter((c) => c.parent_id === p.id);
-    const stat = (id: string) => byCat.get(id) ?? { count: 0, image: null };
+    const stat = (id: string) => byCat.get(id) ?? { count: 0, image: null, images: [] as string[] };
     const groups = TILE_GROUPS[p.slug] ?? [];
     const grouped = new Set(groups.flatMap((g) => g.slugs));
     const tiles: (CategoryTile & { sort: number })[] = [];
     for (const c of children) {
       if (grouped.has(c.slug)) continue;
       const s = stat(c.id);
-      if (s.count > 0) tiles.push({ key: c.slug, label: c.name, href: `/c/${c.slug}`, image: s.image ?? c.image_url, count: s.count, sort: c.sort_order });
+      if (s.count > 0) tiles.push({ key: c.slug, label: c.name, href: `/c/${c.slug}`, image: s.image ?? c.image_url, images: s.images, count: s.count, sort: c.sort_order });
     }
     for (const g of groups) {
       const members = children.filter((c) => g.slugs.includes(c.slug));
@@ -253,7 +256,7 @@ const cachedCategoryTabs = unstable_cache(async (): Promise<CategoryTab[]> => {
     tiles.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
     const own = stat(p.id);
     const count = own.count + children.reduce((n, c) => n + stat(c.id).count, 0);
-    return { id: p.id, slug: p.slug, name: p.name, image: p.image_url ?? own.image, color: p.color, count, tiles: tiles.map((t) => ({ key: t.key, label: t.label, href: t.href, image: t.image, count: t.count })) };
+    return { id: p.id, slug: p.slug, name: p.name, image: p.image_url ?? own.image, color: p.color, count, tiles: tiles.map((t) => ({ key: t.key, label: t.label, href: t.href, image: t.image, images: t.images, count: t.count })) };
   });
-}, ["category-tabs"], { tags: [CATALOGUE_TAG], revalidate: PUBLIC_TTL });
+}, ["category-tabs-2"], { tags: [CATALOGUE_TAG], revalidate: PUBLIC_TTL });
 export const getCategoryTabs = cache(() => cachedCategoryTabs());

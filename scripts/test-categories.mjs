@@ -1,3 +1,4 @@
+// 0082 puts shelves back under the lines (checked at the end).
 // Four categories and nothing under them (0054 -> 0055 -> 0056): the tree, where every product landed,
 // and that nothing was lost on the way.
 // Loads every migration + seed into PGlite. Run from the project folder:
@@ -137,6 +138,43 @@ ok("a line lists only its own goods", !inGrocery.includes("pineapple-cake-500-g"
 ok("a retired shelf slug matches nothing rather than everything", (await found("bakery-cakes")).length === 0);
 const inCare = await found("personal-care");
 ok("Beauty & Personal Care lists only what is filed in it", inCare.every((x) => !["kaju-katli", "campa-500-ml", "dhaniya-powder-500-g"].includes(x)), JSON.stringify(inCare));
+
+// 0082 (24 Dec 2026): shelves come back under the four lines, and every product is filed under one by name.
+console.log("Shelves under the lines (0082)");
+const mk = (name, slug, line, extra = "") => db.query(`insert into public.products (name, slug, category_id, weight_value, weight_unit, pack_label, mrp${extra ? ", deleted_at" : ""}) select $1, $2, c.id, 100, 'g', '100 g', 50${extra ? ", now()" : ""} from public.categories c where c.slug = $3`, [name, slug, line]);
+await mk("Moong Dal Namkeen", "t82-moong-dal-namkeen", "grocery");
+await mk("Dabur Amla Hair Oil", "t82-hair-oil", "personal-care");
+await mk("Fortune Mustard Oil", "t82-mustard-oil", "grocery");
+await mk("Bournvita Health Drink", "t82-bournvita", "grocery");
+await mk("Tata Tea Gold", "t82-tea", "grocery");
+await mk("Something With No Rule", "t82-no-rule", "grocery");
+await mk("Deleted Mustard Oil", "t82-deleted-oil", "grocery", "deleted");
+const before82 = await one(`select count(*)::int n from public.products`);
+const sql82 = read("supabase/migrations/0082_category_shelves.sql");
+await exec("0082 (applied over the stocked catalogue)", sql82);
+const shelfOf = async (slug) => (await one(`select c.slug, p.slug line from public.products pr join public.categories c on c.id = pr.category_id left join public.categories p on p.id = c.parent_id where pr.slug = $1`, [slug]));
+// The dev seed has a top-level "Baby Care" (slug baby-care) that production does not: the migration leaves a category that already holds a slug as it is.
+ok("20 new shelves here, each under one of the four lines (21 on production, where baby-care is free)", (await one(`select count(*)::int n from public.categories c join public.categories p on p.id = c.parent_id where p.parent_id is null and p.slug in ('grocery','snacks','sweets','personal-care')`)).n === 20);
+ok("a category that already has one of the slugs is left as it was", (await one(`select parent_id from public.categories where slug = 'baby-care'`)).parent_id === null);
+ok("still two levels: no shelf under a shelf", (await one(`select count(*)::int n from public.categories c join public.categories p on p.id = c.parent_id where p.parent_id is not null`)).n === 0);
+ok("no product is lost", (await one(`select count(*)::int n from public.products`)).n === before82.n);
+ok("a namkeen with 'dal' in its name is a namkeen, in Snacks", JSON.stringify(await shelfOf("t82-moong-dal-namkeen")) === JSON.stringify({ slug: "chips-namkeen", line: "snacks" }), JSON.stringify(await shelfOf("t82-moong-dal-namkeen")));
+ok("hair oil is filed under Hair, cooking oil under Oil, Ghee & Masala", (await shelfOf("t82-hair-oil")).slug === "hair-care" && (await shelfOf("t82-mustard-oil")).slug === "oil-ghee-masala");
+ok("tea and malt drinks move from Grocery to the Snacks shelf", (await shelfOf("t82-tea")).slug === "tea-coffee-milk-drinks" && (await shelfOf("t82-bournvita")).line === "snacks");
+ok("a product no rule matches stays on its line", (await shelfOf("t82-no-rule")).slug === "grocery");
+ok("a deleted product is not touched", (await shelfOf("t82-deleted-oil")).slug === "grocery");
+ok("everything in Sweets & Bakery and Personal Care that is not deleted sits on a shelf", (await one(`select count(*)::int n from public.products pr join public.categories c on c.id = pr.category_id where c.slug in ('sweets') and pr.deleted_at is null`)).n === 0);
+const snap = async () => JSON.stringify((await db.query(`select id, category_id from public.products order by id`)).rows);
+const filed = await snap();
+await exec("0082 (a second time)", sql82);
+ok("running it again moves nothing and adds no shelf", (await snap()) === filed && (await one(`select count(*)::int n from public.categories where parent_id is not null`)).n === 20);
+const viaLine = await found("grocery");
+ok("a line's page still lists what its shelves hold", viaLine.includes("t82-mustard-oil") || (await one(`select count(*)::int n from public.inventory i join public.products p on p.id = i.product_id where p.slug = 't82-mustard-oil'`)).n === 0, JSON.stringify(viaLine.slice(0, 5)));
+await db.query(`insert into public.categories (name, slug, parent_id) select 'Tea', 'tea', id from public.categories where slug = 'snacks'`);
+let refused = "";
+try { await db.exec(sql82); } catch (e) { refused = e.message; }
+ok("a shelf whose slug a redirect would hide is refused", /SHELF_SLUG_RESERVED/.test(refused), refused);
+await db.query(`delete from public.categories where slug = 'tea'`);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

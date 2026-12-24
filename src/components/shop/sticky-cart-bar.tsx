@@ -1,14 +1,14 @@
 "use client";
-import { usePathname } from "next/navigation";
 import { ShoppingBag, ChevronRight } from "lucide-react";
 import { useCartStore } from "@/stores/cart-store";
 import { formatINR } from "@/lib/utils";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { etaText } from "@/lib/eta";
+import { useShopPath } from "./app-view";
 
 /** Floating cart summary shown above the bottom nav when the cart has items (hidden on cart/checkout/orders and the product page, which has its own bar). */
 export function StickyCartBar() {
-  const pathname = usePathname();
+  const pathname = useShopPath();
   const summary = useCartStore((s) => s.summary);
   const count = useCartStore((s) => s.totalCount());
   const openDrawer = useCartStore((s) => s.openDrawer);

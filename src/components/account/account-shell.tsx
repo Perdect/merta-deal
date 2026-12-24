@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type LucideIcon, ShoppingBag, MessageCircleQuestion, MapPin, UserRound, Ticket, Star, Bell, Settings, Wallet, ChevronRight, Store, Bike, LayoutDashboard } from "lucide-react";
+import { type LucideIcon, ShoppingBag, MessageCircleQuestion, MapPin, ClipboardList, Pencil, Ticket, Star, Bell, Settings, Wallet, ChevronRight, Store, Bike, LayoutDashboard } from "lucide-react";
 import { SignOutForm } from "@/components/auth/sign-out-form";
 import { Avatar, Logo } from "@/components/ui/misc";
 import { cn, formatINR } from "@/lib/utils";
@@ -11,7 +11,7 @@ const NAV = [
   { href: "/account/orders", label: "Orders", icon: ShoppingBag },
   { href: "/account/support", label: "Customer Support", icon: MessageCircleQuestion },
   { href: "/account/addresses", label: "Saved Addresses", icon: MapPin },
-  { href: "/account/profile", label: "Profile", icon: UserRound },
+  { href: "/account/requests", label: "Service requests", icon: ClipboardList },
 ];
 const MORE = [
   { href: "/account/coupons", label: "Coupons & offers", icon: Ticket },
@@ -37,15 +37,21 @@ export type WorkspaceLink = { href: string; label: string; icon: keyof typeof WO
 
 /**
  * Account area frame: sidebar (identity, section nav, log out) + content panel.
+ * The profile (name, photo, delete account) is opened by the pencil beside the name (24 Dec 2026, owner): its
+ * row in the list went to Service requests. `preview` is for `/dev-preview/account` only (fixture data, no sign-in).
  * Desktop shows both side by side; on a phone the sidebar is the /account menu and each
  * section opens full-width with its own back button.
  */
-export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, workspace, children }: {
+export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, workspace, preview, children }: {
   name: string | null; phone: string | null; avatarUrl: string | null; walletBalance: number; isGuest: boolean; workspace: WorkspaceLink[]; children: React.ReactNode;
+  /** Development preview only: which screen is showing, and where the links that have a preview lead. */
+  preview?: { root: boolean; current: string; hrefs: Record<string, string> };
 }) {
-  const pathname = usePathname();
-  const isRoot = pathname === "/account";
+  const realPath = usePathname();
+  const pathname = preview ? preview.current : realPath;
+  const isRoot = preview ? preview.root : pathname === "/account";
   const active = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const to = (href: string) => preview?.hrefs[href] ?? href;
 
 
   return (
@@ -53,10 +59,17 @@ export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, w
       <aside className={cn("bg-card md:border-r md:border-line", isRoot ? "block" : "hidden md:block")}>
         <div className="flex items-center gap-4 px-5 pb-4 pt-6 max-lg:pt-[calc(1.5rem+env(safe-area-inset-top))]">
           <Avatar name={name} src={avatarUrl} size={64} className="shrink-0" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate font-display text-2xl font-bold text-ink">{name || (isGuest ? "Guest" : "Add your name")}</p>
             <p className="text-[15px] text-ink-3">{phone ? `+91 ${phone}` : isGuest ? "Not logged in yet" : "No mobile number yet"}</p>
           </div>
+          {/* Edit profile: name, photo and the rest of the profile page. A guest has no profile to edit. */}
+          {isGuest ? null : (
+            <Link href={to("/account/profile")} aria-label="Edit profile" title="Edit profile" aria-current={active("/account/profile") ? "page" : undefined}
+              className={cn("tap flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", active("/account/profile") ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line text-ink-2 hover:bg-surface")}>
+              <Pencil className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
+            </Link>
+          )}
         </div>
         {/* A guest has a cart and maybe an address but no account: one clear way in. /login carries both over. */}
         {isGuest ? (
@@ -69,7 +82,7 @@ export function AccountShell({ name, phone, avatarUrl, walletBalance, isGuest, w
 
 
         <nav aria-label="Account sections" className="mt-4">
-          <ul className="divide-y divide-line border-y border-line">{NAV.map((n) => <Item key={n.href} {...n} current={active(n.href)} />)}</ul>
+          <ul className="divide-y divide-line border-y border-line">{NAV.map((n) => <Item key={n.href} {...n} href={to(n.href)} current={active(n.href)} />)}</ul>
           {workspace.length ? <ul className="border-b border-line">{workspace.map((w) => <Item key={w.href} href={w.href} label={w.label} icon={WORKSPACE_ICON[w.icon]} current={active(w.href)} />)}</ul> : null}
           <p className="px-6 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-3">More</p>
           <ul>

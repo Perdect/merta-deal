@@ -1,7 +1,23 @@
 "use client";
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { chromeFor, type Chrome } from "@/lib/page-chrome";
+
+/**
+ * The path of the page on screen, for everything the shop frame decides by page (which bars show, which tab is
+ * lit). It is the address, except while a product is open as a sheet over a page (`ProductSheet`): the address
+ * is then the product's, but the page is still the one underneath, and its bars must not change behind the sheet.
+ * Only for components the shop layout renders itself (it reads that layout's `@modal` slot); elsewhere it is
+ * simply the address.
+ */
+export function useShopPath() {
+  const pathname = usePathname();
+  const slot = useSelectedLayoutSegment("modal");
+  const sheet = slot !== null && pathname.startsWith("/p/");
+  const [page, setPage] = React.useState(pathname);
+  if (!sheet && page !== pathname) setPage(pathname);
+  return sheet ? page : pathname;
+}
 
 /**
  * One piece of the site chrome (header, footer, cart bar, bottom tabs), shown or stepped aside per
@@ -9,14 +25,14 @@ import { chromeFor, type Chrome } from "@/lib/page-chrome";
  * and fixed children behaving exactly as if unwrapped.
  */
 export function ChromePart({ part, children }: { part: keyof Chrome; children: React.ReactNode }) {
-  const show = chromeFor(usePathname())[part];
+  const show = chromeFor(useShopPath())[part];
   // The bottom tabs only exist below md; everything else switches below lg.
   return <div className={show ? "contents" : part === "bottomNav" ? "contents max-md:hidden" : "contents max-lg:hidden"}>{children}</div>;
 }
 
 /** Bottom padding for the docked tabs when the page has no footer to carry it (phones only). */
 export function NavSpacer() {
-  const c = chromeFor(usePathname());
+  const c = chromeFor(useShopPath());
   if (!c.bottomNav || c.footer) return null;
   return <div aria-hidden className="md:hidden" style={{ height: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 12px)" }} />;
 }
@@ -29,7 +45,7 @@ export function NavSpacer() {
  * tabs and 8 px of air, less the 16 px the footer already keeps clear of the tabs.
  */
 export function BuyBarSpacer() {
-  if (!usePathname().startsWith("/p/")) return null;
+  if (!useShopPath().startsWith("/p/")) return null;
   return <div aria-hidden className="h-22 bg-card md:hidden" />;
 }
 

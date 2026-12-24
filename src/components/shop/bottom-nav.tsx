@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Home, LayoutGrid, Search, User, type LucideIcon } from "lucide-react";
 import { customerNav } from "@/config/site";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { useMeStore } from "@/stores/me-store";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
+import { useShopPath } from "./app-view";
 
 const ICONS: Record<string, LucideIcon> = { home: Home, grid: LayoutGrid, search: Search, user: User };
 
@@ -18,7 +18,7 @@ const ICONS: Record<string, LucideIcon> = { home: Home, grid: LayoutGrid, search
  */
 export function BottomNav() {
   const unread = useMeStore((s) => s.me?.unread ?? 0);
-  const pathname = usePathname();
+  const pathname = useShopPath();
   const keyboard = useKeyboardOpen();
   const matches = (m: string) => (m === "/" ? pathname === "/" : pathname === m || pathname.startsWith(m.endsWith("/") ? m : `${m}/`));
   const activeHref = customerNav.find((i) => i.match.some(matches))?.href;

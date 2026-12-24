@@ -48,6 +48,17 @@ export function CategoryBrowser({ tabs, initial, products, signedIn }: { tabs: C
     try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ url: window.location.pathname + window.location.search, y: window.scrollY, at: Date.now() })); } catch { /* ignore */ }
   };
   const refs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  // Opened on a line from its tile: its chip may be off the edge of the row on a phone; bring it to the middle
+  // (the row only, never the page).
+  React.useEffect(() => {
+    const el = active ? refs.current[active] : null;
+    const rail = el?.closest<HTMLElement>("[role=tablist]");
+    if (!el || !rail || rail.scrollWidth <= rail.clientWidth) return;
+    const c = el.getBoundingClientRect(); const r = rail.getBoundingClientRect();
+    rail.scrollTo({ left: rail.scrollLeft + c.left - r.left - (r.width - c.width) / 2, behavior: "instant" as ScrollBehavior });
+    // Once, for the line the screen opened on: picking another chip moves the row itself (`select`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const top = React.useRef<HTMLDivElement>(null);
   // The panel a customer switches to fades in; the one the page arrives with is simply there.
   const [switched, setSwitched] = React.useState(false);

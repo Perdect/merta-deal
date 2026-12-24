@@ -42,11 +42,13 @@ export function ShareButton({ name, price, className }: { name: string; price?: 
  * Edge-to-edge swipeable gallery on phones (Back / Share / Cart live in the page's AppBar), a plain
  * framed gallery with thumbnails on desktop.
  */
-export function ProductHero({ images, name, brand, packSize, badge, dimmed, rail, children }: {
+export function ProductHero({ images, name, brand, packSize, badge, dimmed, rail, sheet, children }: {
   images: string[]; name: string; brand?: string | null; packSize?: string | null; price: number; mrp: number;
   /** Keep the desktop thumbnail column for a single photo too: another size of this product has several, and the
    *  photo (and Add to Cart under it) must not change size when the shopper switches between them. */
   rail?: boolean;
+  /** Drawn inside the product sheet (a dialog from md up): the photo is tied to the dialog's height, not the page's. */
+  sheet?: boolean;
   /** Where "back" goes when the page was opened directly (no history). */
   backHref: string;
   /** Top-left corner of the photo: the saving, or that the product is out of stock. Never takes a tap. */
@@ -94,7 +96,7 @@ export function ProductHero({ images, name, brand, packSize, badge, dimmed, rail
                     sits above the column until the page is scrolled (40 px more), so Add to Cart is on screen
                     when the page opens as well. The picture is contained, so it is never cropped. Same condition
                     as the sticky column in `p/[slug]/page.tsx`. */}
-                <ProductImage image={src} brand={brand} productName={name} packSize={packSize} className={cn("aspect-square w-full md:[@media(min-height:480px)]:max-h-[calc(100dvh-var(--header-h,69px)-116px)] lg:[@media(min-height:480px)]:max-h-[calc(100dvh-var(--header-h,69px)-156px)]", dimmed && "opacity-60")} rounded="rounded-none" sizes="(max-width: 768px) 100vw, 560px" priority={i === 0} />
+                <ProductImage image={src} brand={brand} productName={name} packSize={packSize} className={cn("aspect-square w-full", sheet ? "md:[@media(min-height:480px)]:max-h-[calc(min(92dvh,900px)-140px)]" : "md:[@media(min-height:480px)]:max-h-[calc(100dvh-var(--header-h,69px)-116px)] lg:[@media(min-height:480px)]:max-h-[calc(100dvh-var(--header-h,69px)-156px)]", dimmed && "opacity-60")} rounded="rounded-none" sizes="(max-width: 768px) 100vw, 560px" priority={i === 0} />
               </div>
             ))}
           </div>

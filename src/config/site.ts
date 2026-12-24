@@ -45,7 +45,7 @@ export const site = {
 /** Mobile bottom navigation. Cart lives in the header and the floating cart bar; orders inside Account. */
 export const customerNav = [
   { href: "/", label: "Home", icon: "home", match: ["/"] },
-  { href: "/categories", label: "Categories", icon: "grid", match: ["/categories", "/c/", "/p/"] },
+  { href: "/categories", label: "Categories", icon: "grid", match: ["/categories", "/c/"] },
   { href: "/search", label: "Search", icon: "search", match: ["/search"] },
   { href: "/account", label: "Account", icon: "user", match: ["/account", "/orders", "/login", "/track"] },
 ] as const;

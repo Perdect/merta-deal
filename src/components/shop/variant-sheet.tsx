@@ -28,7 +28,7 @@ export function VariantSheet({ open, onClose, name, options, signedIn }: { open:
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     onClose();
-    afterOverlayClose(() => router.push(`/p/${slug}`));
+    afterOverlayClose(() => router.push(`/p/${slug}`, { scroll: false }));
   };
   return (
     <Modal open={open} onClose={onClose} title={<span className="line-clamp-2">{name}</span>} className="sm:max-w-[26rem] [&_button[title=Close]]:bg-surface-2 [&_button[title=Close]]:h-11 [&_button[title=Close]]:w-11 [&_button[title=Close]]:shrink-0">

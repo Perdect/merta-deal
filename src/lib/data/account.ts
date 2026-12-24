@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import type { Address, Coupon, Notification, Profile } from "@/types/app";
+import type { MyServiceRequest } from "@/lib/service-requests";
 
 export const getMyProfile = cache(async (): Promise<Profile | null> => {
   const [supabase, user] = await Promise.all([createClient(), getAuthUser()]);
@@ -95,4 +96,21 @@ export const getTicket = cache(async (id: string) => {
   if (!ticket) return null;
   const { data: messages } = await supabase.from("support_messages").select("*").eq("ticket_id", id).order("created_at");
   return { ticket, messages: messages ?? [] };
+});
+
+/**
+ * The signed-in customer's own service requests (0081, `my_service_requests`): `on` with the list,
+ * `not_migrated` while the function is not in the database yet (the screen then says the list is not switched
+ * on, never "no requests"), `error` when the read failed.
+ */
+export type MyServiceRequestsRead = { state: "on"; requests: MyServiceRequest[] } | { state: "not_migrated" } | { state: "error" };
+export const getMyServiceRequests = cache(async (): Promise<MyServiceRequestsRead> => {
+  const supabase = await createClient();
+  try {
+    // The generated types do not know this function until `pnpm gen:types` is run after the migration.
+    const { data, error } = await (supabase.rpc as unknown as (fn: string) => Promise<{ data: unknown; error: { message: string } | null }>)("my_service_requests");
+    if (error) return /could not find the function|PGRST202|function .* does not exist|schema cache/i.test(error.message) ? { state: "not_migrated" } : { state: "error" };
+    const list = (data as { requests?: unknown } | null)?.requests;
+    return Array.isArray(list) ? { state: "on", requests: list as MyServiceRequest[] } : { state: "error" };
+  } catch { return { state: "error" }; }
 });

@@ -10,6 +10,42 @@ export const KIND_LABEL: Record<RequestKind, string> = { gift_order: "Gift order
 export const URGENCY_LABEL: Record<RequestUrgency, string> = { asap: "As soon as possible", today: "Later today", scheduled: "On a date and time" };
 export const STATUS_LABEL: Record<RequestStatus, string> = { new: "New", contacted: "Contacted", confirmed: "Confirmed", completed: "Completed", cancelled: "Cancelled" };
 
+/**
+ * The same five statuses in the customer's words (Account → Service requests). A request is not a booking:
+ * "Received" promises a call, never a delivery, and nothing here states a time.
+ */
+export const CUSTOMER_STATUS: Record<RequestStatus, { label: string; line: string }> = {
+  new: { label: "Received", line: "We have your request. Our team will call you to confirm the details and the charge." },
+  contacted: { label: "In discussion", line: "We have spoken to you about this. It is not confirmed yet." },
+  confirmed: { label: "Confirmed", line: "Confirmed. We will deliver as agreed with you on the call." },
+  completed: { label: "Completed", line: "This request has been completed." },
+  cancelled: { label: "Cancelled", line: "This request was cancelled." },
+};
+/** The steps a request moves through, for the progress line; a cancelled one shows no steps. */
+export const CUSTOMER_STEPS: { status: RequestStatus; label: string }[] = [{ status: "new", label: "Received" }, { status: "contacted", label: "Contacted" }, { status: "confirmed", label: "Confirmed" }, { status: "completed", label: "Completed" }];
+
+/**
+ * The kinds a customer can start from their account (the + on Account → Service requests), in the order shown,
+ * with the heading and button the form carries there. The Hindi line is the one the kind's public page uses.
+ */
+export const NEW_REQUEST_OPTIONS: { kind: RequestKind; label: string; blurb: string; title: string; hindi: string; submit: string }[] = [
+  { kind: "gift_order", label: "Gift", blurb: "Birthday, anniversary or any occasion", title: "Tell us about your gift", hindi: "गिफ्ट की जानकारी भरें, हम कॉल करके पक्का करेंगे।", submit: "Send gift request" },
+  { kind: "cake_order", label: "Cake", blurb: "Made to order, with a name or message", title: "Tell us about your cake", hindi: "मौका, वज़न, फ्लेवर और तारीख बताइए।", submit: "Send cake request" },
+  { kind: "sweets_order", label: "Sweets", blurb: "Mithai boxes for home or gifting", title: "Tell us what you'd like", hindi: "कौन सी मिठाई और कितनी चाहिए, यहाँ लिखें।", submit: "Send sweets request" },
+  { kind: "food_order", label: "Food", blurb: "Meals and fast food, taken by request", title: "Tell us what you'd like to eat", hindi: "क्या खाना चाहिए, किस समय और कहाँ, यहाँ लिखें।", submit: "Send food request" },
+  { kind: "bulk_quote", label: "Bulk order", blurb: "Many boxes or hampers: ask for a quotation", title: "Request a quotation", hindi: "संख्या, तारीख और जगह बताइए, हम कोटेशन भेजेंगे।", submit: "Request quotation" },
+  { kind: "delivery_order", label: "Urgent delivery", blurb: "Something the shop doesn't list, brought to you", title: "Request fast delivery", hindi: "क्या और कहाँ चाहिए, यहाँ भरें। समय और शुल्क हम पहले बताएंगे।", submit: "Request fast delivery" },
+  { kind: "pickup_drop", label: "Pickup and drop", blurb: "A rider to carry a parcel within the city", title: "Check availability and request a pickup", hindi: "पिकअप और ड्रॉप की जानकारी भरें। यह बुकिंग नहीं है, हम पहले पुष्टि करेंगे।", submit: "Check availability" },
+];
+
+/** One of the customer's own requests, as `my_service_requests()` (0081) returns it. No staff note, no handler. */
+export type MyServiceRequest = {
+  id: string; request_number: string; kind: RequestKind; status: RequestStatus; item_type: string; quantity: string | null; occasion: string | null;
+  pickup_location: string | null; drop_location: string; destination: RequestDestination; place_name: string | null; place_detail: string | null; via_reception: boolean;
+  recipient_name: string | null; gift_message: string | null; preferred_at: string | null; urgency: RequestUrgency; notes: string | null;
+  quoted_charge: number | null; created_at: string; updated_at: string;
+};
+
 export const REQUEST_DESTINATIONS = ["home", "hotel", "office", "other"] as const;
 export type RequestDestination = (typeof REQUEST_DESTINATIONS)[number];
 export const REQUEST_DESTINATION_LABEL: Record<RequestDestination, string> = { home: "Home", hotel: "Hotel", office: "Office", other: "Other" };

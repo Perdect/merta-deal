@@ -53,6 +53,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   // A brand-new category with nothing listed yet and no filters applied reads as "coming soon", not "no products found".
   const fresh = !LISTING_FILTER_KEYS.some((k) => sp[k] != null && sp[k] !== "");
   const [result, brands, lines] = await Promise.all([searchAllProducts(listingParams), getBrands(), getCategoryTabs()]);
+  // A shelf's page carries its sister shelves as chips (the ones with something on sale), so a customer moves along
+  // the line without going back to Categories; `replace` keeps Back one step from where they came.
+  const siblings = parent ? lines.find((l) => l.slug === parent.slug)?.tiles ?? [] : [];
   const seo = CATEGORY_SEO[slug];
   const crumbs = [{ name: "Home", url: `${site.url}/` }, ...(parent ? [{ name: parent.name, url: `${site.url}/c/${parent.slug}` }] : []), { name: category.name, url: `${site.url}/c/${slug}` }];
   const jsonLd = {
@@ -79,6 +82,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
       ) : null}
       <div className="order-5 min-w-0">
+        {siblings.length > 1 ? (
+          <nav aria-label={`More in ${parent?.name ?? "this line"}`} className="scroll-x -mx-4 mb-3 scroll-pl-4 px-4 sm:mx-0 sm:scroll-pl-0 sm:px-0">
+            {siblings.map((x) => <Link key={x.key} href={x.href} replace aria-current={x.key === slug ? "page" : undefined} className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-3.5 text-sm font-semibold ${x.key === slug ? "border-brand-600 bg-brand-50 text-brand-800" : "border-line-2 bg-card text-ink-2 hover:border-brand-500 hover:text-brand-700"}`}>{x.label}</Link>)}
+          </nav>
+        ) : null}
         {children.length ? (
           <div className="scroll-x -mx-4 mb-3 scroll-pl-4 px-4 sm:mx-0 sm:scroll-pl-0 sm:px-0">
             {children.map((c) => <Link key={c.id} href={`/c/${c.slug}`} className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-line-2 bg-card px-3.5 text-sm font-medium text-ink-2 hover:border-brand-500 hover:text-brand-700">{c.name}</Link>)}

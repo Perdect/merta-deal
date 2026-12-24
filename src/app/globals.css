@@ -75,6 +75,8 @@
   --animate-slide-in-left: slide-in-left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-panel-in: panel-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-pop: pop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* The product sheet. `backwards`: no transform is left on the panel once it has arrived. */
+  --animate-sheet-up: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
   --animate-shimmer: shimmer 1.4s linear infinite;
   --animate-float: float 5s ease-in-out infinite;
@@ -121,6 +123,7 @@
   @keyframes panel-in { from { opacity: 0; transform: translateX(32px) } to { opacity: 1; transform: translateX(0) } }
   @keyframes slide-in-right { from { opacity: 0; transform: translateX(24px) } to { opacity: 1; transform: translateX(0) } }
   @keyframes pop { from { opacity: 0; transform: scale(0.96) } to { opacity: 1; transform: scale(1) } }
+  @keyframes sheet-up { from { transform: translateY(100%) } to { transform: translateY(0) } }
   @keyframes pulse-soft { 0%, 100% { opacity: 1 } 50% { opacity: 0.55 } }
   @keyframes shimmer { from { background-position: -600px 0 } to { background-position: 600px 0 } }
   @keyframes float { 0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)) } 50% { transform: translateY(-10px) rotate(var(--tilt, 0deg)) } }

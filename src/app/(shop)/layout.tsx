@@ -4,6 +4,7 @@ import { Header } from "@/components/shop/header";
 import { BottomNav } from "@/components/shop/bottom-nav";
 import { BuyBarSpacer, ChromePart, NavHistory, NavSpacer } from "@/components/shop/app-view";
 import { MeProvider } from "@/components/shop/me-provider";
+import { ProductPeek } from "@/components/shop/product-sheet";
 import { StickyCartBar } from "@/components/shop/sticky-cart-bar";
 import { FreeDeliveryToast } from "@/components/shop/free-delivery-toast";
 import { CartDrawerLazy } from "@/components/shop/cart-drawer-lazy";
@@ -19,7 +20,9 @@ import { ReferralCapture } from "@/components/account/referral-capture";
  * the data cache, so the catalogue pages are static and served from the CDN. Who is signed in, their
  * cart, addresses and unread count arrive through `MeProvider` (`/api/me`) once the page is on screen.
  */
-export default async function ShopLayout({ children }: { children: React.ReactNode }) {
+export default async function ShopLayout({ children, modal }: { children: React.ReactNode;
+  /** The `@modal` slot: a product opened from inside the app, as a sheet over this page (see `ProductSheet`); nothing otherwise. */
+  modal: React.ReactNode }) {
   // Delivery ETA is a business rule: it comes from the `settings` table, never the markup.
   const [settings, activeCategories, searchHints] = await Promise.all([getPublicSettings(), getActiveCategorySlugs(), getSearchHints()]);
   const num = (k: string, d: number) => { const v = Number(settings[k]); return Number.isFinite(v) && v > 0 ? v : d; };
@@ -31,6 +34,8 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <NavHistory />
       <ChromePart part="header"><Header defaultEta={defaultEta} searchHints={searchHints} /></ChromePart>
       <main className="mx-auto w-full max-w-6xl flex-1 pb-2 sm:px-6 md:pb-10">{children}</main>
+      {modal}
+      <ProductPeek />
       <ChromePart part="footer"><Footer social={socialLinks(settings)} categories={[...activeCategories]} /></ChromePart>
       <BuyBarSpacer />
       <ChromePart part="cartBar"><StickyCartBar /></ChromePart>

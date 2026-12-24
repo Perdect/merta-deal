@@ -23,6 +23,8 @@ import { cardSize, sizeName, sizeSoldOut } from "@/lib/pack";
  * A product that comes in several sizes is still one card. It names one size (`cardSize`) and shows that
  * size's price, MRP, saving and stock; its button reads "ADD · N options" and opens the size sheet
  * (`PackSelector`) instead of adding anything.
+ *
+ * The links open the product as a sheet over this screen (`ProductSheet`), so they never scroll the page.
  */
 export function ProductCard({ product, signedIn, className, priority }: { product: ProductCardType; signedIn?: boolean; className?: string; priority?: boolean; showStore?: boolean }) {
   const href = `/p/${product.slug}`;
@@ -40,7 +42,7 @@ export function ProductCard({ product, signedIn, className, priority }: { produc
   return (
     <article className={cn("reveal group relative flex flex-col rounded-[14px] border border-line bg-card p-2 transition-[border-color,box-shadow,translate] duration-200 hover:border-brand-200 hover:shadow-card md:hover:-translate-y-1 motion-reduce:transition-none motion-reduce:translate-none", className)}>
       <div className="relative">
-        <Link href={href} aria-label={product.name} className="block rounded-[10px] focus-visible:outline-2 focus-visible:outline-brand-600">
+        <Link href={href} scroll={false} aria-label={product.name} className="block rounded-[10px] focus-visible:outline-2 focus-visible:outline-brand-600">
           <ProductImage image={product.image_url} brand={product.brand_name} productName={product.name} packSize={product.pack_label} fallbackImage={product.images?.[0] ?? null} className={cn("aspect-square w-full", soldOut && "opacity-55 grayscale-[35%]")} rounded="rounded-[10px]" priority={priority} sizes="(max-width: 640px) 45vw, (max-width: 1280px) 22vw, 180px" />
         </Link>
         {/* Corner marks never take the tap: the whole photo stays one link to the product. */}
@@ -53,7 +55,7 @@ export function ProductCard({ product, signedIn, className, priority }: { produc
       </div>
 
       <div className="flex flex-1 flex-col px-0.5 pt-2">
-        <Link href={href} className="tap line-clamp-2 text-[13px] font-semibold leading-[1.25] text-ink hover:text-brand-800">{product.name}</Link>
+        <Link href={href} scroll={false} className="tap line-clamp-2 text-[13px] font-semibold leading-[1.25] text-ink hover:text-brand-800">{product.name}</Link>
         {packLabel ? <p className="mt-1 max-w-full self-start truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-ink-2">{packLabel}</p> : null}
         {lowStock ? <p className="mt-1 text-[11px] font-semibold leading-tight text-saffron-700">Only {size.stock_qty} left</p> : null}
         {/* If the price and the control ever cannot share a line (a four-figure price beside the stepper

@@ -34,10 +34,16 @@ type Outcome = { saved: boolean; reference: string | null; message: string };
  * is honest either way: if the database can't take the request the customer is told and handed the same
  * details as a ready WhatsApp message and a call button.
  */
-export function ServiceRequestForm({ kind, title, hindi, submit, whatsapp, tel, phone, destination = "home", context }: { kind: RequestKind; title: string; hindi: string; submit: string; whatsapp: string | null; tel: string; phone: string; destination?: RequestDestination; context?: string }) {
+export function ServiceRequestForm({ kind, title, hindi, submit, whatsapp, tel, phone, destination = "home", context, initial, bare, sample, onSaved }: {
+  kind: RequestKind; title: string; hindi: string; submit: string; whatsapp: string | null; tel: string; phone: string; destination?: RequestDestination; context?: string;
+  /** The signed-in customer's own name and mobile, to start the two fields with (Account → Service requests). */ initial?: { name?: string | null; phone?: string | null };
+  /** Inside a sheet that already frames it: no card border or shadow of its own. */ bare?: boolean;
+  /** Development preview only: the form can be filled in but nothing is sent. */ sample?: boolean;
+  /** Called once the request is saved (the account list re-reads itself). */ onSaved?: () => void;
+}) {
   const bulk = kind === "bulk_quote";
   const c = COPY[kind];
-  const [f, setF] = React.useState({ name: "", phone: "", item: "", drop: "", pickup: "", quantity: "", occasion: "", preferred: "", urgency: (bulk ? "scheduled" : "today") as RequestUrgency, notes: "", website: "", destination: destination as RequestDestination, placeName: "", placeDetail: "", recipientName: "", recipientPhone: "", giftMessage: "" });
+  const [f, setF] = React.useState({ name: initial?.name ?? "", phone: (initial?.phone ?? "").replace(/\D/g, "").slice(-10), item: "", drop: "", pickup: "", quantity: "", occasion: "", preferred: "", urgency: (bulk ? "scheduled" : "today") as RequestUrgency, notes: "", website: "", destination: destination as RequestDestination, placeName: "", placeDetail: "", recipientName: "", recipientPhone: "", giftMessage: "" });
   const [reception, setReception] = React.useState(false);
   const [forOther, setForOther] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -52,6 +58,7 @@ export function ServiceRequestForm({ kind, title, hindi, submit, whatsapp, tel, 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    if (sample) { setError("This is a sample screen: nothing was sent."); return; }
     setBusy(true); setError(null);
     const input: ServiceRequestInput = {
       kind, name: f.name, phone: f.phone.replace(/\D/g, "").slice(-10), item: f.item, drop: f.drop, pickup: f.pickup || undefined, quantity: f.quantity || undefined, occasion: f.occasion || undefined,
@@ -65,6 +72,7 @@ export function ServiceRequestForm({ kind, title, hindi, submit, whatsapp, tel, 
       const r = await submitServiceRequestAction(input, f.website);
       if (!r.ok) { setError(r.error); return; }
       setOutcome({ ...r.data, message: requestMessage(input, needsTime ? when(f.preferred) : null, r.data.reference) });
+      if (r.data.saved) onSaved?.();
     } catch {
       setOutcome({ saved: false, reference: null, message: requestMessage(input, needsTime ? when(f.preferred) : null) });
     } finally { setBusy(false); }
@@ -93,7 +101,7 @@ export function ServiceRequestForm({ kind, title, hindi, submit, whatsapp, tel, 
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-2xl border border-line bg-card p-4 shadow-card sm:p-6">
+    <form onSubmit={onSubmit} className={bare ? undefined : "rounded-2xl border border-line bg-card p-4 shadow-card sm:p-6"}>
       <h2 className="font-display text-lg font-bold text-ink">{title}</h2>
       <p lang="hi" className="mt-0.5 text-sm text-ink-3">{hindi}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">

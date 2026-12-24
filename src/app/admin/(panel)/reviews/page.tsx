@@ -14,7 +14,7 @@ const TAB_LABEL: Record<string, string> = { pending: "To moderate", approved: "A
 const TARGET_LABEL: Record<string, string> = { product: "Product", delivery: "Delivery" };
 
 function Target({ r }: { r: ReviewRow }) {
-  const link = r.target === "product" && r.product ? <Link href={`/p/${r.product.slug}`} className="font-medium text-brand-700 hover:underline">{r.product.name}</Link>
+  const link = r.target === "product" && r.product ? <a href={`/p/${r.product.slug}`} target="_blank" rel="noopener" className="font-medium text-brand-700 hover:underline">{r.product.name}</a>
     : r.target === "delivery" && r.rider ? <Link href={`/admin/riders/${r.rider.id}`} className="font-medium text-brand-700 hover:underline">{r.rider.user?.full_name ?? "Rider"}</Link>
         : <span className="text-ink-4">Removed</span>;
   return <span className="block min-w-0 max-w-[220px] truncate text-sm"><span className="text-ink-3">{TARGET_LABEL[r.target] ?? r.target}: </span>{link}</span>;

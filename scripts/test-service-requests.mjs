@@ -1,4 +1,5 @@
-// Service request checks (0039): who can submit and read, validation, repeat limits, admin notice, admin updates.
+// Service request checks (0039): who can submit and read, validation, repeat limits, admin notice, admin updates;
+// 0081: a customer reading their own requests.
 // Loads every migration + seed into PGlite. Run from the project folder:
 //   node scripts/test-service-requests.mjs "$PWD"
 import { PGlite } from "@electric-sql/pglite";
@@ -101,6 +102,40 @@ const stamp = async () => JSON.stringify((await asRole("authenticated", ADMIN, `
 const before = await stamp();
 await asRole("authenticated", ADMIN, UPD, [req, "contacted", null, null]);
 ok("handling a request changes the version the dashboard watches", (await stamp()) !== before);
+
+// 0081: a customer reads their own requests (Account -> Service requests).
+console.log("Own requests (0081)");
+const U1 = "8a000000-0000-4000-8000-000000000081", U2 = "8a000000-0000-4000-8000-000000000082", U3 = "8a000000-0000-4000-8000-000000000083";
+const mkUser = (id, email, phone, confirmed) => db.query(`insert into auth.users (id, email, phone, phone_confirmed_at) values ($1, $2, $3, $4)`, [id, email, phone, confirmed ? new Date().toISOString() : null]);
+await mkUser(U1, "own-0081-a@example.com", "919876500081", true);   // proved 98765 00081 by OTP
+await mkUser(U2, "own-0081-b@example.com", "919876500082", true);
+await mkUser(U3, "own-0081-c@example.com", "919876500081", false);  // the same digits, never confirmed
+const MINE = `select public.my_service_requests() r`;
+const mine = async (uid) => { const r = await asRole("authenticated", uid, MINE); return r.rows ? r.rows[0].r.requests : r; };
+const numbers = async (uid) => { const l = await mine(uid); return Array.isArray(l) ? l.map((x) => x.request_number) : l; };
+const signedOut = (await submit({ kind: "gift_order", phone: "9876500081", item: "Birthday hamper", pickup: null })).rows[0].r.request_number;      // before signing in, own number
+const signedIn = (await asRole("authenticated", U1, SUBMIT, ["cake_order", "Asha", "9876500099", "Eggless cake", "Station Road", null, null, null, "today"])).rows?.[0].r.request_number; // signed in, another contact number
+const others = (await submit({ kind: "sweets_order", phone: "9876500082", item: "Kaju katli", pickup: null })).rows[0].r.request_number;
+ok("a request sent while signed in is recorded", typeof signedIn === "string", JSON.stringify(signedIn));
+const l1 = await numbers(U1);
+ok("the customer sees the request sent while signed in", Array.isArray(l1) && l1.includes(signedIn), JSON.stringify(l1));
+ok("and the one sent before signing in with the number they proved by OTP", Array.isArray(l1) && l1.includes(signedOut), JSON.stringify(l1));
+ok("never another customer's request", Array.isArray(l1) && !l1.includes(others) && !l1.includes(num), JSON.stringify(l1));
+ok("newest first", Array.isArray(l1) && l1[0] === signedIn, JSON.stringify(l1));
+const l2 = await numbers(U2);
+ok("the other customer sees only their own", JSON.stringify(l2) === JSON.stringify([others]), JSON.stringify(l2));
+const l3 = await numbers(U3);
+ok("a number that was never confirmed by OTP matches nothing", Array.isArray(l3) && l3.length === 0, JSON.stringify(l3));
+await db.query(`update public.profiles set phone = '9876500082' where id = $1`, [U3]);
+ok("a number typed on a profile matches nothing either", (await numbers(U3)).length === 0);
+const ownId = (await db.query(`select id from public.service_requests where request_number = $1`, [signedOut])).rows[0].id;
+await asRole("authenticated", ADMIN, UPD, [ownId, "confirmed", 450, "internal: call after 5 pm"]);
+const ownRow = (await mine(U1)).find((x) => x.request_number === signedOut);
+ok("the status staff set and the charge told to the customer come through", ownRow?.status === "confirmed" && Number(ownRow?.quoted_charge) === 450, JSON.stringify(ownRow));
+ok("the staff note, the handler, the receiver's number and the caller's own number do not", ownRow && !("admin_note" in ownRow) && !("handled_by" in ownRow) && !("recipient_phone" in ownRow) && !("customer_phone" in ownRow) && !JSON.stringify(ownRow).includes("internal:"), JSON.stringify(ownRow));
+ok("signed out: refused", /FORBIDDEN|permission denied/i.test((await asRole("anon", null, MINE)).error ?? ""));
+ok("the table itself is still closed to a customer", (await asRole("authenticated", U1, `select 1 from public.service_requests`)).rows?.length === 0);
+ok("the list is capped", (await asRole("authenticated", U1, `select jsonb_array_length(public.my_service_requests(1) -> 'requests') n`)).rows?.[0].n === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

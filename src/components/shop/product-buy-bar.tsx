@@ -14,11 +14,13 @@ import { resolveOffer } from "./product-offer";
 import { formatINR } from "@/lib/utils";
 
 /**
- * Add to Cart for the product page: floats above the dock on mobile, sits under the gallery on
+ * Add to Cart for the product page and the product sheet: floats above the dock on mobile, sits under the gallery on
  * desktop. After adding it becomes a stepper + "Go to cart", both backed by the server cart.
  * Quantity is in packs (pack size shown under the stepper); the + stops at the product's limit.
  */
-export function ProductBuyBar({ product, signedIn: signedInProp }: { product: ProductDetail; signedIn?: boolean }) {
+export function ProductBuyBar({ product, signedIn: signedInProp, sheet }: { product: ProductDetail; signedIn?: boolean;
+  /** Inside the product sheet, which covers the bottom tabs: the bar sits on the screen's bottom edge instead of above them. */
+  sheet?: boolean }) {
   const signedInStore = useSignedIn();
   const signedIn = signedInProp ?? signedInStore;
   const router = useRouter();
@@ -56,7 +58,7 @@ export function ProductBuyBar({ product, signedIn: signedInProp }: { product: Pr
 
   return (
     <>
-      <div className="fixed inset-x-3 z-40 md:static md:inset-auto" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom) + 8px)" }}>
+      <div className="fixed inset-x-3 z-40 md:static md:inset-auto" style={{ bottom: sheet ? "calc(var(--safe-bottom) + 10px)" : "calc(var(--bottom-nav-h) + var(--safe-bottom) + 8px)" }}>
         <div className="rounded-2xl border border-line bg-card p-2 shadow-float md:border-0 md:bg-transparent md:p-0 md:shadow-none">
           {qty > 0 && offer ? (
             <div className="flex items-center gap-2">
