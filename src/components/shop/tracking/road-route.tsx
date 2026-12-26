@@ -67,13 +67,13 @@ export function useRoadRoute(from: Point | null, to: Point | null): RoadRoute | 
  * The route drawn the way delivery apps draw it: a thick line in the brand green over a white casing, so
  * it reads on any map colour. `muted` draws it lighter (the part of the trip still ahead of a pickup).
  */
-export function RoadRouteLine({ route, muted = false }: { route: RoadRoute; muted?: boolean }) {
+export function RoadRouteLine({ route, muted = false, tone = "green" }: { route: RoadRoute; muted?: boolean; /** The rider app draws its route in blue (26 Dec 2026); the customer's tracking map keeps the brand green. */ tone?: "green" | "blue" }) {
   const map = useMap();
   React.useEffect(() => {
     if (!map || route.path.length < 2) return;
     const casing = new google.maps.Polyline({ map, path: route.path, clickable: false, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeWeight: 9, zIndex: 2 });
-    const line = new google.maps.Polyline({ map, path: route.path, clickable: false, strokeColor: muted ? "#7cb87f" : "#15803d", strokeOpacity: 1, strokeWeight: 5, zIndex: 3 });
+    const line = new google.maps.Polyline({ map, path: route.path, clickable: false, strokeColor: tone === "blue" ? (muted ? "#93b4f5" : "#2563eb") : muted ? "#7cb87f" : "#15803d", strokeOpacity: 1, strokeWeight: 5, zIndex: 3 });
     return () => { casing.setMap(null); line.setMap(null); };
-  }, [map, route, muted]);
+  }, [map, route, muted, tone]);
   return null;
 }

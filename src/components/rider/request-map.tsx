@@ -45,9 +45,9 @@ export function RequestMap({ shop, drop, rider, route, className, children }: { 
           onTilesLoaded={() => { if (!isKeyRefused()) setTiles(true); }} className="h-full w-full">
           {tiles ? (
             <>
-              {route ? <RoadRouteLine route={route} /> : null}
+              {route ? <RoadRouteLine route={route} tone="blue" /> : null}
               <AdvancedMarker position={shop} title="Warehouse">{pin("#15803d", <StoreIcon className="h-4 w-4" aria-hidden />)}</AdvancedMarker>
-              <AdvancedMarker position={drop} title="Drop area">{pin("#c24e0a", <MapPin className="h-4 w-4" aria-hidden />)}</AdvancedMarker>
+              <AdvancedMarker position={drop} title="Drop area">{pin("#c2410c", <MapPin className="h-4 w-4" aria-hidden />)}</AdvancedMarker>
               {rider ? <AdvancedMarker position={rider} title="You" zIndex={5}>{pin("#1f2933", <Bike className="h-4 w-4" aria-hidden />)}</AdvancedMarker> : null}
               <Fit points={points} />
             </>

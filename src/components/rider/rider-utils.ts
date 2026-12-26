@@ -88,11 +88,23 @@ export function mmss(msLeft: number) {
 
 type Snapshot = { full_name?: string; phone?: string; house?: string; street?: string; area?: string; landmark?: string | null; city?: string; pincode?: string; lat?: number | null; lng?: number | null };
 const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+/**
+ * A part of the written address that is really a place. Customers type other things into the address form
+ * (an email address in "area", their own name in "house": order MD2612001130, 26 Dec 2026); a rider cannot
+ * ride to an email address, so those parts are left out and the screen says the address is not written.
+ */
+const EMAIL = /\S+@\S+\.\S+/;
+function place(v: unknown, name = ""): string {
+  const s = clean(v);
+  if (!s || EMAIL.test(s)) return "";
+  return name && s.toLowerCase() === name.toLowerCase() ? "" : s;
+}
 
 /** One-line address from the order's address snapshot. */
 export function addressLine(address: RiderAssignment["order"]["address"] | null | undefined) {
   const a = (address ?? {}) as Snapshot;
-  return [a.house, a.street, a.area, a.landmark ? `near ${a.landmark}` : null, a.pincode].filter(Boolean).join(", ");
+  const n = clean(a.full_name);
+  return [place(a.house, n), place(a.street, n), place(a.area, n), place(a.landmark) ? `near ${place(a.landmark)}` : null, a.pincode].filter(Boolean).join(", ");
 }
 
 /**
@@ -101,10 +113,11 @@ export function addressLine(address: RiderAssignment["order"]["address"] | null 
  */
 export function addressLines(address: RiderAssignment["order"]["address"] | null | undefined, near: (landmark: string) => string): string[] {
   const a = (address ?? {}) as Snapshot;
+  const n = clean(a.full_name);
   return [
-    [clean(a.house), clean(a.street)].filter(Boolean).join(", "),
-    clean(a.area),
-    clean(a.landmark) ? near(clean(a.landmark)) : "",
+    [place(a.house, n), place(a.street, n)].filter(Boolean).join(", "),
+    place(a.area, n),
+    place(a.landmark) ? near(place(a.landmark)) : "",
     [clean(a.city), clean(a.pincode)].filter(Boolean).join(" "),
   ].filter(Boolean);
 }
@@ -112,7 +125,7 @@ export function addressLines(address: RiderAssignment["order"]["address"] | null
 export function customerOf(a: RiderAssignment) {
   const s = (a.order.address ?? {}) as Snapshot;
   const lat = a.drop_lat ?? s.lat ?? null; const lng = a.drop_lng ?? s.lng ?? null;
-  return { name: s.full_name ?? "Customer", phone: s.phone ?? null, area: s.area ?? "", point: lat != null && lng != null ? { lat, lng } : null };
+  return { name: s.full_name ?? "Customer", phone: s.phone ?? null, area: place(s.area, clean(s.full_name)), point: lat != null && lng != null ? { lat, lng } : null };
 }
 
 /**
@@ -124,7 +137,7 @@ export function customerOf(a: RiderAssignment) {
 export function requestDestination(a: RiderAssignment) {
   const s = (a.order.address ?? {}) as Snapshot;
   return {
-    area: clean(s.area), street: clean(s.street), landmark: clean(s.landmark),
+    area: place(s.area), street: place(s.street), landmark: place(s.landmark),
     place: [clean(s.city), clean(s.pincode)].filter(Boolean).join(" "),
     point: a.drop_lat != null && a.drop_lng != null ? { lat: Number(a.drop_lat), lng: Number(a.drop_lng) } : null,
   };

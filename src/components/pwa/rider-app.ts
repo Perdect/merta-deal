@@ -27,5 +27,5 @@ export const riderAppMetadata = {
  * rider.webmanifest); the sign-in page keeps the orange of its hero (brand-700). The rest mirrors the
  * root viewport.
  */
-export const riderAppViewport: Viewport = { themeColor: "#eef0f3", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
-export const riderLoginViewport: Viewport = { ...riderAppViewport, themeColor: "#a5420a" };
+export const riderAppViewport: Viewport = { themeColor: "#f7f8fa", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+export const riderLoginViewport: Viewport = { ...riderAppViewport, themeColor: "#9a3412" };

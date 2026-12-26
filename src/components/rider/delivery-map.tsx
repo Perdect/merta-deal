@@ -1,11 +1,12 @@
 "use client";
 import * as React from "react";
 import { APIProvider, AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
-import { Bike, ExternalLink, Home, LoaderCircle, MapPinOff, Maximize, RefreshCw, Store as StoreIcon, WifiOff } from "lucide-react";
+import { Bike, ExternalLink, Home, LoaderCircle, MapPinOff, Maximize, Maximize2, RefreshCw, Store as StoreIcon, WifiOff, X } from "lucide-react";
 import { env, isMapsConfigured } from "@/lib/env";
 import { isKeyRefused, listenForKeyRefusal, useKeyRefused } from "@/lib/maps-key";
 import { RoadRouteLine, type RoadRoute } from "@/components/shop/tracking/road-route";
 import { cn } from "@/lib/utils";
+import { useBackToClose } from "@/hooks/use-back-to-close";
 import { useT } from "@/lib/rider-i18n";
 import { useRiderStore, GPS_STALE_MS } from "./rider-store";
 import { useNow } from "./use-now";
@@ -40,19 +41,23 @@ function useHeld<T>(value: T, hold: boolean): T {
 }
 
 /** Keeps the leg in hand in view. Re-fits when a point has moved about 100 m, not on every GPS fix. */
-function Fit({ points }: { points: Point[] }) {
+function Fit({ points, full, pad = 0 }: { points: Point[]; /** The map fills the screen: fitted again once it has its new size. */ full: boolean; /** Pixels of the map's lower part that a sheet covers: the leg is fitted above it. */ pad?: number }) {
   const map = useMap();
   const key = points.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join("|");
   React.useEffect(() => {
     if (!map || points.length === 0) return;
-    if (points.length === 1) { map.setCenter(points[0]); map.setZoom(16); return; }
-    const b = new google.maps.LatLngBounds(); points.forEach((p) => b.extend(p));
-    // Top: the notes over the map. Bottom: the details sheet covers the map's last 24 px.
-    map.fitBounds(b, { top: 72, bottom: 60, left: 44, right: 44 });
-    // Two points a few metres apart (the rider at the door) would zoom to rooftop level.
-    const once = google.maps.event.addListenerOnce(map, "idle", () => { if ((map.getZoom() ?? 0) > 17) map.setZoom(17); });
-    return () => google.maps.event.removeListener(once);
-  }, [map, key]); // eslint-disable-line react-hooks/exhaustive-deps
+    let once: google.maps.MapsEventListener | null = null;
+    // A beat later, so a map that has just changed size (full screen and back) is fitted to the size it has now.
+    const id = setTimeout(() => {
+      if (points.length === 1) { map.setCenter(points[0]); map.setZoom(16); return; }
+      const b = new google.maps.LatLngBounds(); points.forEach((p) => b.extend(p));
+      // Top: the notes over the map. Bottom: the details sheet covers the map's last 24 px (full screen: the distance line).
+      map.fitBounds(b, full ? { top: 110, bottom: 120, left: 48, right: 48 } : pad ? { top: 52, bottom: pad + 20, left: 40, right: 40 } : { top: 72, bottom: 60, left: 44, right: 44 });
+      // Two points a few metres apart (the rider at the door) would zoom to rooftop level.
+      once = google.maps.event.addListenerOnce(map, "idle", () => { if ((map.getZoom() ?? 0) > 17) map.setZoom(17); });
+    }, 120);
+    return () => { clearTimeout(id); if (once) google.maps.event.removeListener(once); };
+  }, [map, key, full, pad]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -93,8 +98,10 @@ export type DeliveryMapProps = {
   route: RoadRoute | null;
   /** The leg is still ahead (the order is being collected): drawn lighter. */
   routeMuted?: boolean;
-  /** `tall` while riding to a stop (about 42% of the screen), `short` while collecting or at the door. */
-  size: "tall" | "short";
+  /** `tall` while riding to a stop (about 42% of the screen), `short` while collecting or at the door, `fill` = the whole of its parent (the map-first ride screen, where a sheet lies over its lower part). */
+  size: "tall" | "short" | "fill";
+  /** `fill` only: how many pixels of the map's lower part the sheet covers now. Pins and the route are fitted above it. */
+  padBottom?: number;
   /** In-app navigation is open on top: its map is the one Google map on screen, this one is put away. */
   paused?: boolean;
   /** The next stop in the phone's own maps app; null when that stop has no coordinates. */
@@ -117,7 +124,7 @@ export type DeliveryMapProps = {
  * Pins go on only after the tiles have loaded with a key Google accepted, and nothing is added or removed
  * once a key is refused (that throws); a refusal that arrives later is drawn over the map, never swapped in.
  */
-export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeMuted = false, size, paused = false, openUrl, distance, demo }: DeliveryMapProps) {
+export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeMuted = false, size, padBottom = 0, paused = false, openUrl, distance, demo }: DeliveryMapProps) {
   const { t } = useT();
   const gps = useRiderStore((s) => s.gps);
   const now = useNow();
@@ -132,6 +139,11 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
   const [tiles, setTiles] = React.useState(false);
   const [moved, setMoved] = React.useState(false);
   const [slow, setSlow] = React.useState(false);
+  // Owner, 26 Dec 2026: the rider can open this same map over the whole screen (the same pins and route, nothing
+  // added); the phone's Back and the close button bring the delivery step back.
+  const [full, setFull] = React.useState(false);
+  const closeFull = React.useCallback(() => { setFull(false); setMoved(false); }, []);
+  useBackToClose(full, closeFull);
   // Google's script is asked for only once there is a connection: a load that fails offline is never retried by the loader.
   const [wanted, setWanted] = React.useState(false);
   if (online && !wanted) setWanted(true);
@@ -152,7 +164,11 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
   const drawnNow = React.useMemo(() => ({ shop: shopPt, drop: dropPt, rider: riderPt, old, route }), [shopPt, dropPt, riderPt, old, route]);
   const drawn = useHeld(drawnNow, refused);
 
-  const height = size === "tall" ? "h-[clamp(170px,calc(100dvh-468px),380px)]" : "h-[26dvh] min-h-[176px] max-h-[240px]";
+  const fill = size === "fill";
+  // The sheet's height is rounded so a pixel of difference does not fit the map again.
+  const pad = fill && !full ? Math.round(padBottom / 8) * 8 : 0;
+  const height = fill ? "h-full" : size === "tall" ? "h-[clamp(170px,calc(100dvh-468px),380px)]" : "h-[26dvh] min-h-[176px] max-h-[240px]";
+  if (paused && full) setFull(false);
   if (paused) return <div className={cn("w-full bg-surface-2", height)} aria-hidden />;
 
   const extras = (
@@ -170,7 +186,7 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
     : null;
   if (cannot) {
     return (
-      <div role="group" aria-label={t("map.label")} className="w-full bg-surface-2 px-5 pb-12 pt-6">
+      <div role="group" aria-label={t("map.label")} className={cn("w-full bg-surface-2 px-5 pb-12 pt-6", fill && "h-full")}>
         <MapNotice icon={off} title={cannot.title} body={cannot.body}>{extras}</MapNotice>
       </div>
     );
@@ -186,9 +202,9 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
 
   const showing = blank || (tiles && !refused);
   return (
-    <div role="group" aria-label={t("map.label")} className={cn("relative w-full overflow-hidden bg-surface-2", height)}>
+    <div role="group" aria-label={t("map.label")} className={cn("w-full overflow-hidden bg-surface-2", full ? "fixed inset-0 z-[46] h-dvh" : cn("relative", height))}>
       {blank ? (
-        <PreviewMap className="h-full w-full" route={drawn.route?.path ?? null} link={riderPt && dest ? [riderPt, dest] : shopPt && dropPt ? [shopPt, dropPt] : null}
+        <PreviewMap key={full ? "full" : "panel"} padBottom={pad} className="h-full w-full" route={drawn.route?.path ?? null} link={riderPt && dest ? [riderPt, dest] : shopPt && dropPt ? [shopPt, dropPt] : null}
           pins={[
             ...(shopPt ? [{ at: shopPt, kind: "shop" as const, label: t("map.pinShop"), next: next === "store" }] : []),
             ...(dropPt ? [{ at: dropPt, kind: "drop" as const, label: t("map.pinDrop"), next: next === "customer" }] : []),
@@ -196,15 +212,15 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
           ]} />
       ) : wanted && mount ? (
         <APIProvider apiKey={env.mapsKey}>
-          <Map defaultCenter={frame[0]} defaultZoom={15} mapId={env.mapsMapId} gestureHandling="cooperative" disableDefaultUI clickableIcons={false}
+          <Map defaultCenter={frame[0]} defaultZoom={15} mapId={env.mapsMapId} gestureHandling={full || fill ? "greedy" : "cooperative"} disableDefaultUI clickableIcons={false}
             onTilesLoaded={() => { if (!isKeyRefused()) setTiles(true); }} onDragstart={() => setMoved(true)} className="h-full w-full">
             {tiles ? (
               <>
-                {drawn.route ? <RoadRouteLine route={drawn.route} muted={routeMuted} /> : null}
+                {drawn.route ? <RoadRouteLine route={drawn.route} muted={routeMuted} tone="blue" /> : null}
                 {drawn.shop ? <AdvancedMarker position={drawn.shop} title={shopName} zIndex={next === "store" ? 4 : 3}><StopPin kind="shop" next={next === "store"} label={t("map.pinShop")} /></AdvancedMarker> : null}
                 {drawn.drop ? <AdvancedMarker position={drawn.drop} title={t("map.pinDrop")} zIndex={next === "customer" ? 4 : 3}><StopPin kind="drop" next={next === "customer"} label={t("map.pinDrop")} /></AdvancedMarker> : null}
                 {drawn.rider ? <AdvancedMarker position={drawn.rider} title={drawn.old ? t("map.lastKnown") : t("map.you")} zIndex={6}><RiderPin old={drawn.old} /></AdvancedMarker> : null}
-                {moved || refused ? null : <Fit points={frame} />}
+                {moved || refused ? null : <Fit points={frame} full={full} pad={pad} />}
               </>
             ) : null}
           </Map>
@@ -213,7 +229,7 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
 
       {/* Until the tiles are in: why there is no picture yet. Drawn over the map, which keeps loading underneath. */}
       {!showing && !refused ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-surface-2 px-5 pb-6">
+        <div className="absolute inset-0 flex items-center justify-center bg-surface-2 px-5" style={{ paddingBottom: pad + 24 }}>
           {!online ? <MapNotice compact icon={<WifiOff className="h-5 w-5" aria-hidden />} title={t("map.offlineTitle")} body={t("map.offlineBody")}>{extras}</MapNotice>
             : slow ? (
               <MapNotice compact icon={off} title={t("map.refusedTitle")} body={t("map.slow")}>
@@ -226,14 +242,14 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
 
       {/* Google refused the key after the map was up: laid over it, never swapped (a marker removed from a refused map throws). */}
       {refused && !blank ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface-2 px-5 pb-6">
+        <div className="absolute inset-0 z-[1] flex items-center justify-center bg-surface-2 px-5" style={{ paddingBottom: pad + 24 }}>
           <MapNotice compact icon={off} title={t("map.refusedTitle")} body={t("map.refusedBody")}>{extras}</MapNotice>
         </div>
       ) : null}
 
       {/* What the map cannot show right now, in words: at most two notes, the most pressing first. */}
       {showing && notes.length ? (
-        <ul className="pointer-events-none absolute inset-x-3 top-3 flex flex-col items-start gap-1.5" aria-live="polite">
+        <ul className="pointer-events-none absolute left-3 right-[68px] flex flex-col items-start gap-1.5" style={{ top: full ? "calc(env(safe-area-inset-top) + 12px)" : 12 }} aria-live="polite">
           {notes.slice(0, 2).map((n) => (
             <li key={n.text} className={cn("flex max-w-full items-start gap-2 rounded-2xl bg-card/95 px-3 py-2 text-[13px] font-bold leading-snug shadow-float",
               n.tone === "danger" ? "text-danger" : n.tone === "warn" ? "text-warning" : "text-ink-2")}>
@@ -246,9 +262,28 @@ export function DeliveryMapPanel({ shop, customer, shopName, next, route, routeM
 
       {/* The rider moved the map: one tap brings the whole leg back into view. */}
       {showing && moved ? (
-        <button type="button" onClick={() => setMoved(false)} className="absolute bottom-9 right-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-card px-4 text-[14px] font-bold text-ink shadow-float select-none active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+        <button type="button" onClick={() => setMoved(false)} className={cn("absolute right-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-card px-4 text-[14px] font-bold text-ink shadow-float select-none active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", full ? "bottom-[calc(env(safe-area-inset-bottom)+84px)]" : !fill && "bottom-9")} style={fill && !full ? { bottom: pad + 12 } : undefined}>
           <Maximize className="h-4 w-4 text-brand-700" aria-hidden />{t("map.recenter")}
         </button>
+      ) : null}
+
+      {/* Full screen and back: the same map, only larger. */}
+      {showing ? (
+        <button type="button" onClick={() => { if (full) closeFull(); else { setMoved(false); setFull(true); } }} aria-label={full ? t("map.closeFull") : t("map.fullScreen")} aria-pressed={full}
+          className="absolute right-3 flex h-12 w-12 items-center justify-center rounded-full bg-card text-ink shadow-float select-none active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          style={{ top: full ? "calc(env(safe-area-inset-top) + 12px)" : 12 }}>
+          {full ? <X className="h-6 w-6" aria-hidden /> : <Maximize2 className="h-5 w-5 text-brand-700" aria-hidden />}
+        </button>
+      ) : null}
+
+      {/* Full screen has no sheet under it: the real distance of the leg, when there is one, and the way back. */}
+      {showing && full ? (
+        <div className="absolute inset-x-3 flex items-center gap-3 rounded-[20px] bg-card px-4 py-3 shadow-float" style={{ bottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
+          <p className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-ink">{distance ?? t("map.label")}</p>
+          <button type="button" onClick={closeFull} className="flex h-12 shrink-0 items-center gap-2 rounded-2xl bg-surface-2 px-4 text-[15px] font-bold text-ink select-none active:bg-line">
+            <X className="h-5 w-5" aria-hidden />{t("map.closeFullShort")}
+          </button>
+        </div>
       ) : null}
     </div>
   );

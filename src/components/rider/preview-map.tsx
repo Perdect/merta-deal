@@ -60,13 +60,13 @@ function pinHtml(p: PreviewPin) {
   </div>`;
 }
 
-export function PreviewMap({ pins, route, link, zoom = 16, className }: { pins: PreviewPin[]; /** A road route already in hand: drawn solid. */ route?: Point[] | null; /** Two points joined by a dashed straight line when there is no route. */ link?: [Point, Point] | null; zoom?: number; className?: string }) {
+export function PreviewMap({ pins, route, link, zoom = 16, padBottom = 0, className }: { /** Pixels of the map's lower part under a sheet. */ padBottom?: number; pins: PreviewPin[]; /** A road route already in hand: drawn solid. */ route?: Point[] | null; /** Two points joined by a dashed straight line when there is no route. */ link?: [Point, Point] | null; zoom?: number; className?: string }) {
   const box = React.useRef<HTMLDivElement>(null);
   const [failed, setFailed] = React.useState(false);
   // One key for everything drawn, so the map is rebuilt only when a point really moved.
-  const key = JSON.stringify([pins.map((p) => [p.kind, p.at.lat, p.at.lng, p.next, p.old, p.label]), route?.length ?? 0, link, zoom]);
-  const latest = React.useRef({ pins, route, link, zoom });
-  React.useEffect(() => { latest.current = { pins, route, link, zoom }; });
+  const key = JSON.stringify([pins.map((p) => [p.kind, p.at.lat, p.at.lng, p.next, p.old, p.label]), route?.length ?? 0, link, zoom, padBottom]);
+  const latest = React.useRef({ pins, route, link, zoom, padBottom });
+  React.useEffect(() => { latest.current = { pins, route, link, zoom, padBottom }; });
 
   React.useEffect(() => {
     let map: LeafletMap | null = null;
@@ -80,16 +80,16 @@ export function PreviewMap({ pins, route, link, zoom = 16, className }: { pins: 
       if (d.route && d.route.length > 1) {
         const path: [number, number][] = d.route.map((p) => [p.lat, p.lng]);
         L.polyline(path, { color: "#ffffff", weight: 8, opacity: 0.95 }).addTo(map);
-        L.polyline(path, { color: "#15803d", weight: 5 }).addTo(map);
+        L.polyline(path, { color: "#2563eb", weight: 5 }).addTo(map);
         pts.push(...path);
       } else if (d.link) {
         L.polyline(d.link.map((p) => [p.lat, p.lng] as [number, number]), { color: "#374151", weight: 3, dashArray: "6 8", opacity: 0.8 }).addTo(map);
       }
       for (const p of d.pins) L.marker([p.at.lat, p.at.lng], { interactive: false, zIndexOffset: p.kind === "rider" ? 600 : p.next ? 400 : 200, icon: L.divIcon({ html: pinHtml(p), className: "", iconSize: [0, 0] }) }).addTo(map);
-      if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 17 });
+      if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), d.padBottom ? { paddingTopLeft: [40, 52], paddingBottomRight: [40, 20 + d.padBottom], maxZoom: 17 } : { padding: [48, 48], maxZoom: 17 });
       else if (pts.length === 1) map.setView(pts[0], d.zoom);
       // The panel's height settles a frame later than its mount; without this the tiles stop short of the edge.
-      requestAnimationFrame(() => map?.invalidateSize());
+      requestAnimationFrame(() => { if (!gone) map?.invalidateSize(); });
     }).catch(() => { if (!gone) setFailed(true); });
     return () => { gone = true; map?.remove(); };
   }, [key]);

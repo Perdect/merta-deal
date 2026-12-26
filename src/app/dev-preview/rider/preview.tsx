@@ -111,6 +111,8 @@ const SCREENS: Record<string, Screen> = {
   "step-2": { group: "Delivery", label: "1 Collect the order (old arrival recorded)", active: { ...active, arrived_pickup_at: "2026-11-23T09:10:00Z" } as RiderAssignment },
   "step-3": { group: "Delivery", label: "2 Go to the customer", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment },
   "step-3-long": { group: "Delivery", label: "2 Long address, prepaid", active: { ...atCustomer, arrived_customer_at: null, cod_amount: 0, order: { ...atCustomer.order, payment_method: "upi", address: longAddress, delivery_instructions: "Please call when you reach the school gate, the lane is narrow and the dog is loud." } } as unknown as RiderAssignment },
+  // What a customer really typed on 26 Dec 2026: their name as the house and an email address as the area.
+  "step-3-junk": { group: "Delivery", label: "2 Name and email typed as the address", active: { ...atCustomer, arrived_customer_at: null, order: { ...atCustomer.order, address: { ...fullAddress, full_name: "Manav Ganesh Singh", house: "Manav Ganesh Singh", street: "", area: "sample.customer@example.com", landmark: "" } } } as unknown as RiderAssignment },
   "two-orders": { group: "Delivery", label: "Two orders on hand", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, also: { ...active, id: "a2", order: { ...active.order, id: "o2", order_number: "MD2611001081" } } as RiderAssignment, offers: OFFERS.one },
   "step-3-requests": { group: "Delivery", label: "2 With requests waiting", active: { ...atCustomer, arrived_customer_at: null } as RiderAssignment, offers: OFFERS.three },
   "map-route": { group: "Map", label: "Road route answered (km · min)", active, demo: { route: roadAnswer } },

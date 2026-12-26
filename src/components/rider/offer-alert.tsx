@@ -456,7 +456,7 @@ function CountdownRing({ frac, text, label, urgent, over }: { frac: number; text
       <svg viewBox="0 0 68 68" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
         <circle cx="34" cy="34" r={r} fill="none" strokeWidth="5" className="stroke-surface-2" />
         <circle cx="34" cy="34" r={r} fill="none" strokeWidth="5" strokeLinecap={frac > 0.01 ? "round" : "butt"} strokeDasharray={c} strokeDashoffset={c * (1 - frac)}
-          className={cn(urgent ? "stroke-danger" : "stroke-brand-600", "transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none")} />
+          className={cn(urgent ? "stroke-danger" : "stroke-success", "transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none")} />
       </svg>
       <span className="relative flex flex-col items-center leading-none" aria-hidden>
         <span className={cn("text-[13px] font-extrabold tabular", over ? "text-ink-3" : urgent ? "text-danger" : "text-ink")}>{text}</span>

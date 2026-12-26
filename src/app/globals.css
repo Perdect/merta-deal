@@ -70,6 +70,10 @@
   --shadow-sheet: 0 -8px 30px -10px rgb(23 32 28 / 0.2);
 
   --animate-fade-in: fade-in 0.25s ease-out both;
+  /* A whole screen fading in. `backwards`, never `both`: an opacity animation that keeps filling leaves the screen
+     in its own layer for good, and every full-screen piece inside it (rider navigation, the full-screen map)
+     was then drawn under the app's top bar and tab bar. */
+  --animate-screen-in: fade-in 0.25s ease-out backwards;
   --animate-slide-up: slide-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-slide-in-right: slide-in-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-slide-in-left: slide-in-left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -188,32 +192,43 @@
   --color-brand-900: #0d3d20;
 }
 
-/* The rider app's own colour (24 Nov 2026): orange, so it is never mistaken for the green shop or the blue
-   admin on a phone that has all three installed. Same mechanism as the admin: only the brand scale and the
-   neutrals are re-mapped, every rider component keeps its tokens. Shades are chosen for outdoor reading:
-   white on brand-600 (buttons) is 4.8:1 and on brand-700 (top bar, sign-in hero, and the address-bar colour
-   in rider.webmanifest and the rider viewport) 6.2:1; brand-700 text on brand-50 is 5.9:1. brand-500 is the
-   bright orange of the rider icon tile and is for decoration only (3.6:1 with white). The hue sits at 23
-   degrees, away from the red of `danger`, so an orange button is not read as a destructive one; where the
-   two stand side by side (Accept beside the armed Decline) the positive one uses `success` instead.
-   The canvas stays white; panels and hairlines are a warm paper tint instead of the mint they were under
-   the green look. Status colours (success green, warning, danger) are unchanged, as in every portal. */
+/* The rider app's own colour: orange, so it is never mistaken for the green shop or the blue admin on a
+   phone that has all three installed. Same mechanism as the admin: the brand scale and the neutrals are
+   re-mapped, every rider component keeps its tokens.
+   Palette of 26 Dec 2026 (owner's brief), adjusted where the given colour fails outdoors:
+     brand-500 #F97316  the bright orange: accents, the active step bar, icons on white. NEVER under white
+                        text (2.8:1); buttons and the selected tab use brand-600.
+     brand-600 #C2410C  buttons and anything carrying white text (5.2:1); brand-700 #9A3412 for small
+                        coloured text on white or brand-50 (7.3:1) and the sign-in hero.
+     surface   #F7F8FA  the app canvas; cards are white; surface-2 #EEF1F5 is the tile inside a white card
+                        (the canvas colour itself is invisible there).
+     ink       #17212B  text; ink-3 is #5B6B7F, a shade darker than the brief's #64748B, which is under
+                        4.5:1 on a tile.
+   Success stays #15803D and warning #B45309 as text colours (the brief's #16A34A and #F59E0B are 3.3:1 and
+   2.1:1 on white); the route on the rider's maps is the brief's blue, #2563EB (`info`). The hue of the
+   orange sits away from the red of `danger`; where the two stand side by side (Accept beside the armed
+   Decline) the positive one uses `success`. */
 .theme-rider {
   --color-brand-50: #fff7ed;
   --color-brand-100: #ffedd5;
   --color-brand-200: #fed7aa;
   --color-brand-300: #fdba74;
   --color-brand-400: #fb923c;
-  --color-brand-500: #ea580c;
-  --color-brand-600: #c24e0a;
-  --color-brand-700: #a5420a;
-  --color-brand-800: #853509;
-  --color-brand-900: #652808;
-  /* App canvas (26 Nov 2026): a cool light grey behind white cards, like a phone app; surface stays white. */
-  --color-surface: #ffffff;
-  --color-surface-2: #eef0f3;
-  --color-line: #e6e8ec;
-  --color-line-2: #d5d9e0;
+  --color-brand-500: #f97316;
+  --color-brand-600: #c2410c;
+  --color-brand-700: #9a3412;
+  --color-brand-800: #7c2d12;
+  --color-brand-900: #5f220d;
+  --color-ink: #17212b;
+  --color-ink-2: #3d4b5c;
+  --color-ink-3: #5b6b7f;
+  --color-ink-4: #8693a4;
+  --color-surface: #f7f8fa;
+  --color-surface-2: #eef1f5;
+  --color-line: #e5e8ee;
+  --color-line-2: #d3d9e2;
+  --color-danger: #dc2626;
+  --color-danger-50: #fef2f2;
   --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -12px rgb(16 24 40 / 0.14);
   --shadow-float: 0 12px 32px -12px rgb(16 24 40 / 0.28);
 }

@@ -23,6 +23,7 @@ const COPY = {
   },
   rider: {
     badge: "Delivery partner",
+    tagline: "Deliver orders. Earn more. Grow with Merta Deal.",
     Icon: Bike,
     title: "Welcome back",
     intro: "Sign in to see delivery requests, navigate to customers and confirm handovers.",
@@ -153,11 +154,11 @@ function RiderLogin(props: Props) {
       <PortalTheme portal="rider" />
       <header className="relative overflow-hidden text-white" style={{ paddingTop: "var(--safe-top)" }}>
         <HeroRings />
-        <div className="relative mx-auto w-full max-w-md px-6 pb-14 pt-10">
-          <span className="flex h-16 w-16 items-center justify-center rounded-[22px] bg-white shadow-lg shadow-black/10"><LogoMark size={44} /></span>
-          <p className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-white/25"><Bike className="h-3.5 w-3.5" aria-hidden />{c.badge}</p>
+        <div className="relative mx-auto w-full max-w-md px-6 pb-12 pt-7">
+          <span className="flex h-14 w-14 items-center justify-center rounded-[20px] bg-white shadow-lg shadow-black/10"><LogoMark size={38} /></span>
+          <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-white/25"><Bike className="h-3.5 w-3.5" aria-hidden />{c.badge}</p>
           <h1 className="mt-2 font-display text-[30px] font-extrabold leading-tight">MD Rider</h1>
-          <p className="mt-1 text-[14px] text-white/80">{site.tagline}</p>
+          <p className="mt-1 text-[14px] font-medium text-white/85">{c.tagline}</p>
         </div>
       </header>
 

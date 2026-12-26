@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { APIProvider, AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
 import { ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, Flag, Home, LocateFixed, MapPinOff, Navigation, RotateCcw, Store as StoreIcon, Volume2, VolumeX, X } from "lucide-react";
 import { env } from "@/lib/env";
@@ -148,8 +149,11 @@ export function RiderNavigation({ onClose, dest, destKind, destName, store }: {
 
   const rider = fix ? { lat: fix.lat, lng: fix.lng } : null;
   const center = rider ?? dest;
-  return (
-    <div className="fixed inset-0 z-[46] flex flex-col bg-surface-2" role="dialog" aria-modal="true" aria-label={t("nav.title")}>
+  // Drawn straight under <body> (which carries the rider theme), never inside the screen it was opened from: a
+  // layer made by anything around that screen (its fade-in did, 26 Dec 2026) put the app's top bar and tab bar
+  // over the turn banner and the Exit row.
+  return createPortal(
+    <div className={cn("fixed inset-0 z-[46] flex flex-col bg-surface-2", lang === "hi" && "font-hindi")} lang={lang === "hi" ? "hi" : "en-IN"} role="dialog" aria-modal="true" aria-label={t("nav.title")}>
       {/* The next turn: what to do and how far away it is. */}
       <div className="relative z-10 bg-brand-700 px-4 pb-3 text-white shadow-float" style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}>
         <div className="flex items-center gap-3">
@@ -223,7 +227,8 @@ export function RiderNavigation({ onClose, dest, destKind, destName, store }: {
         </div>
         {failed && !route && !refused ? <a href={navigateUrl(dest.lat, dest.lng)} target="_blank" rel="noreferrer" className="mt-3 block text-center text-[14px] font-semibold text-ink-3 underline underline-offset-4">{t("nav.openPhoneMap")}</a> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -246,7 +251,7 @@ function RouteLine({ route, where, rider, dest }: { route: NavRoute | null; wher
   React.useEffect(() => {
     if (!map) return;
     const casing = new google.maps.Polyline({ map, clickable: false, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeWeight: 11, zIndex: 2 });
-    const line = new google.maps.Polyline({ map, clickable: false, strokeColor: "#15803d", strokeOpacity: 1, strokeWeight: 7, zIndex: 3 });
+    const line = new google.maps.Polyline({ map, clickable: false, strokeColor: "#2563eb", strokeOpacity: 1, strokeWeight: 7, zIndex: 3 });
     const dash = new google.maps.Polyline({ map, clickable: false, strokeOpacity: 0, zIndex: 2, icons: [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 0.8, strokeColor: "#6b7280", scale: 3 }, offset: "0", repeat: "14px" }] });
     lines.current = { casing, line, dash };
     return () => { casing.setMap(null); line.setMap(null); dash.setMap(null); lines.current = null; };

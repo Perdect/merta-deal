@@ -2,13 +2,14 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { lineOptionsText } from "@/lib/cake";
-import { Check, Phone, PhoneOff, Navigation, Home, Banknote, MessageSquareText, ChevronRight, Clock, IndianRupee, ExternalLink, MapPinOff, Route, PackageX } from "lucide-react";
+import { Check, Phone, PhoneOff, Navigation, Banknote, MessageSquareText, ChevronRight, ChevronDown, Clock, IndianRupee, ExternalLink, MapPinOff, MapPin, Route, PackageX } from "lucide-react";
 import type { RiderAssignment } from "@/types/app";
 import { pickupAction, reportFailedDeliveryAction, riderArrivedAction, type FailedDeliveryReason } from "@/lib/actions/rider";
 import { PaymentLine } from "./payment-status";
 import { HelpRow } from "./help-row";
 import { DeliveryOtpStep, type ActiveDeliveryDemo, type CompletedDelivery } from "./delivery-otp-step";
 import { PickupScan } from "./pickup-scan";
+import { DeliverySheet, useFillHeight } from "./delivery-sheet";
 import { BottomSheet } from "@/components/ui/overlay";
 import { Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -81,10 +82,11 @@ const distText = (km: number) => (km < 1 ? `${Math.max(10, Math.round(km * 100) 
  * cash to collect and ONE large button for the step, which stays in reach above the tab bar. With two orders
  * on hand the order switch sits at the top of the sheet. "Can't complete this delivery?" stays last, quiet.
  */
-export function ActiveDelivery({ assignment: a, onChanged, onCompleted, onReported, moreToCollect = false, demo, switcher }: { assignment: RiderAssignment; onChanged: () => void | Promise<unknown>; onCompleted: (c: CompletedDelivery) => void;
+export function ActiveDelivery({ assignment: a, onChanged, onCompleted, onReported, moreToCollect = false, demo, switcher, rideNotice }: { assignment: RiderAssignment; onChanged: () => void | Promise<unknown>; onCompleted: (c: CompletedDelivery) => void;
   /** This phone reported that the delivery can't be completed and the server recorded it: it is about to leave the list. */ onReported?: () => void;
   /** Another order on hand is still waiting to be collected: collecting this one does not start the ride by itself. */ moreToCollect?: boolean;
-  demo?: ActiveDeliveryDemo; /** Two orders on hand: the control that picks which one this screen shows. */ switcher?: React.ReactNode }) {
+  demo?: ActiveDeliveryDemo; /** Two orders on hand: the control that picks which one this screen shows. */ switcher?: React.ReactNode;
+  /** Shown above the map only while riding to the customer, where the map fills the screen and whatever the home lists under the delivery is below the fold (a new request). */ rideNotice?: React.ReactNode }) {
   const { t } = useT();
   const leg = a.status === "picked_up" ? "customer" : "store";
   const remembered = useRememberedReached(a.id);
@@ -119,8 +121,11 @@ export function ActiveDelivery({ assignment: a, onChanged, onCompleted, onReport
 
   return (
     <section className="-mx-4 -mt-2" aria-label={t("active.label")}>
+      {/* Two orders on hand: the switch is one slim row above the map, never inside the sheet (it used to take a fifth of it). */}
+      {switcher ? <div className="px-4 pb-2 pt-1">{switcher}</div> : null}
+      {rideNotice && step === "to_customer" ? <div className="px-4 pb-2">{rideNotice}</div> : null}
       {/* Keyed by step: the map, its route and the open navigation belong to one leg and start clean on the next. */}
-      <StepScreen key={step} a={a} step={step} switcher={switcher} demo={demo} verifying={verifying} setVerifying={setVerifying}
+      <StepScreen key={step} a={a} step={step} demo={demo} verifying={verifying} setVerifying={setVerifying}
         onReached={reached} reaching={reaching} onNotYet={notYet} onChanged={onChanged} onReported={onReported} onCompleted={(c) => { writeReached(a.id, null); onCompleted(c); }}
         startRide={rideAfterCollect} moreToCollect={moreToCollect} onCollected={() => { if (!moreToCollect) setRideAfterCollect(true); }} onRideClosed={() => setRideAfterCollect(false)} />
     </section>
@@ -128,7 +133,7 @@ export function ActiveDelivery({ assignment: a, onChanged, onCompleted, onReport
 }
 
 type StepScreenProps = {
-  a: RiderAssignment; step: Step; switcher?: React.ReactNode; demo?: ActiveDeliveryDemo;
+  a: RiderAssignment; step: Step; demo?: ActiveDeliveryDemo;
   verifying: boolean; setVerifying: (v: boolean) => void;
   onReached: (where: Reached) => void; /** The arrival is being recorded. */ reaching?: boolean; onNotYet: () => void; onChanged: () => void | Promise<unknown>; onReported?: () => void; onCompleted: (c: CompletedDelivery) => void;
   /** The order was collected a moment ago: "Go to the customer" opens the in-app navigation by itself. */ startRide?: boolean;
@@ -145,7 +150,7 @@ type StepScreenProps = {
  * The customer's pin, name, phone and door address are on the assignment only once it is accepted
  * (`rider_assignments()`), so nothing here is shown that the rider may not see.
  */
-function StepScreen({ a, step, switcher, demo, verifying, setVerifying, onReached, reaching = false, onNotYet, onChanged, onReported, onCompleted, startRide = false, moreToCollect = false, onCollected, onRideClosed }: StepScreenProps) {
+function StepScreen({ a, step, demo, verifying, setVerifying, onReached, reaching = false, onNotYet, onChanged, onReported, onCompleted, startRide = false, moreToCollect = false, onCollected, onRideClosed }: StepScreenProps) {
   const { t, lang } = useT();
   const idx = STEPS.findIndex((s) => s.key === step);
   // Opens by itself only on the step that follows "I have collected the order", and only where Navigate would
@@ -157,7 +162,6 @@ function StepScreen({ a, step, switcher, demo, verifying, setVerifying, onReache
   const drop = c.point ? point(c.point.lat, c.point.lng) : null;
   const next = "customer" as const;
   const dest = drop;
-  const riding = step === "to_customer";
   // `now` is 0 until the shared clock has ticked once; nothing is asked of Google before the fix's age is known.
   const rider = fix && now && now - fix.at < ROUTE_FIX_MAX_MS ? { lat: fix.lat, lng: fix.lng } : null;
   // Owner, 24 Dec 2026: the warehouse is never on this map. The map, the route and the distance are the rider
@@ -182,45 +186,181 @@ function StepScreen({ a, step, switcher, demo, verifying, setVerifying, onReache
   const navShown = navOpen && Boolean(dest) && inApp;
   const itemsLine = a.order.item_count === 1 ? t("pickup.oneItemToCollect") : t("pickup.itemsToCollect", { n: a.order.item_count });
 
+  const stepLine = (
+    <div className="flex items-center gap-3">
+      <span className="shrink-0 text-[12px] font-extrabold uppercase tracking-wide text-brand-700">{t("active.stepOf", { n: idx + 1, total: STEPS.length })}</span>
+      <Journey current={idx} />
+    </div>
+  );
+  const nav = navShown && dest ? <RiderNavigation onClose={() => { setNavOpen(false); onRideClosed?.(); }} dest={dest} destKind={next} destName={c.name} store={null} /> : null;
+  const distance = trip ? [trip.main, trip.note].filter(Boolean).join(" · ") : null;
+
+  // Riding to the customer: the map is the screen and the details are a sheet over its lower part.
+  if (step === "to_customer") {
+    return (
+      <>
+        <RideScreen a={a} demo={demo} stepLine={stepLine} trip={trip} route={route} drop={drop} paused={navShown} openUrl={openUrl} distance={distance}
+          inApp={inApp} onNavigate={startNav} reaching={reaching} onReached={() => onReached("customer")} onChanged={onChanged} onReported={onReported} />
+        {nav}
+      </>
+    );
+  }
+
   return (
     <>
-      <DeliveryMapPanel shop={null} customer={drop} shopName={a.pickup.name} next={next} route={route} size={riding && !switcher ? "tall" : "short"}
-        paused={navShown} openUrl={openUrl} distance={trip ? [trip.main, trip.note].filter(Boolean).join(" · ") : null} demo={demo?.map} />
+      <DeliveryMapPanel shop={null} customer={drop} shopName={a.pickup.name} next={next} route={route} size="short"
+        paused={navShown} openUrl={openUrl} distance={distance} demo={demo?.map} />
 
       <div className="relative z-10 -mt-6 rounded-[28px] bg-card px-4 pb-2 pt-4 shadow-sheet">
-        {switcher ? <div className="mb-4">{switcher}</div> : null}
         {/* The step in plain words. The bars beside "Step n of 3" are the same count, drawn. */}
         <header>
-          <div className="flex items-center gap-3">
-            <span className="shrink-0 text-[12px] font-extrabold uppercase tracking-wide text-brand-700">{t("active.stepOf", { n: idx + 1, total: STEPS.length })}</span>
-            <Journey current={idx} />
-          </div>
+          {stepLine}
           <h2 className="mt-1.5 font-display text-[22px] font-extrabold leading-tight text-ink">{t(STEPS[idx].label)}</h2>
         </header>
 
         <div className="pt-3.5">
           {step === "collect" ? <Collect a={a} itemsLine={itemsLine} tripLine={tripLine} onChanged={onChanged} demo={Boolean(demo)} more={moreToCollect}
             onTap={() => { if (inApp && drop && !moreToCollect) unlockNavVoice(); }} onCollected={() => { if (inApp && drop) onCollected?.(); }} /> : null}
-          {step === "to_customer" ? (
-            <>
-              <Place icon={<Home className="h-6 w-6" />} label={t("req.deliverTo")} title={c.name} trip={tripLine}
-                lines={(() => { const lines = addressLines(a.order.address, (landmark) => t("addr.near", { landmark })); return lines.length ? lines : [t("customer.noAddress")]; })()}
-                actions={<Actions inApp={inApp} dest={dest} openUrl={openUrl} phone={c.phone} phoneTitle={t("action.callCustomer")} onNavigate={startNav} />}>
-                {a.order.delivery_instructions ? <p className="mt-2.5 flex items-start gap-2 border-t border-line pt-2.5 text-[15px] text-ink"><MessageSquareText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-ink-3" aria-hidden /><span className="min-w-0 break-words"><span className="block text-[13px] font-semibold text-ink-3">{t("addr.note")}</span>{a.order.delivery_instructions}</span></p> : null}
-              </Place>
-              <CashLine a={a} />
-              <Facts a={a} />
-              <StepButton loading={reaching} onClick={() => onReached("customer")}>{reaching ? t("collect.confirming") : <>{t("customer.reached")} <ChevronRight className="h-6 w-6" aria-hidden /></>}</StepButton>
-            </>
-          ) : null}
           {step === "otp" ? <DeliveryOtpStep a={a} verifying={verifying} setVerifying={setVerifying} onNotYet={onNotYet} onCompleted={onCompleted} onRecheck={onChanged} demo={demo}
             extra={!verifying ? <CantDeliver a={a} onReported={onReported} onChanged={onChanged} row /> : null} /> : null}
           {!verifying && step !== "otp" ? <CantDeliver a={a} onReported={onReported} onChanged={onChanged} /> : null}
         </div>
       </div>
 
-      {navShown && dest ? <RiderNavigation onClose={() => { setNavOpen(false); onRideClosed?.(); }} dest={dest} destKind={next} destName={c.name} store={null} /> : null}
+      {nav}
     </>
+  );
+}
+
+/**
+ * "Go to the customer", map first (owner's brief, 26 Dec 2026). The map fills everything between the top bar
+ * and the tab bar; `DeliverySheet` lies over its lower part at one of three heights:
+ *   collapsed  who it is for, how far (only a real distance), Navigate + Call, "I have arrived"
+ *   half       + the written address, the customer's note, the money
+ *   full       + the order's facts, every item, and "Can't complete this delivery?"
+ * Navigate, Call and the step's button are in the sheet's foot, so they are on screen at every height. The map
+ * is told how much of it the sheet covers and keeps the rider, the customer's pin and the route above that.
+ */
+function RideScreen({ a, demo, stepLine, trip, route, drop, paused, openUrl, distance, inApp, onNavigate, reaching, onReached, onChanged, onReported }: {
+  a: RiderAssignment; demo?: ActiveDeliveryDemo; stepLine: React.ReactNode; trip: { main: string; note: string } | null; route: React.ComponentProps<typeof DeliveryMapPanel>["route"];
+  drop: Point | null; paused: boolean; openUrl: string | null; distance: string | null; inApp: boolean; onNavigate: () => void; reaching: boolean; onReached: () => void;
+  onChanged: () => void | Promise<unknown>; onReported?: () => void;
+}) {
+  const { t } = useT();
+  const c = customerOf(a);
+  const box = React.useRef<HTMLDivElement>(null);
+  const boxH = useFillHeight(box, 300);
+  const [covered, setCovered] = React.useState(0);
+  const lines = addressLines(a.order.address, (landmark) => t("addr.near", { landmark }));
+  // Under the name while the sheet is small: the first thing that says where, never the city alone.
+  const where = lines.length > 1 ? lines.slice(0, -1).join(", ") : "";
+  const small = Boolean(boxH && boxH < 500);
+  return (
+    <div ref={box} className="relative overflow-hidden bg-surface-2" style={{ height: boxH ?? "70dvh" }}>
+      <div className="absolute inset-0">
+        <DeliveryMapPanel shop={null} customer={drop} shopName={a.pickup.name} next="customer" route={route} size="fill" padBottom={boxH ? Math.min(covered, Math.max(0, boxH - 150)) : 0}
+          paused={paused} openUrl={openUrl} distance={distance} demo={demo?.map} />
+      </div>
+      {boxH ? (
+        <DeliverySheet boxHeight={boxH} onVisible={setCovered} initial={boxH < 560 ? "collapsed" : "half"} label={t("sheet.label")} moreLabel={t("sheet.more")} lessLabel={t("sheet.less")}
+          head={(
+            <div className="px-4 pb-3 pt-2.5">
+              <div className="pr-12">{stepLine}</div>
+              {/* A short screen (a 320 x 568 phone) keeps the map: the label and the address line wait in the sheet's body. */}
+              {small ? <p className="sr-only">{t("ride.deliverTo")}</p> : <p className="mt-2.5 text-[12px] font-bold uppercase tracking-wide text-ink-3">{t("ride.deliverTo")}</p>}
+              <p className={cn("truncate font-display text-[20px] font-extrabold leading-snug text-ink", small && "mt-2")}>{c.name}</p>
+              {where && !small ? <p className="truncate text-[14px] font-semibold text-ink-2">{where}</p> : null}
+              {trip ? (
+                <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-ink">
+                  <span className="font-display text-[19px] font-extrabold tabular text-info">{trip.main}</span>
+                  {trip.note ? <span className="text-[12px] font-semibold text-ink-3">{trip.note}</span> : null}
+                </p>
+              ) : null}
+            </div>
+          )}
+          foot={(
+            <>
+              <div className="grid grid-cols-[1.4fr_1fr] gap-2.5">
+                <NavigateButton inApp={inApp} dest={drop} openUrl={openUrl} onNavigate={onNavigate} />
+                {c.phone ? <a href={`tel:${c.phone}`} aria-label={t("action.callCustomer")} className={cn(act, "bg-success-50 text-success active:opacity-90")}><Phone className="h-5 w-5" aria-hidden />{t("action.call")}</a>
+                  : <span className={actOff}><PhoneOff className="h-5 w-5" aria-hidden />{t("action.noNumber")}</span>}
+              </div>
+              <Button size="lg" fullWidth loading={reaching} onClick={onReached} className="mt-2.5 h-14 rounded-2xl text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-brand-600)]">
+                {reaching ? t("collect.confirming") : <>{t("customer.reached")} <ChevronRight className="h-6 w-6" aria-hidden /></>}
+              </Button>
+            </>
+          )}>
+          <div className="rounded-[18px] bg-surface-2 px-3.5 py-3">
+            <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-3"><MapPin className="h-3.5 w-3.5" aria-hidden />{t("ride.address")}</p>
+            <address className="mt-1 not-italic">
+              {lines.length > 1 ? lines.map((line, i) => <span key={i} className="block break-words text-[16px] font-semibold leading-snug text-ink">{line}</span>)
+                : <span className="block text-[15px] font-semibold leading-snug text-ink-2">{t(drop ? "addr.noDoor" : "addr.noDoorNoPin")}{lines[0] ? <span className="mt-1 block text-ink">{lines[0]}</span> : null}</span>}
+            </address>
+            {a.order.delivery_instructions ? <p className="mt-2.5 flex items-start gap-2 border-t border-line pt-2.5 text-[15px] text-ink"><MessageSquareText className="mt-0.5 h-4.5 w-4.5 shrink-0 text-ink-3" aria-hidden /><span className="min-w-0 break-words"><span className="block text-[13px] font-semibold text-ink-3">{t("addr.note")}</span>{a.order.delivery_instructions}</span></p> : null}
+          </div>
+          <CashLine a={a} />
+          <Facts a={a} />
+          <p className="mt-4 text-[13px] font-bold text-ink-3">{a.order.item_count === 1 ? t("ride.oneItem") : t("ride.items", { n: a.order.item_count })}</p>
+          <ItemList a={a} />
+          <CantDeliver a={a} onReported={onReported} onChanged={onChanged} />
+        </DeliverySheet>
+      ) : null}
+    </div>
+  );
+}
+
+const act = "flex h-[52px] min-w-0 items-center justify-center gap-2 rounded-2xl px-3 text-[16px] font-bold select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+const actOff = "flex h-[52px] min-w-0 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line-2 px-2 text-center text-[13px] font-semibold leading-tight text-ink-3";
+
+/**
+ * One Navigate (it used to be two buttons, "Navigate" and "Maps app"). The button opens the turn-by-turn
+ * inside this app; the arrow at its end offers the phone's own maps app instead. Without a Maps key the
+ * button is the phone's maps app; a stop without coordinates says "No map pin" and offers no route to nowhere.
+ */
+function NavigateButton({ inApp, dest, openUrl, onNavigate }: { /** The in-app navigation can be opened (a Maps key is set). */ inApp: boolean; dest: Point | null; openUrl: string | null; onNavigate: () => void }) {
+  const { t } = useT();
+  const [choose, setChoose] = React.useState(false);
+  if (!dest || !openUrl) return <span className={actOff}><MapPinOff className="h-5 w-5" aria-hidden />{t("action.noLocation")}</span>;
+  const solid = "bg-brand-600 text-white active:bg-brand-700";
+  if (!inApp) return <a href={openUrl} target="_blank" rel="noreferrer" className={cn(act, solid)}><Navigation className="h-5 w-5" aria-hidden />{t("action.navigate")}</a>;
+  const row = "flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 border-line-2 px-3.5 py-2.5 text-left active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-600";
+  return (
+    <>
+      <div className={cn("flex h-[52px] min-w-0 overflow-hidden rounded-2xl shadow-[0_10px_24px_-14px_var(--color-brand-600)]", solid)}>
+        <button type="button" onClick={onNavigate} className="flex min-w-0 flex-1 items-center justify-center gap-2 pl-3 text-[16px] font-bold select-none active:bg-brand-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white">
+          <Navigation className="h-5 w-5 shrink-0" aria-hidden /><span className="truncate">{t("action.navigate")}</span>
+        </button>
+        <button type="button" onClick={() => setChoose(true)} aria-label={t("nav.choose")} aria-haspopup="dialog" className="flex w-11 shrink-0 items-center justify-center border-l border-white/30 active:bg-brand-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white">
+          <ChevronDown className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+      <BottomSheet open={choose} onClose={() => setChoose(false)} title={t("nav.choose")}>
+        <div className="space-y-2.5 pb-2">
+          <button type="button" className={row} onClick={() => { setChoose(false); onNavigate(); }}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden><Navigation className="h-5 w-5" /></span>
+            <span className="min-w-0"><span className="block text-[16px] font-bold text-ink">{t("nav.inApp")}</span><span className="block text-[13px] text-ink-3">{t("nav.inAppHint")}</span></span>
+          </button>
+          <a href={openUrl} target="_blank" rel="noreferrer" className={row} onClick={() => setChoose(false)}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-ink-2" aria-hidden><ExternalLink className="h-5 w-5" /></span>
+            <span className="min-w-0"><span className="block text-[16px] font-bold text-ink">{t("nav.phoneApp")}</span><span className="block text-[13px] text-ink-3">{t("nav.phoneAppHint")}</span></span>
+          </a>
+        </div>
+      </BottomSheet>
+    </>
+  );
+}
+
+/** The order's lines: how many, what, which pack. The same rows on the collect step and in the ride sheet. */
+function ItemList({ a }: { a: RiderAssignment }) {
+  return (
+    <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
+      {a.items.map((it, i) => (
+        <li key={`${it.name}-${i}`} className="flex items-center gap-3 px-3.5 py-3">
+          <span className="flex h-9 min-w-11 items-center justify-center rounded-xl bg-card px-2 text-[16px] font-extrabold tabular text-ink shadow-sm">× {it.quantity}</span>
+          <span className="min-w-0 flex-1"><span className="block break-words text-[16px] font-semibold leading-snug text-ink">{it.name}</span>{it.pack_label ? <span className="block text-[14px] text-ink-3">{it.pack_label}</span> : null}{lineOptionsText(it) ? <span className="block text-[14px] font-semibold text-saffron-700">{lineOptionsText(it)}</span> : null}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -320,65 +460,11 @@ function CantDeliver({ a, onReported, onChanged, row }: { a: RiderAssignment; /*
   );
 }
 
-const tile = "flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-2 text-center text-[14px] font-bold leading-tight select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
-const tileOff = "flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line-2 px-2 text-center text-[13px] font-semibold leading-tight text-ink-3";
-
-/**
- * Three ways to act on the next stop, side by side, each 64 px tall:
- *   Navigate   the in-app turn-by-turn (owner, 27 Nov 2026), offered only with a Maps key;
- *   Maps app   the stop's real coordinates in the phone's own maps app (a plain Google Maps link);
- *   Call       the customer (tel:).
- * A stop without coordinates says "No map pin" instead of offering a route to nowhere.
- */
-function Actions({ inApp: canNavigate, dest, openUrl, phone, phoneTitle, onNavigate }: { /** The in-app navigation can be opened (a Maps key is set). */ inApp: boolean; dest: Point | null; openUrl: string | null; phone: string | null; /** Who the call goes to, for a screen reader; the button itself says "Call". */ phoneTitle: string; onNavigate: () => void }) {
-  const { t } = useT();
-  const inApp = Boolean(dest) && canNavigate;
-  return (
-    <div className="mt-3 grid grid-cols-3 gap-2.5">
-      {!dest || !openUrl ? <span className={cn(tileOff, "col-span-2")}><MapPinOff className="h-5 w-5" aria-hidden />{t("action.noLocation")}</span> : (
-        <>
-          {inApp ? <button type="button" onClick={onNavigate} className={cn(tile, "bg-brand-600 text-white shadow-[0_10px_24px_-14px_var(--color-brand-600)] active:bg-brand-700")}><Navigation className="h-5 w-5" aria-hidden />{t("action.navigate")}</button> : null}
-          <a href={openUrl} target="_blank" rel="noreferrer" aria-label={t("map.openApp")} className={cn(tile, "bg-surface-2 text-ink active:bg-line", !inApp && "col-span-2")}><ExternalLink className="h-5 w-5 text-brand-700" aria-hidden />{inApp ? t("map.appShort") : t("map.openApp")}</a>
-        </>
-      )}
-      {phone ? <a href={`tel:${phone}`} aria-label={phoneTitle} className={cn(tile, "bg-success-50 text-success active:opacity-90")}><Phone className="h-5 w-5" aria-hidden />{t("action.call")}</a>
-        : <span className={tileOff}><PhoneOff className="h-5 w-5" aria-hidden />{t("action.noNumber")}</span>}
-    </div>
-  );
-}
-
 /** The step's one large button. It stays above the tab bar (and the phone's own bottom inset) while the sheet is on screen. */
 function StepButton({ children, ...props }: React.ComponentProps<typeof Button>) {
   return (
     <div className="sticky z-10 -mx-4 mt-4 border-t border-line bg-card px-4 py-2.5" style={{ bottom: "calc(var(--bottom-nav-h) + var(--safe-bottom))" }}>
       <Button size="lg" fullWidth className="h-14 rounded-2xl text-[18px] font-bold shadow-[0_10px_24px_-12px_var(--color-brand-600)]" {...props}>{children}</Button>
-    </div>
-  );
-}
-
-/**
- * The next stop: who or what it is and how far (when that is really known), then the three actions, then the
- * address written large, each part on its own line. The actions come before the address so that Navigate and
- * Call are on screen without scrolling on a small phone.
- */
-function Place({ icon, label, title, trip, actions, lines, children }: { icon: React.ReactNode; label: string; title: string; trip: React.ReactNode; actions: React.ReactNode; lines: string[]; children?: React.ReactNode }) {
-  return (
-    <div>
-      <div className="flex items-center gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden>{icon}</span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-bold uppercase tracking-wide text-ink-3">{label}</p>
-          <p className="break-words font-display text-[19px] font-extrabold leading-snug text-ink">{title}</p>
-        </div>
-      </div>
-      {trip}
-      {actions}
-      <div className="mt-3 rounded-[18px] bg-surface-2 px-3.5 py-3">
-        <address className="not-italic">
-          {lines.map((line, i) => <span key={i} className="block break-words text-[16px] font-semibold leading-snug text-ink">{line}</span>)}
-        </address>
-        {children}
-      </div>
     </div>
   );
 }
@@ -413,18 +499,11 @@ function Collect({ a, itemsLine, tripLine, onChanged, demo, more = false, onTap,
   return (
     <div>
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-semibold text-ink-2"><span>{itemsLine}</span><span className="text-[14px] text-ink-3">{t("req.order", { number: a.order.order_number })}</span></p>
-      <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
-        {a.items.map((it, i) => (
-          <li key={`${it.name}-${i}`} className="flex items-center gap-3 px-3.5 py-3">
-            <span className="flex h-9 min-w-11 items-center justify-center rounded-xl bg-card px-2 text-[16px] font-extrabold tabular text-ink shadow-sm">× {it.quantity}</span>
-            <span className="min-w-0 flex-1"><span className="block break-words text-[16px] font-semibold leading-snug text-ink">{it.name}</span>{it.pack_label ? <span className="block text-[14px] text-ink-3">{it.pack_label}</span> : null}{lineOptionsText(it) ? <span className="block text-[14px] font-semibold text-saffron-700">{lineOptionsText(it)}</span> : null}</span>
-          </li>
-        ))}
-      </ul>
+      <ItemList a={a} />
       <CashLine a={a} later />
       {tripLine}
       {error ? <Alert tone="danger" className="mt-3 rounded-2xl text-[15px]">{error}</Alert> : null}
-      <StepButton loading={busy} onClick={confirm}>{busy ? t("collect.confirming") : <><Check className="h-6 w-6" aria-hidden /> {t("collect.pickedUpAll")}</>}</StepButton>
+      <StepButton loading={busy} onClick={confirm}>{busy ? t("collect.confirming") : more ? <><Check className="h-6 w-6" aria-hidden /> {t("collect.pickedUpAll")}</> : <>{t("collect.start")} <ChevronRight className="h-6 w-6" aria-hidden /></>}</StepButton>
       <PickupScan a={a} onChanged={onChanged} more={more} />
     </div>
   );

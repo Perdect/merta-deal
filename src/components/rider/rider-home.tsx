@@ -9,8 +9,10 @@ import { readRiderAssignments, readRiderHome } from "@/lib/live-reads";
 import { site } from "@/config/site";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { cn, formatINR } from "@/lib/utils";
+import { cn, formatINR, haversineKm } from "@/lib/utils";
 import { useRiderStore } from "./rider-store";
+import { useNow } from "./use-now";
+import { customerOf, formatKm } from "./rider-utils";
 import { ActiveDelivery, DeliveryComplete, type ActiveDeliveryDemo, type CompletedDelivery } from "./active-delivery";
 import { RequestList, useRequests } from "./offer-alert";
 import { GoOnlineButton } from "./online-toggle";
@@ -113,11 +115,20 @@ export function RiderHome({ initial, focus = null, demo }: { initial: RiderHomeD
           <>
             <ActiveDelivery key={current.id} assignment={current} onChanged={() => refresh(true)} onCompleted={(c) => { selfRef.current.add(c.assignment.id); setCompleted(c); void refresh(true); }} demo={demo}
               onReported={() => { selfRef.current.add(current.id); }} moreToCollect={active.some((x) => x.id !== current.id && x.status === "accepted")}
-              switcher={active.length > 1 ? <OrderSwitch active={active} current={current.id} onPick={setPick} /> : undefined} />
+              switcher={active.length > 1 ? <OrderSwitch active={active} current={current.id} onPick={setPick} /> : undefined}
+              rideNotice={requests.open > 0 ? (
+                <button type="button" onClick={() => document.getElementById("requests-under-delivery")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl bg-card px-3.5 py-2 text-left text-[14px] font-bold text-ink shadow-card active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                  <BellRing className="h-5 w-5 shrink-0 text-brand-700" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{requests.open === 1 ? t("req.newOne") : t("req.newMany", { n: requests.open })}</span>
+                  <span className="shrink-0 text-brand-700">{t("req.view")}</span>
+                </button>
+              ) : undefined} />
+
             {/* A rider below the limit is offered more orders while on a delivery (0068): the requests are listed here,
                 without their own maps (the delivery's map is the one Google map on this screen). */}
-            {requests.shown.length > 0 && status === "active" ? <RequestList maps={false} />
-            : requests.open > 0 ? <p className="flex items-start gap-2.5 rounded-[20px] bg-card px-4 py-3 text-[15px] font-semibold text-ink-2 shadow-card" role="status"><BellRing className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />{requests.open === 1 ? t("req.whileBusyOne") : t("req.whileBusy", { n: requests.open })}</p> : null}
+            {requests.shown.length > 0 && status === "active" ? <div id="requests-under-delivery" className="scroll-mt-24"><RequestList maps={false} /></div>
+            : requests.open > 0 ? <p id="requests-under-delivery" className="scroll-mt-24 flex items-start gap-2.5 rounded-[20px] bg-card px-4 py-3 text-[15px] font-semibold text-ink-2 shadow-card" role="status"><BellRing className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />{requests.open === 1 ? t("req.whileBusyOne") : t("req.whileBusy", { n: requests.open })}</p> : null}
           </>
         )
         : status !== "active" ? null
@@ -251,7 +262,7 @@ function TodayPanel({ stats, refreshing, onRefresh }: { stats: RiderHomeData["st
   }
   const cashDue = Number(stats.cash_due ?? stats.cod_in_hand ?? 0);
   const cell = "flex min-h-[68px] min-w-0 flex-col justify-center px-3 py-1 select-none first:pl-0 last:pr-0 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
-  const figure = "block truncate font-display text-[22px] font-extrabold leading-tight tabular";
+  const figure = "block truncate font-display text-[clamp(18px,5.6vw,22px)] font-extrabold leading-tight tabular";
   const label = "mt-0.5 block text-[13px] font-semibold leading-tight text-ink-3";
   return (
     <section aria-labelledby="today-title" className="rounded-[22px] bg-card px-4 pb-3 pt-2 shadow-card">
@@ -282,21 +293,33 @@ function TodayPanel({ stats, refreshing, onRefresh }: { stats: RiderHomeData["st
 /** Two (or more) orders on hand: one segment per order at the top of the delivery sheet; the chosen one is the screen below it. */
 function OrderSwitch({ active, current, onPick }: { active: RiderAssignment[]; current: string; onPick: (id: string) => void }) {
   const { t } = useT();
+  const fix = useRiderStore((s) => s.gps.fix);
+  const now = useNow();
+  // A fix older than two minutes is a last known place, not where the rider is: no distance is worked out from it.
+  const here = fix && now && now - fix.at < 120_000 ? fix : null;
   return (
-    <div>
-      <p className="px-1 text-[13px] font-bold text-ink-3">{t("multi.onHand", { n: active.length })}</p>
-      <div role="tablist" aria-label={t("multi.onHand", { n: active.length })} className="mt-1.5 grid grid-flow-col auto-cols-fr gap-1 rounded-[18px] bg-surface-2 p-1">
-        {active.map((x) => {
-          const on = x.id === current;
-          return (
-            <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => onPick(x.id)}
-              className={cn("min-h-12 min-w-0 rounded-[14px] px-3 py-1.5 text-left select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", on ? "bg-brand-600 text-white shadow-sm" : "text-ink active:bg-line")}>
-              <span className="block truncate text-[15px] font-extrabold tabular">#{x.order.order_number.slice(-4)}</span>
-              <span className={cn("block truncate text-[12px] font-semibold", on ? "text-white/90" : "text-ink-3")}>{x.status === "picked_up" ? t("multi.toCustomer") : t("multi.toWarehouse")}</span>
-            </button>
-          );
-        })}
-      </div>
+    <div role="tablist" aria-label={t("multi.onHand", { n: active.length })} className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {active.map((x) => {
+        const on = x.id === current;
+        const c = customerOf(x);
+        const stage = x.status !== "picked_up" ? t("multi.collect") : x.arrived_customer_at ? t("multi.handover") : t("multi.deliver");
+        // Straight line from this phone's fix to that order's pin, and said to be so.
+        const km = here && c.point ? haversineKm(here.lat, here.lng, Number(c.point.lat), Number(c.point.lng)) : null;
+        const dist = km == null ? null : t("multi.direct", { d: km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : formatKm(km) });
+        const late = Boolean(now && x.order.promised_at && new Date(x.order.promised_at).getTime() < now);
+        // Late first: on a narrow phone the second line is cut at its end, and "Late" must not be the part that goes.
+        const second = [late ? t("multi.late") : null, late && dist ? null : c.area, dist].filter(Boolean).join(" · ");
+        return (
+          <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => onPick(x.id)}
+            className={cn("min-h-12 min-w-[132px] flex-1 basis-0 rounded-2xl px-3 py-1.5 text-left select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600", on ? "bg-brand-600 text-white shadow-sm" : "bg-card text-ink shadow-card active:bg-surface-2")}>
+            <span className="flex items-baseline gap-1.5">
+              <span className="text-[15px] font-extrabold tabular">#{x.order.order_number.slice(-4)}</span>
+              <span className={cn("min-w-0 truncate text-[13px] font-bold", on ? "text-white/90" : "text-ink-2")}>{stage}</span>
+            </span>
+            {second ? <span className={cn("block truncate text-[12px] font-bold", late ? (on ? "text-white" : "text-danger") : on ? "text-white/85" : "text-ink-3")}>{second}</span> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }

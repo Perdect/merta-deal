@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="16 December 2026"
+    <LegalPage title="Privacy Policy" updated="26 December 2026"
       intro={<>This policy explains what personal data {site.name} collects when you use mertadeal.com or the {site.name} app, why we need it, who we share it with and the choices you have. We process personal data in line with India&rsquo;s Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000. We never sell your personal data.</>}>
       <section>
         <h2>1. Data we collect</h2>
@@ -71,6 +71,17 @@ export default function PrivacyPage() {
       <section>
         <h2>9. Changes</h2>
         <p>We will update this page when our practices change and show the new date at the top. See also our <Link href="/terms">Terms and Conditions</Link>.</p>
+      </section>
+      <section>
+        <h2>10. Delivery partners (MD Rider app)</h2>
+        <p>If you deliver for {site.name} with the MD Rider app, we also keep:</p>
+        <ul>
+          <li><b>Your details:</b> name, mobile number, email address, profile photo, vehicle type and number, driving licence number, the last four digits of your Aadhaar and an emergency contact, as given when you joined.</li>
+          <li><b>Your location:</b> your phone&rsquo;s precise location while you are online or on a delivery and the app is open on the screen. We use it to offer you nearby orders and to show the customer and our staff where the order is. We do not read your location when you are offline or when the app is closed.</li>
+          <li><b>Delivery records:</b> the orders you accepted and delivered, delivery photos where one is asked for, cash and UPI you collected, your earnings, payouts and ratings.</li>
+          <li><b>Notifications:</b> a notification token for your device, if you allow alerts for new delivery requests.</li>
+        </ul>
+        <p>The customer whose order you are carrying sees your name, photo and live location until it is delivered, and can call you. To leave and have your details removed, write to <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>. Delivery, cash and payout records are kept for as long as Indian tax and accounting laws require.</p>
       </section>
     </LegalPage>
   );

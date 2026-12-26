@@ -132,7 +132,7 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
   const { fixedGps: _fixedGps, ...requestsDemo } = demo ?? {};
   void _fixedGps;
   return (
-    <RiderFrame lang={lang === "hi" ? "hi" : "en-IN"} className={cn("flex min-h-dvh flex-col bg-surface-2", lang === "hi" && "font-hindi")} style={{ "--bottom-nav-h": keyboard ? "0px" : "68px" } as React.CSSProperties}>
+    <RiderFrame lang={lang === "hi" ? "hi" : "en-IN"} className={cn("flex min-h-dvh flex-col bg-surface", lang === "hi" && "font-hindi")} style={{ "--bottom-nav-h": keyboard ? "0px" : "68px" } as React.CSSProperties}>
       <RequestsProvider push={push} enabled={current.status === "active"} {...requestsDemo}>
         <RiderTopBar name={user.name} avatarUrl={user.avatarUrl ?? null} rider={current} gpsOn={gpsOn} />
         <RiderMain>
@@ -141,7 +141,7 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
           <RiderStatusBanner status={current.status} />
           {current.status === "active" ? <AlertBanner portal="rider" push={push} href="/rider/profile#alerts" copy={alertCopy} /> : null}
           {/* A new screen comes in with a short fade, like an app screen; nothing moves for a rider who has asked for less motion. */}
-          <div key={pathname} className="motion-safe:animate-fade-in">{children}</div>
+          <div key={pathname} className="motion-safe:animate-screen-in">{children}</div>
         </RiderMain>
         <RiderBottomNav />
       </RequestsProvider>
@@ -173,7 +173,7 @@ function RiderTopBar({ name, avatarUrl, rider, gpsOn }: { name: string | null; a
   // 0078: no new requests, the deliveries in hand go on, offline after the last one. The rider's own choice.
   const finishing = useRiderStore((s) => s.offlineAfter && s.isOnline && s.activeDelivery);
   return (
-    <header className="sticky top-0 z-30 bg-surface-2/95 backdrop-blur-md" style={{ paddingTop: "var(--safe-top)" }}>
+    <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur-md" style={{ paddingTop: "var(--safe-top)" }}>
       <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">
         <Link href="/rider/profile" prefetch={false} aria-label={`${t("nav.profile")} · ${t(online ? "online.youAreOnline" : "online.youAreOffline")}`} className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-2">
           <Avatar name={name} src={avatarUrl} size={44} className="bg-card shadow-card ring-2 ring-card" />
