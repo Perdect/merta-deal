@@ -139,7 +139,7 @@ export function ZoneManager({ zones, cities, defaults }: { zones: DeliveryZone[]
   };
 
   return (
-    <Panel title="Delivery zones" flush description={`${zones.filter((z) => z.is_active).length} active of ${zones.length}. A customer's address is serviceable when it falls inside an active zone (pincode + radius).`}
+    <Panel title="Delivery zones" flush description={`${zones.filter((z) => z.is_active).length} active of ${zones.length}. Fee, free-delivery amount and delivery time of each area. Where an area is, and stopping its orders, is on the map above.`}
       actions={<Button size="sm" onClick={openNew} disabled={!cities.length}><Plus className="h-4 w-4" aria-hidden />New zone</Button>}>
       <DataTable caption="Delivery zones" rows={zones} rowKey={(z) => z.id} maxHeight={null} className="rounded-none border-x-0 border-b-0 shadow-none"
         empty={<EmptyBlock icon={MapPinned} title="No delivery zones yet" description="Customers outside every zone see “not serviceable”. Add a zone to start delivering." action={cities.length ? <Button size="sm" onClick={openNew}><Plus className="h-4 w-4" aria-hidden />New zone</Button> : undefined} />}

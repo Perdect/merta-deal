@@ -9,7 +9,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (process.env.NODE_ENV === "production") notFound();
   const { path } = await searchParams;
   const src = path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/dev-preview/phone") ? path : "/categories";
-  const pages = [["Home", "/"], ["Categories", "/categories"], ["Search", "/search"], ["Cart", "/cart"], ["Account (sample)", "/dev-preview/account"]] as const;
+  const pages = [["Home", "/"], ["Categories", "/categories"], ["Search", "/search"], ["Cart", "/cart"], ["Account (sample)", "/dev-preview/account"], ["Service areas (sample)", "/dev-preview/geofence?state=drawn"], ["Customer map (sample)", "/dev-preview/geofence/customer"], ["Customer map, orders stopped", "/dev-preview/geofence/customer?state=paused"]] as const;
   return (
     <div className="flex min-h-dvh flex-col items-center gap-3 bg-neutral-200 px-3 py-4">
       <nav aria-label="Pages" className="flex flex-wrap items-center justify-center gap-2 text-sm">

@@ -6,6 +6,8 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { getActiveCategorySlugs, getPublicSettings } from "@/lib/data/catalog";
 import { site } from "@/config/site";
 import { formatINR } from "@/lib/utils";
+import { getServiceAreas } from "@/lib/data/service-areas";
+import { ServiceAreaMap } from "@/components/shop/service-area-map";
 
 const title = `Delivery Area, Charges & Timings in ${site.city}`;
 const description = `Where ${site.seoName} delivers in ${site.city}, Rajasthan: areas and pincodes, delivery charges, minimum order, free-delivery limits and hours.`;
@@ -31,12 +33,15 @@ const time12 = (t: string | null | undefined) => {
  */
 export default async function DeliveryAreaPage() {
   const supabase = createPublicClient(); // public data, no cookies: the page can be cached (28 Nov 2026)
-  const [zonesRes, settings, citiesRes, active] = await Promise.all([
+  const [zonesRes, settings, citiesRes, active, areas] = await Promise.all([
     supabase.from("delivery_zones").select("name, area, pincode, delivery_fee, min_order_amount, free_delivery_threshold, eta_min_minutes, eta_max_minutes, express_supported").eq("is_active", true).order("delivery_fee"),
     getPublicSettings(),
     supabase.from("cities").select("name, is_active, launch_note").eq("is_active", false),
     getActiveCategorySlugs(),
+    getServiceAreas(),
   ]);
+  const pp = (settings.pickup_point ?? null) as { lat?: unknown; lng?: unknown } | null;
+  const shop = pp && typeof pp.lat === "number" && typeof pp.lng === "number" ? { lat: pp.lat, lng: pp.lng } : null;
   if (zonesRes.error) throw new Error(`delivery zones: ${zonesRes.error.message}`);
   const zones = (zonesRes.data ?? []) as Zone[];
   const hours = (settings.business_hours ?? {}) as { open?: string; close?: string };
@@ -79,6 +84,7 @@ export default async function DeliveryAreaPage() {
 
       <section className="mt-6" aria-labelledby="areas">
         <h2 id="areas" className="font-display text-lg font-bold text-ink">Areas we deliver to</h2>
+        {areas.length ? <ServiceAreaMap areas={areas} shop={shop} className="mt-3" /> : null}
         {zones.length ? (
           <div className="mt-3 overflow-x-auto rounded-xl border border-line bg-card">
             <table className="w-full min-w-[620px] text-sm">

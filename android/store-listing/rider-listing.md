@@ -37,9 +37,11 @@ Help: support@mertadeal.com, +91 88750 20202
 
 ## 2. Pictures
 - App icon 512 x 512: `public/icons/rider-512.png` (still the old artwork until a high-resolution logo is sent)
-- Feature graphic 1024 x 500: not made yet
-- Phone screenshots (2 to 8): not made yet. They must show the app as it is live, so make them after deciding
-  whether the new rider design goes live first.
+- Feature graphic 1024 x 500: `rider/feature-graphic-1024x500.png` (redraw with `node scripts/make-play-feature-rider.mjs`)
+- Phone screenshots: the six in `rider/phone-screenshots/` (1080 x 1920). They are the app's own screens with
+  sample orders and names (no real customer), taken from `/dev-preview/rider?state=<key>&shot=1&avatar=1` with a
+  headless Chrome at 540 x 960, scale 2. The map in them is OpenStreetMap (the Google map only answers on
+  mertadeal.com); the live app draws Google's map. Replace them with phone screenshots if you prefer.
 
 ## 3. App content answers
 

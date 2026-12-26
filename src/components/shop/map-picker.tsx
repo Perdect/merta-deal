@@ -6,6 +6,8 @@ import { BottomSheet } from "@/components/ui/overlay";
 import { toast } from "@/components/ui/toast";
 import { site } from "@/config/site";
 import { cn } from "@/lib/utils";
+import type { Leaflet as LeafletLite, LMap as LiteMap } from "@/lib/leaflet-lite";
+import { decidingArea, type ServiceArea } from "@/lib/service-areas";
 
 /* Leaflet is self-hosted under /public/vendor (no CDN, no npm install needed) and loaded only when
    the picker opens. Only the handful of calls below are used, so they are typed locally. */
@@ -52,7 +54,7 @@ const distanceLabel = (m: number) => (m < 25 ? null : m < 950 ? `${Math.round(m 
  * card and Confirm stays disabled. Tapping search opens the "Select Address" sheet over the map.
  * Map data © OpenStreetMap contributors.
  */
-export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Continue", requireServiceable = true, onManual, intro = false }: { initial?: LatLng | null; onConfirm: (p: PickedLocation) => void; confirmLabel?: string; /** Start with "Select a delivery location" (Search Location / Current Location) until the customer searches, locates or moves the map. */ intro?: boolean; /** Block confirming outside delivery zones (customers); admins pinning landmarks pass false. */ requireServiceable?: boolean; /** Offered when location is denied or the map fails: type the address without a pin. */ onManual?: () => void }) {
+export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Continue", requireServiceable = true, onManual, intro = false, sample }: { /** Development preview only: draw and decide from these areas, asking the server nothing. */ sample?: ServiceArea[]; initial?: LatLng | null; onConfirm: (p: PickedLocation) => void; confirmLabel?: string; /** Start with "Select a delivery location" (Search Location / Current Location) until the customer searches, locates or moves the map. */ intro?: boolean; /** Block confirming outside delivery zones (customers); admins pinning landmarks pass false. */ requireServiceable?: boolean; /** Offered when location is denied or the map fails: type the address without a pin. */ onManual?: () => void }) {
   const boxRef = React.useRef<HTMLDivElement>(null);
   const mapRef = React.useRef<LMap | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
@@ -61,6 +63,9 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
   const [moving, setMoving] = React.useState(false);
   const [place, setPlace] = React.useState<PickedLocation | null>(null);
   const [serviceable, setServiceable] = React.useState<boolean | null>(null);
+  // An area whose orders are stopped for now is still a delivery area: the address can be saved there.
+  const [paused, setPaused] = React.useState<string | null>(null);
+  const [outlined, setOutlined] = React.useState(false);
   const [looking, setLooking] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -74,6 +79,8 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
   const searchSeq = React.useRef(0);
   const session = React.useRef("");
 
+  const sampleRef = React.useRef(sample);
+  React.useEffect(() => { sampleRef.current = sample; });
   const lookupCtrl = React.useRef<AbortController | null>(null);
   React.useEffect(() => () => lookupCtrl.current?.abort(), []);
   /* Zone check and reverse geocode run side by side; a new pan cancels both. The zone answer (the one
@@ -85,9 +92,21 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
     const ctrl = new AbortController(); lookupCtrl.current = ctrl;
     setLooking(true); setServiceable(null); setPlace({ ...c });
     const zone = (async () => {
+      const demo = sampleRef.current;
+      if (demo) {
+        const area = decidingArea(demo, c);
+        const stopped = Boolean(area?.paused);
+        setServiceable(Boolean(area));
+        setPaused(stopped ? `Delivery is paused in your area right now${area?.paused_reason ? ` (${area.paused_reason})` : ""}. Please try again in a while.` : null);
+        return;
+      }
       try {
-        const s = await (await fetch(`/api/location/serviceability?${new URLSearchParams({ lat: String(c.lat), lng: String(c.lng) })}`, { signal: ctrl.signal })).json() as { serviceable: boolean };
-        if (seq === lookupSeq.current) setServiceable(Boolean(s.serviceable));
+        const s = await (await fetch(`/api/location/serviceability?${new URLSearchParams({ lat: String(c.lat), lng: String(c.lng) })}`, { signal: ctrl.signal })).json() as { serviceable: boolean; status?: string; message?: string };
+        if (seq === lookupSeq.current) {
+          const isPaused = s.status === "paused";
+          setServiceable(Boolean(s.serviceable) || isPaused);
+          setPaused(isPaused ? s.message ?? "Delivery is paused in this area right now." : null);
+        }
       } catch { if (seq === lookupSeq.current && !ctrl.signal.aborted) setServiceable(null); }
     })();
     const text = (async () => {
@@ -116,6 +135,29 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; clearTimeout(timer); mapRef.current?.remove(); mapRef.current = null; };
   }, [initial, lookup]);
+
+  /* The delivery areas as an outline on the map (0083), so the customer sees where the pin may go. Drawn
+     from the shop's public list of areas; it only shows, the check above is what decides. Nothing is
+     drawn on a database without boundaries, or when the list cannot be read. */
+  React.useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    const layers: { remove: () => void }[] = [];
+    (sample ? Promise.resolve({ areas: sample }) : fetch("/api/location/areas").then((r) => r.json() as Promise<{ areas?: ServiceArea[] }>)).then((d) => {
+      const L = (window as unknown as { L?: LeafletLite }).L, map = mapRef.current as unknown as LiteMap | null;
+      if (gone || !L || !map || !d.areas?.length) return;
+      const green = getComputedStyle(document.documentElement).getPropertyValue("--color-brand-600").trim() || "#329537";
+      const amber = getComputedStyle(document.documentElement).getPropertyValue("--color-warning").trim() || "#b45309";
+      for (const a of d.areas) {
+        // A stop with an end time lifts by itself, and this list may be a few minutes old: ask the clock.
+        const stopped = a.paused && (!a.paused_until || Date.parse(a.paused_until) > Date.now());
+        const style = { color: stopped ? amber : green, weight: 2, dashArray: stopped ? "6 6" : undefined, fillColor: stopped ? amber : green, fillOpacity: 0.05, interactive: false };
+        layers.push((a.boundary ? L.polygon(a.boundary, style) : L.circle([a.center_lat, a.center_lng], { ...style, radius: a.radius_km * 1000 })).addTo(map));
+      }
+      setOutlined(true);
+    }).catch(() => {});
+    return () => { gone = true; for (const l of layers) { try { l.remove(); } catch { /* the map is already gone */ } } };
+  }, [ready, sample]);
 
   /* The distance line needs the customer's own position. Read it without a prompt when the browser
      has already been granted it; otherwise it appears only after they tap the locate button. */
@@ -230,7 +272,11 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
             </button>
           </div>
           {blocked && chosen ? (
-            <p role="alert" className="bg-danger-50 px-4 py-2.5 text-center text-sm font-semibold text-[#8a1f18]">We are not serviceable at this location. Please select a different location.</p>
+            <p role="alert" className="bg-danger-50 px-4 py-2.5 text-center text-sm font-semibold leading-snug text-[#8a1f18]">
+              {outlined ? <>We are not serviceable here yet. We are working hard to serve you.<span className="mt-0.5 block text-xs font-medium">Move the pin inside the green outline.</span></> : "We are not serviceable at this location. Please select a different location."}
+            </p>
+          ) : paused && chosen && !moving ? (
+            <p role="status" className="bg-warning-50 px-4 py-2.5 text-center text-sm font-semibold text-warning">{paused} You can still save this address.</p>
           ) : null}
           {!chosen ? (
             <div className="rounded-t-2xl bg-card px-4 pb-[calc(1rem+var(--safe-bottom))] pt-4 text-center shadow-sheet">
@@ -245,7 +291,7 @@ export function MapPicker({ initial, onConfirm, confirmLabel = "Confirm & Contin
           ) : (
           <div className="rounded-t-2xl bg-card px-4 pb-[calc(1rem+var(--safe-bottom))] pt-4 shadow-sheet">
             <p className="font-display text-lg font-bold leading-tight text-ink">{looking && !place?.formatted ? (serviceable === null ? "Checking this spot…" : "Finding the address…") : title}</p>
-            <p className="mt-0.5 min-h-5 text-sm text-ink-3">{looking && !place?.formatted ? (serviceable === null ? "" : "You can continue; the address text is only a suggestion.") : subtitle}</p>
+            <p className="mt-0.5 min-h-5 text-sm text-ink-3">{looking && !place?.formatted ? (serviceable === true ? "You can continue; the address text is only a suggestion." : "") : subtitle}</p>
             {away != null && !moving ? (
               <p className={cn("mt-0.5 text-xs", away > 2000 ? "font-semibold text-danger" : "text-ink-3")}>{distanceLabel(away) ? `Pin is ${distanceLabel(away)} from your current location` : "Pin is where you are standing"}</p>
             ) : null}

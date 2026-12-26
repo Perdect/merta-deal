@@ -7,8 +7,9 @@ import { RiderPreview } from "./preview";
  * captures a hidden page, where an entry animation is never painted past its first frame. `?avatar=1` puts a
  * stand-in picture where the rider's photo goes (without it: the initials a rider with no photo sees).
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ motion?: string; avatar?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ motion?: string; avatar?: string; shot?: string }> }) {
   if (process.env.NODE_ENV === "production") notFound();
   const sp = await searchParams;
-  return <RiderPreview still={sp.motion !== "1"} avatar={sp.avatar != null} />;
+  // `?shot=1`: no preview strip and no map label, for store screenshots of the sample screens.
+  return <RiderPreview still={sp.motion !== "1"} avatar={sp.avatar != null} shot={sp.shot != null} />;
 }

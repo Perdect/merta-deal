@@ -36,7 +36,7 @@ export type AddressInput = z.input<typeof addressSchema>;
 
 /**
  * Saves an address for the signed-in (or newly started guest) user. The delivery zone is decided here,
- * by `find_zone` (by the pin when there is one, otherwise by pincode): an address outside every zone is refused with
+ * by `service_status` (by the pin when there is one, otherwise by pincode): an address outside every area is refused with
  * `outsideArea`, never stored, so no client-side check can let one through. The zone lookup and the
  * "is there a default yet" count run in parallel; one round trip each instead of a chain.
  */
@@ -62,20 +62,35 @@ export async function saveAddressAction(input: AddressInput): Promise<ActionResu
   }
   const { id, ...rest } = parsed.data;
   const hasPin = rest.lat != null && rest.lng != null;
-  const [{ data: zone }, defaults] = await Promise.all([
-    // A pin, when there is one, decides on its own. The form fills the pincode in for everyone, and find_zone
-    // accepts a matching pincode even when the pin is elsewhere, so sending both let a pin 100 km away through
-    // (the GPS shortcut used by someone ordering from another town). Without a pin, the pincode decides.
-    supabase.rpc("find_zone", hasPin ? { p_lat: rest.lat as number, p_lng: rest.lng as number } : { p_pincode: rest.pincode }),
+  // A pin, when there is one, decides on its own (0083 makes the database hold the same rule); without a pin
+  // the pincode decides, unless the shop asks for a pin on every address.
+  const place = hasPin ? { p_lat: rest.lat as number, p_lng: rest.lng as number } : { p_pincode: rest.pincode };
+  const statusRpc = supabase.rpc.bind(supabase) as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+  const [status, defaults] = await Promise.all([
+    statusRpc("service_status", place),
     // No checkbox in the form: the first saved address becomes the default; later ones only when chosen under Saved addresses.
     !rest.is_default && !id ? supabase.from("addresses").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_default", true) : Promise.resolve({ count: null as number | null }),
   ]);
-  const zoneRow = zone as unknown as { id: string | null } | null;
-  if (!zoneRow?.id) {
+  let zoneId: string | null = null;
+  let reason: "outside" | "pin_required" = "outside";
+  if (status.error) {
+    // A database without 0083 has no service_status: ask find_zone, as before.
+    const { data: zone } = await supabase.rpc("find_zone", place);
+    zoneId = (zone as unknown as { id: string | null } | null)?.id ?? null;
+  } else {
+    const s = status.data as { status?: string; zone_id?: string | null } | null;
+    // An area that is paused is still a delivery area: the address is saved, and the cart says delivery is paused.
+    if (s?.status === "ok" || s?.status === "paused") zoneId = s.zone_id ?? null;
+    else if (s?.status === "pin_required") reason = "pin_required";
+  }
+  const zoneRow = { id: zoneId };
+  if (!zoneRow.id) {
     const brand = String((await getPublicSettings()).brand_name ?? "Merta Deal");
-    return { ok: false, outsideArea: true, error: hasPin
-      ? `The pin is outside ${brand}'s delivery area. Move the pin to the delivery address, or remove it and type the area instead.`
-      : `Sorry, ${brand} doesn't deliver to this pincode yet.` };
+    return { ok: false, outsideArea: true, error: reason === "pin_required"
+      ? "Choose the exact spot on the map for this address, so we can check that we deliver there."
+      : hasPin
+        ? `The pin is outside ${brand}'s delivery area. Move the pin to the delivery address.`
+        : `Sorry, ${brand} doesn't deliver to this pincode yet.` };
   }
   const payload = { ...rest, user_id: user.id, zone_id: zoneRow.id, lat: rest.lat ?? null, lng: rest.lng ?? null, landmark: rest.landmark ?? null, label: rest.label ?? null };
   if (!payload.is_default && !id && !defaults.count) payload.is_default = true;

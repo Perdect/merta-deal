@@ -164,7 +164,8 @@ const PREVIEW_BAR = 30;
 type DemoWindow = Window & { __riderDemo?: { answers: { id: string; accept: boolean }[] } };
 
 /** Every rider screen with fixture data. `?state=<key>` opens one directly; the menu in the corner switches. */
-export function RiderPreview({ still = true, avatar = false }: { still?: boolean; avatar?: boolean }) {
+export function RiderPreview({ still = true, avatar = false, shot = false }: { still?: boolean; avatar?: boolean; shot?: boolean }) {
+  const bar = shot ? 0 : PREVIEW_BAR;
   const [state, setState] = React.useState("waiting");
   const lang = useRiderLang((s) => s.lang);
   const setLang = useRiderLang((s) => s.setLang);
@@ -203,9 +204,9 @@ export function RiderPreview({ still = true, avatar = false }: { still?: boolean
   // The strip takes the place of the status bar: everything that respects the top safe area (the app bar, the sign-in hero, toasts) moves below it.
   React.useEffect(() => {
     const root = document.documentElement; const before = root.style.getPropertyValue("--safe-top");
-    root.style.setProperty("--safe-top", `${PREVIEW_BAR}px`);
+    root.style.setProperty("--safe-top", `${bar}px`);
     return () => { if (before) root.style.setProperty("--safe-top", before); else root.style.removeProperty("--safe-top"); };
-  }, []);
+  }, [bar]);
   const pick = (next: string) => { setState(next); window.history.replaceState(null, "", `?state=${next}`); };
 
   const sc = SCREENS[state] ?? SCREENS.waiting;
@@ -238,7 +239,8 @@ export function RiderPreview({ still = true, avatar = false }: { still?: boolean
       {still ? <style>{"*,*::before,*::after{animation:none!important;transition:none!important}"}</style> : null}
       {/* Preview-only controls sit in a dark strip where a phone's status bar would be, above the app (which is pushed
           down by the same height through --safe-top), so they can never cover an app control or be taken for one. */}
-      <div className="fixed inset-x-0 top-0 z-[95] flex items-center gap-2 border-b border-dashed border-white/40 bg-[#1b1f24] px-2 font-mono text-[11px] text-white" style={{ height: PREVIEW_BAR }} data-preview-only>
+      {shot ? <style>{"[data-preview-badge],nextjs-portal,[role=region].bg-warning-50,div.min-h-12.bg-warning-50,[role=dialog][aria-label^=Install]{display:none!important}"}</style> : null}
+      <div className={`fixed inset-x-0 top-0 z-[95] items-center gap-2 border-b border-dashed border-white/40 bg-[#1b1f24] px-2 font-mono text-[11px] text-white ${shot ? "hidden" : "flex"}`} style={{ height: PREVIEW_BAR }} data-preview-only>
         <span className="shrink-0 uppercase tracking-wide text-white/70">Preview · test data</span>
         <select aria-label="Preview screen" value={state} onChange={(e) => pick(e.target.value)} className="h-6 min-w-0 flex-1 rounded bg-white/15 px-1 text-[12px] text-white">
           {[...new Set(Object.values(SCREENS).map((s) => s.group))].map((g) => <optgroup key={g} label={g} className="text-ink">{Object.entries(SCREENS).filter(([, s]) => s.group === g).map(([k, s]) => <option key={k} value={k} className="text-ink">{s.label}</option>)}</optgroup>)}

@@ -100,7 +100,7 @@ export function PreviewMap({ pins, route, link, zoom = 16, padBottom = 0, classN
       <div className="relative isolate z-0 h-full w-full">
         <div ref={box} className="h-full w-full bg-line [&_.leaflet-control-attribution]:text-[9px]" />
         {failed ? <p className="absolute inset-0 flex items-center justify-center bg-line px-8 text-center text-[13px] font-semibold text-ink-3">The preview map could not load (no internet?).</p> : null}
-        <span className="pointer-events-none absolute left-2 top-2 z-[500] rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-bold text-ink-2 shadow-sm">Preview map · sample points · live app uses Google Maps</span>
+        <span data-preview-badge className="pointer-events-none absolute left-2 top-2 z-[500] rounded-full bg-card/95 px-2.5 py-1 text-[11px] font-bold text-ink-2 shadow-sm">Preview map · sample points · live app uses Google Maps</span>
       </div>
     </div>
   );
