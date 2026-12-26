@@ -15,7 +15,7 @@ import { RiderProfile } from "@/components/rider/rider-profile";
 import { useRiderStore } from "@/components/rider/rider-store";
 import { useRiderLang } from "@/lib/rider-i18n";
 import type { RespondResult } from "@/lib/actions/rider";
-import type { DeliveryPartner, Notification, RiderAssignment, RiderDeliveryCodeState, RiderStats } from "@/types/app";
+import type { DeliveryPartner, Notification, RiderAssignment, RiderDeletionMine, RiderDeliveryCodeState, RiderStats } from "@/types/app";
 
 /* Fixture data only. Nothing on this page reads or writes a real delivery: requests come from the list below,
    Accept / Decline answer from a stub that records the tap in `window.__riderDemo`, and the delivery steps send nothing. */
@@ -92,7 +92,11 @@ const codeBefore0063 = (): RiderDeliveryCodeState => {
 
 /** What the phone's GPS is made to report on a preview screen (the real location is never asked for here). */
 type GpsKind = "ok" | "denied" | "finding" | "old" | "none";
-type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; /** A second order on hand (0068: up to rider_max_active_orders). */ also?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login"; gps?: GpsKind; /** Draw the screen as a phone with no internet. */ noInternet?: boolean };
+type Screen = { label: string; group: string; online?: boolean; status?: DeliveryPartner["status"]; offers?: RiderAssignment[]; active?: RiderAssignment; /** A second order on hand (0068: up to rider_max_active_orders). */ also?: RiderAssignment; demo?: ActiveDeliveryDemo; page?: "home" | "done" | "history" | "earnings" | "profile" | "login"; gps?: GpsKind; /** Draw the screen as a phone with no internet. */ noInternet?: boolean;
+  /** Profile only: the account deletion state (0084). The profile always gets a sample here, so the preview never asks the server. */ deletion?: RiderDeletionMine; deletionOpen?: boolean };
+/** Account deletion samples for the Profile (0084): nothing is read or sent in the preview. */
+const DELETION_NONE: RiderDeletionMine = { supported: true, active: 0, days: 0, request: null };
+const DELETION_ASKED: RiderDeletionMine = { supported: true, active: 0, days: 0, request: { id: "00000000-0000-4000-8000-0000000000d1", status: "verified", source: "app", created_at: "2026-12-26T09:30:00+05:30", open: true, reject_reason: null } };
 /** A Routes answer for the "km · min" line only: the preview's empty canvas never draws a path. */
 const roadAnswer = { path: [], km: 2.1, minutes: 7 };
 const noPinAddress = { ...fullAddress, lat: null, lng: null };
@@ -157,6 +161,12 @@ const SCREENS: Record<string, Screen> = {
   earnings: { group: "Tabs", label: "Earnings", page: "earnings" },
   profile: { group: "Tabs", label: "Profile", page: "profile" },
   "profile-requests": { group: "Tabs", label: "Profile, requests waiting", page: "profile", offers: OFFERS.three },
+  "profile-delete": { group: "Account deletion", label: "Delete account", page: "profile", deletionOpen: true },
+  "profile-delete-blocked": { group: "Account deletion", label: "Delete account, delivery in hand", page: "profile", deletionOpen: true, deletion: { ...DELETION_NONE, active: 1 } },
+  "profile-delete-requested": { group: "Account deletion", label: "Deletion requested", page: "profile", deletionOpen: true, deletion: DELETION_ASKED },
+  "profile-delete-pending": { group: "Account deletion", label: "Deletion requested, to be confirmed", page: "profile", deletionOpen: true, deletion: { ...DELETION_ASKED, request: { ...DELETION_ASKED.request!, status: "pending", source: "web" } } },
+  "profile-delete-rejected": { group: "Account deletion", label: "Delete account, last request closed", page: "profile", deletionOpen: true, deletion: { ...DELETION_NONE, request: { ...DELETION_ASKED.request!, status: "rejected", open: false, reject_reason: "Could not reach you on the registered number" } } },
+  "profile-delete-off": { group: "Account deletion", label: "Delete account, not switched on", page: "profile", deletionOpen: true, deletion: { supported: false, active: 0, days: 0, request: null } },
   login: { group: "Tabs", label: "Sign in", page: "login" },
 };
 /** Height of the preview strip; the app starts below it. */
@@ -251,7 +261,7 @@ export function RiderPreview({ still = true, avatar = false, shot = false }: { s
         <RiderShell key={state} user={user} rider={rider} initialActive={Boolean(sc.active)} initialLang="en" push={push} demo={requests}>
           {page === "history" ? <div><RiderText k="nav.deliveries" as="h1" /><DeliveryHistory items={history} /></div>
             : page === "earnings" ? <div><RiderText k="nav.earnings" as="h1" /><EarningsView delivered={history.filter((h) => h.status === "delivered")} rider={rider} /><div className="mt-4"><PayoutStatus earnings={earnings} payouts={payouts} /></div></div>
-            : page === "profile" ? <RiderProfile user={user} rider={rider} notifications={notifications} push={push} />
+            : page === "profile" ? <RiderProfile key={state} user={user} rider={rider} notifications={notifications} push={push} deletionSample={sc.deletion ?? DELETION_NONE} deletionOpen={sc.deletionOpen} />
             : page === "done" ? <DeliveryComplete completed={{ assignment: { ...atCustomer, status: "delivered" } as RiderAssignment, result: { ok: true, status: "delivered", reward_points: 0 } }} onDone={() => pick("waiting")} />
             : <RiderHome key={state} initial={initial} demo={{ map: "blank", ...sc.demo }} />}
         </RiderShell>

@@ -155,3 +155,44 @@ export type RiderStats = { rider: DeliveryPartner; today_deliveries: number; tod
 export type AdminStats = { total_orders: number; today_orders: number; gmv: number; today_gmv: number; revenue: number; customers: number; riders: number; online_riders: number; to_pack: number; pending_orders: number; cancelled_orders: number; avg_delivery_minutes: number | null; on_time_pct: number | null; pending_reviews: number; open_tickets: number; refunds_pending: number; low_stock: number; daily: { day: string; orders: number; gmv: number }[]; status_breakdown: Record<string, number> };
 
 export type PublicSettings = Record<string, unknown>;
+
+/* ---------- Rider account deletion (0084) ---------- */
+export type RiderDeletionStatus = "pending" | "verified" | "processing" | "completed" | "rejected" | "cancelled";
+export type RiderDeletionVerifyMethod = "call_registered_number" | "in_person" | "app_session";
+export type RiderDeletionBlocker = { code: "active_delivery" | "cash_due" | "upi_unconfirmed" | "unpaid_earnings" | "payout_processing"; message: string; count?: number; amount?: number };
+/** `_rider_deletion_plan`: what blocks a deletion, and counts of what it would keep and remove. */
+export type RiderDeletionPlan = {
+  blockers: RiderDeletionBlocker[];
+  keep: { assignments?: number; earnings?: number; payouts?: number; cash_handovers?: number; cash_collections?: number; delivery_photos?: number; ratings?: number };
+  remove: { gps_points?: number; notifications?: number; push_subscriptions?: number; addresses?: number; applications?: number };
+};
+export type RiderDeletionFile = { bucket: string; path: string };
+/** Written on the request by `admin_execute_rider_deletion`; `files.left` are the ones nobody has removed yet. */
+export type RiderDeletionSummary = {
+  mode?: "erased"; label?: string; partner_id?: string;
+  deleted?: Record<string, number | boolean | null>; kept?: RiderDeletionPlan["keep"]; kept_why?: Record<string, string>;
+  files?: { to_remove?: RiderDeletionFile[]; removed?: RiderDeletionFile[]; left?: RiderDeletionFile[] };
+};
+/** One row of `admin_rider_deletion_requests`. The contact is always masked; `partner.phone` is the number on the rider record. */
+export type RiderDeletionRequest = {
+  id: string; source: "web" | "app"; status: RiderDeletionStatus; name: string | null; contact_masked: string | null; contact_kind: "mobile" | "email" | null; reason: string | null;
+  matched_by: "auto" | "staff" | "session" | null; created_at: string;
+  partner: { id: string; name: string | null; phone: string | null; status: string; deleted: boolean } | null;
+  /** Web requests only: whether the typed contact is the one on the matched rider's record. Null when there is nothing to compare. */
+  typed_matches_registered: boolean | null;
+  verified_at: string | null; verified_via: RiderDeletionVerifyMethod | null; verification_note: string | null; verified_by_name: string | null;
+  started_at: string | null; processed_at: string | null; processed_by_name: string | null;
+  rejected_at: string | null; reject_reason: string | null; cancelled_at: string | null;
+  plan: RiderDeletionPlan | null; summary: RiderDeletionSummary | null;
+};
+export type RiderDeletionOverview = {
+  /** Setting `rider_account_deletion_days`; 0 = no time is stated anywhere. */ days: number;
+  requests: RiderDeletionRequest[]; counts: Partial<Record<RiderDeletionStatus, number>>;
+  riders: { id: string; name: string | null; phone: string | null; status: string }[];
+};
+/** `rider_my_account_deletion`: the signed-in rider's own request, if any. */
+export type RiderDeletionMine = {
+  /** False on a database without 0084: the app then says deletion requests are not switched on yet. */ supported: boolean;
+  /** Deliveries in hand (accepted or collected): a request is refused while this is above 0. */ active: number; days: number;
+  request: { id: string; status: RiderDeletionStatus; source: "web" | "app"; created_at: string; open: boolean; reject_reason: string | null } | null;
+};

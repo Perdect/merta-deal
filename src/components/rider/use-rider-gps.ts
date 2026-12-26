@@ -3,6 +3,8 @@ import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
 import { haversineKm } from "@/lib/utils";
 import { useRiderStore, type GpsFix } from "./rider-store";
+import { locationOffNote, useLocationGate } from "./permission-disclosure";
+import { useRiderLang } from "@/lib/rider-i18n";
 
 const MIN_INTERVAL_MS = 5_000;
 const MIN_MOVE_M = 20;
@@ -22,15 +24,23 @@ const num = (v: number | null | undefined) => (typeof v === "number" && Number.i
  * Coordinates are sent exactly as the phone gave them. A fix worse than 150 m is held back only while a
  * better one reached the server in the last 30 s; a send that does not answer in 8 s is reported as not
  * synced; and once the phone says location is blocked or unavailable nothing old is sent again.
+ *
+ * The phone is not asked for its location before the rider has read and agreed to the location disclosure on
+ * this phone (`useLocationGate`, permission-disclosure.tsx): until then no watch is started, so no permission
+ * prompt can appear. And a fix is sent only while the app is on screen: a browser that still reports positions
+ * to a hidden page gets nothing sent from here (the disclosure says "not in the background").
  */
 /** How often the last fix is sent again while the rider stands still. */
 const RESEND_MS = 20_000;
 
 export function useRiderGps(enabled: boolean) {
   const setGps = useRiderStore((s) => s.setGps);
+  const gate = useLocationGate(enabled);
 
   React.useEffect(() => {
     if (!enabled) { setGps({ status: "idle", error: null, sendError: null }); return; }
+    // Not agreed on this phone yet: nothing is asked of the phone. After "Not now" the screens say location is off.
+    if (!gate.ok) { setGps(gate.declined ? { status: "denied", error: locationOffNote(useRiderLang.getState().lang), sendError: null } : { status: "idle", error: null, sendError: null }); return; }
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) { setGps({ status: "unavailable", error: "This device or browser has no GPS support." }); return; }
 
     const supabase = createClient();
@@ -48,6 +58,8 @@ export function useRiderGps(enabled: boolean) {
     const held = (fix: GpsFix) => coarse(fix) && Date.now() - lastGoodSentAt < COARSE_WAIT_MS;
 
     const send = async (fix: GpsFix) => {
+      // Only while the app is on screen (see the note above); the watch itself is restarted when it comes back.
+      if (document.visibilityState !== "visible") return;
       if (inflight || held(fix)) return;
       inflight = true;
       // A request on a connection that died without the phone noticing never answers: give it up after 8 s.
@@ -115,7 +127,7 @@ export function useRiderGps(enabled: boolean) {
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       setGps({ status: "idle" });
     };
-  }, [enabled, setGps]);
+  }, [enabled, gate.ok, gate.declined, setGps]);
 }
 
 /** Keeps the screen awake during an active delivery (real Screen Wake Lock API; silently unsupported elsewhere). */

@@ -10,6 +10,7 @@ import { useRiderStore } from "./rider-store";
 import { getCurrentFix, GpsError } from "./use-rider-gps";
 import { useT, type TKey } from "@/lib/rider-i18n";
 import { EN } from "@/lib/rider-i18n-dict";
+import { ensureLocationConsent, locationDeclinedLine, locationDeclinedTitle } from "./permission-disclosure";
 
 const GPS_ERROR_KEY: Record<GpsError["code"], TKey> = { unsupported: "gpsError.unsupported", denied: "gpsError.denied", timeout: "gpsError.timeout", unavailable: "gpsError.unavailable" };
 
@@ -18,9 +19,13 @@ const GPS_ERROR_KEY: Record<GpsError["code"], TKey> = { unsupported: "gpsError.u
  * location the rider is told why, in their language, and stays offline. Nothing is faked. Shared by the
  * header switch and the home screen's big button: the busy flag and the last failure live in the store,
  * so the two never send at once and the reason stays on screen after the toast has gone.
+ *
+ * Before the phone is asked for its location the first time, the rider reads the location disclosure and
+ * agrees (`ensureLocationConsent`, permission-disclosure.tsx). "Not now" leaves the rider offline with one line
+ * saying location is needed; a phone that has agreed, or that already allows location, is not asked again.
  */
 export function useOnlineToggle() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const rider = useRiderStore((s) => s.rider);
   const isOnline = useRiderStore((s) => s.isOnline);
   const activeDelivery = useRiderStore((s) => s.activeDelivery);
@@ -39,6 +44,17 @@ export function useOnlineToggle() {
 
   const toggle = async () => {
     if (!enabled || useRiderStore.getState().onlineBusy) return;
+    if (!isOnline) {
+      // The disclosure comes before any location request, so before the phone's own permission prompt.
+      if (!(await ensureLocationConsent({ lang }))) {
+        const line = locationDeclinedLine(lang);
+        setBusy(false, line);
+        toast.info(locationDeclinedTitle(lang), line);
+        return;
+      }
+      // The sheet was open in between: another tap (the header switch and the home button share this) may have started.
+      if (useRiderStore.getState().onlineBusy) return;
+    }
     setBusy(true, null);
     let failure: string | null = null;
     try {

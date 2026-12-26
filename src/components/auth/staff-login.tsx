@@ -175,6 +175,12 @@ function RiderLogin(props: Props) {
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-ink-3" aria-hidden />
           </Link>
+          {/* Google Play asks for the privacy policy to be reachable from inside the app, before sign-in too. */}
+          <nav aria-label="MD Rider information" className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] font-semibold text-ink-3">
+            <Link href="/rider-privacy" className="tap py-2 underline underline-offset-2">Privacy Policy</Link>
+            <Link href="/rider-terms" className="tap py-2 underline underline-offset-2">Terms</Link>
+            <Link href="/rider-support" className="tap py-2 underline underline-offset-2">Help</Link>
+          </nav>
         </div>
       </main>
     </div>

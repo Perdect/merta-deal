@@ -12,5 +12,5 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" f
 <text x="512" y="300" font-size="64" font-weight="800" fill="#fff" text-anchor="middle">MD Rider</text>
 <text x="512" y="360" font-size="32" font-weight="600" fill="#fff" text-anchor="middle">Deliver orders. Earn more. Grow with Merta Deal.</text>
 <text x="512" y="412" font-size="25" fill="#fff" opacity=".92" text-anchor="middle">The delivery partner app of Merta Deal, Merta City</text></svg>`;
-await sharp(Buffer.from(svg)).composite([{ input: word.data, left: Math.round((1024 - word.info.width) / 2), top: Math.round(139 - word.info.height / 2) }]).flatten({ background: "#c2410c" }).png().toFile(out);
+await sharp(Buffer.from(svg)).composite([{ input: word.data, left: Math.round((1024 - word.info.width) / 2), top: Math.round(139 - word.info.height / 2) }]).flatten({ background: "#c2410c" }).removeAlpha().png().toFile(out);
 console.log(out);

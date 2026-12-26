@@ -37,6 +37,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/list-your-business` },
     { url: `${base}/terms` },
     { url: `${base}/privacy` },
+    // The MD Rider app's public pages (Google Play links to them). `/rider/...` itself is the signed-in app and stays out.
+    { url: `${base}/delivery-partner` },
+    { url: `${base}/rider-privacy` },
+    { url: `${base}/rider-terms` },
+    { url: `${base}/rider-support` },
+    { url: `${base}/rider-delete-account` },
   ];
 
   // Directories join the sitemap with their first published profile; an empty one is noindex.

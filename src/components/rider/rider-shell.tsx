@@ -28,6 +28,7 @@ import { OnlineSwitch } from "./online-toggle";
 import { AlertBanner, type PushConfig } from "@/components/alerts/alert-setup";
 import { useRiderLang, useT, RIDER_LANGS, type RiderLang } from "@/lib/rider-i18n";
 import { useAlertCopy } from "./alert-copy";
+import { LocationDisclosure } from "./permission-disclosure";
 
 const EMPTY_NOTIFICATIONS: Notification[] = [];
 
@@ -139,6 +140,8 @@ export function RiderShell({ user, rider, initialActive, push, initialLang, chil
           <OfflineBanner />
           <UpdatedBanner />
           <RiderStatusBanner status={current.status} />
+          {/* The location disclosure (shown before the phone is first asked for location) and its "location is off" line. */}
+          <LocationDisclosure wanted={gpsOn && !demo?.fixedGps} />
           {current.status === "active" ? <AlertBanner portal="rider" push={push} href="/rider/profile#alerts" copy={alertCopy} /> : null}
           {/* A new screen comes in with a short fade, like an app screen; nothing moves for a rider who has asked for less motion. */}
           <div key={pathname} className="motion-safe:animate-screen-in">{children}</div>

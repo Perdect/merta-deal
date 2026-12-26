@@ -12,8 +12,10 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: "/",
-        disallow: ["/admin", "/rider", "/account", "/checkout", "/cart", "/orders", "/api/", "/setup", "/login", "/register", "/forgot-password", "/search", "/qr/", "/r/"],
+        // "/rider" alone would also block /rider-privacy, /rider-terms, /rider-support and /rider-delete-account
+        // (robots rules match by prefix): the app is "/rider" exactly and everything under "/rider/".
+        allow: ["/", "/delivery-partner", "/rider-privacy", "/rider-terms", "/rider-support", "/rider-delete-account"],
+        disallow: ["/admin", "/rider$", "/rider/", "/account", "/checkout", "/cart", "/orders", "/api/", "/setup", "/login", "/register", "/forgot-password", "/search", "/qr/", "/r/"],
       },
     ],
     sitemap: `${site.url}/sitemap.xml`,

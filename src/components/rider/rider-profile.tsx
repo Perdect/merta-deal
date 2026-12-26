@@ -3,8 +3,8 @@ import * as React from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, LifeBuoy, LogOut, Phone, Mail, ShieldCheck, Languages, Pencil, MapPin, ChevronRight, Bike, MessageSquareText, Smartphone, Camera, Loader2 } from "lucide-react";
-import type { DeliveryPartner, Notification } from "@/types/app";
+import { Bell, CheckCheck, LifeBuoy, LogOut, Phone, Mail, ShieldCheck, Languages, Pencil, MapPin, ChevronRight, Bike, MessageSquareText, Smartphone, Camera, Loader2, Trash2, FileText } from "lucide-react";
+import type { DeliveryPartner, Notification, RiderDeletionMine } from "@/types/app";
 import { setRiderPhotoAction, updateRiderProfileAction, markRiderNotificationsReadAction, setRiderSmsAlertsAction, riderBeforeSignOutAction, type RiderFormResult } from "@/lib/actions/rider";
 import { readRiderAssignments } from "@/lib/live-reads";
 import { SignOutForm } from "@/components/auth/sign-out-form";
@@ -24,6 +24,7 @@ import { InstallCard } from "./install-card";
 import { LangToggle, GpsIndicator, riderNotificationText } from "./rider-shell";
 import { useT, type TKey } from "@/lib/rider-i18n";
 import { useAlertCopy } from "./alert-copy";
+import { RiderDeleteSheet, useRiderDeletion } from "@/components/rider-account/rider-delete-sheet";
 import type { Enums } from "@/types/database";
 
 /** What the server knows about SMS alerts for this rider: whether it can send any, the owner's switch, the rider's own choice, and the number. */
@@ -85,7 +86,8 @@ function RiderPhoto({ userId, name, url, onSaved }: { userId: string; name: stri
   );
 }
 
-export function RiderProfile({ user, rider: initialRider, notifications, push, sms = SMS_UNKNOWN }: { user: ProfileUser; rider: DeliveryPartner; notifications: Notification[]; push: PushConfig; /** Left out (fixture previews): shown as not set up, which is what an unconfigured server is. */ sms?: RiderSmsState }) {
+export function RiderProfile({ user, rider: initialRider, notifications, push, sms = SMS_UNKNOWN, deletionSample, deletionOpen }: { user: ProfileUser; rider: DeliveryPartner; notifications: Notification[]; push: PushConfig; /** Left out (fixture previews): shown as not set up, which is what an unconfigured server is. */ sms?: RiderSmsState;
+  /** Fixture previews only: the account deletion state to show; with it nothing is read or sent. */ deletionSample?: RiderDeletionMine; /** Fixture previews only: start with the Delete account sheet open. */ deletionOpen?: boolean }) {
   const { t } = useT();
   const alertCopy = useAlertCopy();
   const rider = useRiderStore((s) => s.rider) ?? initialRider;
@@ -138,9 +140,15 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
         </div>
         <Row icon={<Smartphone className="h-5 w-5" />} title={t("install.title")} onClick={() => setPanel("install")} />
         <Row icon={<Bell className="h-5 w-5" />} title={t("notif.title")} value={unread ? t("notif.newCount", { n: unread }) : undefined} hot={unread > 0} onClick={() => setPanel("notifications")} />
-        <Row icon={<LifeBuoy className="h-5 w-5" />} title={t("profile.support")} href="/account/support" />
+        {/* The rider's own help page (the shop's /account/support belongs to the shopping sign-in), and the
+            policy and terms Google Play asks to be reachable from inside the app. */}
+        <Row icon={<LifeBuoy className="h-5 w-5" />} title={t("profile.support")} href="/rider-support" />
+        <Row icon={<ShieldCheck className="h-5 w-5" />} title={t("profile.privacy")} href="/rider-privacy" />
+        <Row icon={<FileText className="h-5 w-5" />} title={t("profile.terms")} href="/rider-terms" />
         <RiderSignOut />
       </nav>
+
+      <AccountSettings sample={deletionSample} startOpen={deletionOpen} />
 
       <BottomSheet open={panel === "vehicle"} onClose={close} title={t("profile.vehicleDocs")}>
         <VehiclePanel rider={rider} onSaved={close} />
@@ -160,6 +168,37 @@ export function RiderProfile({ user, rider: initialRider, notifications, push, s
         <NotificationsList items={items} unread={unread} setItems={setItems} />
       </BottomSheet>
     </div>
+  );
+}
+
+/**
+ * "Account settings": the place Google Play asks for, where a rider can ask for the account to be deleted
+ * from inside the app (0084). The row is always there; its sheet says what is deleted and kept, refuses
+ * while a delivery is in hand, and after a request shows where it stands with Cancel request. The request
+ * goes to Merta Deal staff: nothing is deleted on the phone.
+ */
+function AccountSettings({ sample, startOpen }: { sample?: RiderDeletionMine; startOpen?: boolean }) {
+  const { t } = useT();
+  const onDelivery = useRiderStore((s) => s.activeDelivery);
+  const setOnline = useRiderStore((s) => s.setOnline);
+  const { view, retry, set } = useRiderDeletion(sample);
+  const [open, setOpen] = React.useState(Boolean(startOpen));
+  const requested = Boolean(view.mine?.request?.open);
+  return (
+    <section aria-labelledby="rider-account-settings">
+      <h2 id="rider-account-settings" className="mb-2 px-1 text-[15px] font-bold text-ink-2">{t("del.group")}</h2>
+      <div className={CARD}>
+        <button type="button" onClick={() => setOpen(true)} className="flex min-h-[64px] w-full select-none items-center gap-3 px-4 py-2 text-left active:bg-danger-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-danger">
+          <RowIcon danger><Trash2 className="h-5 w-5" /></RowIcon>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold text-danger">{t("del.row")}</span>
+            {requested ? <span className="block truncate text-[14px] font-bold text-saffron-700">{t("del.rowRequested")}</span> : null}
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-ink-4" aria-hidden />
+        </button>
+      </div>
+      <RiderDeleteSheet open={open} onClose={() => setOpen(false)} view={view} onRetry={retry} onChange={set} onDelivery={onDelivery} onRequested={() => setOnline(false)} sample={Boolean(sample)} />
+    </section>
   );
 }
 

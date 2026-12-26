@@ -40,6 +40,12 @@ export const site = {
    * URL…). Listed in Organization `sameAs` and the footer only once they exist; never guessed.
    */
   socialProfiles: ["https://www.instagram.com/mertadeal/"] as readonly string[],
+  /**
+   * The MD Rider app's page on Google Play (https://play.google.com/store/apps/details?id=com.mertadeal.rider).
+   * Empty until the app is really published: `/delivery-partner` shows a Google Play button only when this
+   * holds an address, and nothing ("coming soon" included) while it is empty.
+   */
+  riderPlayStoreUrl: "" as string,
 } as const;
 
 /** Mobile bottom navigation. Cart lives in the header and the floating cart bar; orders inside Account. */

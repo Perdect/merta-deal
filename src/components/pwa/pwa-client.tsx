@@ -36,12 +36,15 @@ export function PwaClient({ appName = "Merta Deal" }: { appName?: string } = {})
     let dismissedAt = 0; try { dismissedAt = Number(localStorage.getItem(dismissKey) ?? 0); } catch {}
     if (Date.now() - dismissedAt < 7 * 86400 * 1000) return;
     const isIos = ios;
-    const open = () => { setIcon(pageAppIcon()); setShow(true); };
+    // The pages about the rider app are in the shop's frame, but offering the shopping app there would
+    // read as "this is how you get MD Rider". Checked when the sheet is due, since pages change in place.
+    const aboutRiderApp = () => appName === "Merta Deal" && /^\/(delivery-partner|rider-(privacy|terms|support|delete-account))(\/|$)/.test(window.location.pathname);
+    const open = () => { if (aboutRiderApp()) return; setIcon(pageAppIcon()); setShow(true); };
     const onBip = (e: Event) => { e.preventDefault(); setBip(e as BIPEvent); setTimeout(open, 2600); };
     window.addEventListener("beforeinstallprompt", onBip);
     if (isIos) { const t = setTimeout(open, 4000); return () => { clearTimeout(t); window.removeEventListener("beforeinstallprompt", onBip); }; }
     return () => window.removeEventListener("beforeinstallprompt", onBip);
-  }, [ios, dismissKey]);
+  }, [ios, dismissKey, appName]);
 
   const dismiss = () => { setShow(false); try { localStorage.setItem(dismissKey, String(Date.now())); } catch {} };
   const install = async () => { if (!bip) return; await bip.prompt(); const { outcome } = await bip.userChoice; if (outcome === "accepted") setShow(false); else dismiss(); };

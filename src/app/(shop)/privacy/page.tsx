@@ -74,14 +74,14 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2>10. Delivery partners (MD Rider app)</h2>
-        <p>If you deliver for {site.name} with the MD Rider app, we also keep:</p>
+        <p>If you deliver for {site.name} with the MD Rider app, the full policy for you is the <Link href="/rider-privacy">MD Rider Privacy Policy</Link>. In short, we also keep:</p>
         <ul>
           <li><b>Your details:</b> name, mobile number, email address, profile photo, vehicle type and number, driving licence number, the last four digits of your Aadhaar and an emergency contact, as given when you joined.</li>
           <li><b>Your location:</b> your phone&rsquo;s precise location while you are online or on a delivery and the app is open on the screen. We use it to offer you nearby orders and to show the customer and our staff where the order is. We do not read your location when you are offline or when the app is closed.</li>
           <li><b>Delivery records:</b> the orders you accepted and delivered, delivery photos where one is asked for, cash and UPI you collected, your earnings, payouts and ratings.</li>
           <li><b>Notifications:</b> a notification token for your device, if you allow alerts for new delivery requests.</li>
         </ul>
-        <p>The customer whose order you are carrying sees your name, photo and live location until it is delivered, and can call you. To leave and have your details removed, write to <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>. Delivery, cash and payout records are kept for as long as Indian tax and accounting laws require.</p>
+        <p>The customer whose order you are carrying sees your name, photo and live location until it is delivered, and can call you. To leave and have your details removed, use the <Link href="/rider-delete-account">MD Rider account deletion page</Link> or write to <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>. Delivery, cash and payout records are kept for as long as Indian tax and accounting laws require.</p>
       </section>
     </LegalPage>
   );

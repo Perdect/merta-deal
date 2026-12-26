@@ -4,6 +4,7 @@ import { Camera, Check, ImageOff, Loader2, RefreshCw, ShieldCheck, WifiOff } fro
 import { createClient } from "@/lib/supabase/client";
 import { useT, type RiderLang } from "@/lib/rider-i18n";
 import { cn, friendlyError, formatTime } from "@/lib/utils";
+import { CameraDisclosureSheet, hasCameraConsent, rememberCameraConsent } from "./permission-disclosure";
 
 /** What the server says about this delivery's photo (0074, `rider_delivery_proof_state`). Never holds a code. */
 export type ProofState = {
@@ -113,6 +114,10 @@ async function shrink(file: File, maxBytes: number): Promise<Blob> {
  * after checking the file really is there, is theirs, is a picture and is small enough. Nothing is queued:
  * without a connection the photo is simply not saved, and the step says so. Renders nothing while the
  * database has no photo step (before the migration is applied).
+ *
+ * The first photo on a phone is preceded by one small sheet (`CameraDisclosureSheet`): what is captured, why,
+ * who can see it, and that the file's hidden details are removed before it leaves the phone. The camera is
+ * opened from that sheet's own button, inside the tap.
  */
 export function DeliveryProof({ assignmentId, online, disabled, heading, className, attention, onStatus, preview: fixture }: {
   assignmentId: string; online: boolean; disabled?: boolean;
@@ -136,6 +141,9 @@ export function DeliveryProof({ assignmentId, online, disabled, heading, classNa
   const pending = React.useRef<{ blob: Blob; path: string } | null>(null);
   const [hasPending, setHasPending] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  // The camera disclosure, once per phone (the preview's fixture card opens the picker directly, as before).
+  const [asking, setAsking] = React.useState(false);
+  const openCamera = () => { if (fixture || hasCameraConsent()) fileRef.current?.click(); else setAsking(true); };
   const rootRef = React.useRef<HTMLElement>(null);
   const report = React.useRef(onStatus);
   React.useEffect(() => { report.current = onStatus; });
@@ -265,14 +273,14 @@ export function DeliveryProof({ assignmentId, online, disabled, heading, classNa
                   <button type="button" disabled={disabled || !online} onClick={() => pending.current && void save(pending.current.blob, pending.current.path)} className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 text-[15px] font-bold text-white disabled:bg-surface-2 disabled:text-ink-3"><RefreshCw className="h-4 w-4" aria-hidden />{c.tryUpload}</button>
                 ) : null}
                 {!busy && canTake ? (
-                  <button type="button" disabled={disabled || !online} onClick={() => fileRef.current?.click()} className="mt-1 min-h-11 text-[14px] font-bold text-brand-700 underline underline-offset-4 disabled:text-ink-4 disabled:no-underline">{c.retake}</button>
+                  <button type="button" disabled={disabled || !online} onClick={openCamera} className="mt-1 min-h-11 text-[14px] font-bold text-brand-700 underline underline-offset-4 disabled:text-ink-4 disabled:no-underline">{c.retake}</button>
                 ) : null}
               </div>
             </div>
           ) : (
             <>
               <p className="text-[14px] font-semibold leading-snug text-ink-2">{c.hint}</p>
-              <button type="button" disabled={disabled || busy || !online || !canTake} onClick={() => fileRef.current?.click()}
+              <button type="button" disabled={disabled || busy || !online || !canTake} onClick={openCamera}
                 className="mt-2.5 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-[17px] font-extrabold text-white select-none active:opacity-90 disabled:bg-surface-2 disabled:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
                 {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Camera className="h-5 w-5" aria-hidden />}{busy ? c.saving : c.take}
               </button>
@@ -285,6 +293,8 @@ export function DeliveryProof({ assignmentId, online, disabled, heading, classNa
           {problem && !shown ? <p className="mt-1 text-[13px] text-ink-3">{c.camera}</p> : null}
         </div>
       )}
+      <CameraDisclosureSheet open={asking} lang={lang} onLater={() => setAsking(false)}
+        onAgree={() => { rememberCameraConsent(); setAsking(false); fileRef.current?.click(); }} />
     </section>
   );
 }
